@@ -1,3 +1,12 @@
+## 未发布
+
+- 修复 OpenWrt 安装脚本无法更新（报「最新版本: 未知」后所有地址 404）：版本发现改为走 GitHub Release API 的 JSON，资产名直接取 `browser_download_url`，不再抓 `releases/latest` 网页——GitHub 已把 Release 资产改成懒加载，页面里只剩 tag 链接，抓网页这条路本身就拿不到 `mihomo-box-<版本>.zip`，而镜像对网页普遍回 403，代理的错误页又被旧的「非空即成功」校验当成成功
+- 版本发现改为三级兜底：Release API → 仓库 `update.json` 的 `zipUrl` → 网页只取 tag 再按发布规则拼名，并合并去重候选地址
+- 响应校验按类型严格化（zip 验 PK 魔数 + `module.prop`，json 验 `tag_name`，`update.json` 验 `zipUrl` + releases 直链，网页验 `<html>`），代理错误页/限流文案不再冒充成功
+- 删除从未发布过的假资产名 `mihomo-box.zip`：地址确定不了时明确报错并提示 `--zip` 离线安装，不再盲试必然 404 的地址
+- 安装脚本的 curl 统一带 UA（GitHub API 对无 UA 请求返回 403），镜像链补上 `api.github.com` / `objects.githubusercontent.com`
+- 新的安装包发现回归测试 `bench/test-openwrt-install-discovery.sh`（25 项，含 API/update.json/网页三级兜底与垃圾响应用例）
+
 ## 20261127-2051 (2026-11-27 20:51)
 
 - 主页「代理模式」不再过滤 Inner 后显示全部入站类型，改为只显示透明接管类型：TUN（含 Redir）/ Tproxy / eBPF；有连接但都不走接管时显示「无接管」，Mixed / Socks / HTTP 等回注入站与内核自身 Inner 连接不再混进这一格

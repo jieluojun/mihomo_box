@@ -27,11 +27,19 @@ INSTALL_DIR="${MIHOMO_BOX_DIR:-/etc/mihomo_box}"
 INITD="${MIHOMO_BOX_INITD:-/etc/init.d/mihomo_box}"
 COMPAT_DIR="${MIHOMO_BOX_COMPAT:-/usr/sbin}"          # 兼容垫片落点（在 CGI / init 的 PATH 内）
 SHIM_MARKER="mihomo-box-openwrt"
-LATEST_PAGE="https://github.com/$REPO/releases/latest"
-# 加速镜像：ghfast.top 打头（网页与文件都代理）；v6.gh-proxy.org 殿后——实测它
-# 只做文件下载加速，对 github.com 网页一律回「403 Web page content is not
-# allowed」，排前面会让每次安装先白吃一个 403（拉 releases/latest 解析版本号
-# 就要抓网页）。顺序与模块 MIRROR_ALL 的自动优选序保持一致；直连 GitHub 兜底。
+# 版本发现：全部走 GitHub REST API / update.json，**不再抓 releases/latest 网页**。
+# 旧做法有两个坎，都是「版本未知 + 404」的成因：
+#   1) 镜像只加速「文件」，对 github.com 网页普遍回 403（v6.gh-proxy.org 明说
+#      「Web page content is not allowed」），抓网页天然不可靠；
+#   2) GitHub 现在把 Release 资产改成懒加载：/releases/latest 页面上只剩 tag 链接，
+#      资产名在 /releases/expanded_assets/<tag> 里——就算抓到网页也解析不出资产名。
+# API 返回 JSON（短、可校验），多数镜像放行；asset 的 browser_download_url 直接给出
+# 真名 mihomo-box-<版本>.zip，不用再猜。<REPO> 在运行时替换。
+LATEST_API="https://api.github.com/repos/$REPO/releases/latest"
+LATEST_TAGS_API="https://api.github.com/repos/$REPO/releases?per_page=1"
+UPDATE_JSON="https://raw.githubusercontent.com/$REPO/main/update.json"
+# 加速镜像：ghfast.top 打头；v6.gh-proxy.org 殿后（只做文件/JSON 加速，网页一律 403）。
+# 顺序与模块 MIRROR_ALL 的自动优选序保持一致；直连 GitHub 兜底。
 MIRRORS="https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/ https://github.moeyy.xyz/ https://v6.gh-proxy.org/"
 
 PKG_MGR=""
@@ -74,7 +82,9 @@ http_get() {
   _hg_t0=$(date +%s 2>/dev/null || echo 0)
   _hg_deadline=$((_hg_t0 + _t))
   case "$HTTP_CLIENT" in
+    # GitHub API 对无 UA 的请求直接 403，统一带个 UA（wget 系默认就带）
     curl)          curl -f -s -S -L --connect-timeout 10 --max-time "$_t" \
+                        -A "mihomo-box-openwrt-installer" \
                         --speed-limit 512 --speed-time 30 -o "$2" "$1" & ;;
     wget)          wget -q -O "$2" "$1" & ;;
     "busybox wget") busybox wget -q -O "$2" "$1" & ;;
@@ -142,10 +152,19 @@ bounded_run() {
 # 镜像可能对不存在的路径回 200 + 错误页，只看非空会把垃圾当成功，按类型验真：
 #   zip  —— PK 魔数 + 包内文件名含 module.prop（zip 文件名明文，不依赖 unzip）
 #   json —— 含 {
+#   json —— 含 { 且含 "tag_name"（GitHub Release API；代理的 HTML 错误页、限流文案都不带它）
+#   jsonzip —— 含 {、"zipUrl" 且带 github releases/download 直链（仓库 update.json）
+#   html —— 含 <html（只要页面，不要 JSON/纯文本）
+# 空类型：只要求已非空（调用方已判 -s）
 valid_payload() {
   case "$2" in
     zip)  [ "$(head -c 2 "$1" 2>/dev/null)" = "PK" ] && grep -q 'module\.prop' "$1" 2>/dev/null ;;
-    json) grep -q '{' "$1" 2>/dev/null ;;
+    json) grep -q '{' "$1" 2>/dev/null && grep -q '"tag_name"' "$1" 2>/dev/null ;;
+    # update.json 极短（200B 内），且必须同时有 zipUrl 与 github 直链——代理错误页/限流文案一律不过
+    jsonzip) grep -q '{' "$1" 2>/dev/null && grep -q '"zipUrl"' "$1" 2>/dev/null \
+               && grep -q 'github.com/[^"]*/releases/download/' "$1" 2>/dev/null ;;
+    html) grep -qi '<html' "$1" 2>/dev/null ;;
+    *)    return 0 ;;
   esac
 }
 
@@ -155,15 +174,15 @@ fetch_via_mirror() {
   _u="$1"; _o="$2"; _t="${3:-300}"; _k="$4"
   _try() {
     http_get "$1" "$_o" "$_t" && [ -s "$_o" ] || { rm -f "$_o"; return 1; }
-    if [ -n "$_k" ] && ! valid_payload "$_o" "$_k"; then
-      info "内容校验未通过（返回的不是有效 $_k），换下一条"
+    if ! valid_payload "$_o" "$_k"; then
+      info "内容校验未通过（返回的不是有效 ${_k:-响应}），换下一条"
       rm -f "$_o"; return 1
     fi
     return 0
   }
   rm -f "$_o" "$_o.used"
   case "$_u" in
-    https://github.com/*|http://github.com/*|https://raw.githubusercontent.com/*|https://codeload.github.com/*)
+    https://github.com/*|http://github.com/*|https://raw.githubusercontent.com/*|https://codeload.github.com/*|https://api.github.com/*|https://objects.githubusercontent.com/*)
       for _m in $MIRRORS; do
         info "尝试加速镜像 $_m"
         _fm_t0=$(date +%s 2>/dev/null || echo 0)
@@ -183,13 +202,28 @@ fetch_via_mirror() {
   return 1
 }
 
-# ---------- 安装包获取（Release zip，直接走 GitHub，不依赖 update.json）----------
-# 路线：releases/latest 页面（GitHub 会跳到最新 Release）→ 解析资产名 mihomo-box-<版本>.zip
-#       与 tag 链接 → 依次尝试 latest/download 直链、按版本拼的 releases/download 地址。
-# 不再读取 update.json：它要等发布提交推到 main 才更新，可能滞后于最新 Release。
-# 结果：PKG_FILE 指向本地 zip；--zip 指定时直接使用
-parse_latest_tag() {
-  grep -o "/$REPO/releases/tag/[^\"'?#<> ]*" 2>/dev/null | sed 's|.*/tag/||' | head -1
+# ---------- 安装包获取（Release zip）----------
+# 版本与资产名一律来自机器可读来源，按可靠性排三级：
+#   ① Release API  https://api.github.com/repos/<repo>/releases/latest
+#      JSON，一次拿到 tag_name + assets[].browser_download_url（资产真名与直链都在里面）
+#   ② update.json   https://raw.githubusercontent.com/<repo>/main/update.json
+#      发布流程会写 zipUrl（真名直链）；API 被限流/被拦时的备份通道
+#   ③ releases/latest 网页：GitHub 现在把资产改成懒加载，页面里只剩 tag 链接，
+#      所以这一步只取 tag，再用 build.sh 的命名规则（tag=v<STAMP> → 资产
+#      mihomo-box-<STAMP>.zip）拼地址——只作最后兜底，绝不直接信页面里的资产名。
+# 全程不再出现历史上的假名字 mihomo-box.zip（仓库从未发布过该资产，必然 404）。
+json_tag()  { sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -1; }
+json_zipurl() { sed -n 's/.*"zipUrl":[[:space:]]*"\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -1; }
+json_asset_url() {
+  sed -n 's|.*"browser_download_url":[[:space:]]*"\([^"]*\)".*|\1|p' "$1" 2>/dev/null |
+    grep -E '/mihomo-box-[0-9][^/]*\.zip$' | head -1
+}
+# 网页里取 tag（$REPO 在运行时才知道，故用变量拼 grep）
+parse_latest_tag() { grep -o "/$REPO/releases/tag/[^\"'?#<> ]*" 2>/dev/null | sed 's|.*/tag/||' | head -1; }
+# tag=v20261127-2051 → 20261127-2051（只认 build.sh 的 STAMP 形状，防拼出怪名字）
+ver_from_tag() {
+  _vt=${1#v}
+  case "$_vt" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]) echo "$_vt" ;; *) echo "" ;; esac
 }
 
 obtain_package() {
@@ -200,28 +234,66 @@ obtain_package() {
     return 0
   fi
   PKG_FILE="$STAGE/pkg.zip"
-  PKG_VER=""; PKG_ASSET=""; PKG_TAG=""
+  PKG_VER=""; PKG_ASSET=""; PKG_TAG=""; PKG_URL=""
 
-  step "获取最新版本（GitHub Release）"
-  if fetch_via_mirror "$LATEST_PAGE" "$STAGE/releases.html" 30; then
-    PKG_ASSET=$(parse_asset_name < "$STAGE/releases.html")
-    PKG_TAG=$(parse_latest_tag < "$STAGE/releases.html")
-    if [ -n "$PKG_ASSET" ]; then
-      PKG_VER=${PKG_ASSET#mihomo-box-}; PKG_VER=${PKG_VER%.zip}
-    elif [ -n "$PKG_TAG" ]; then
-      PKG_VER=${PKG_TAG#v}
-    fi
-    ok "最新版本: ${PKG_VER:-未知}（$(cat "$STAGE/releases.html.used" 2>/dev/null)）"
+  step "获取最新版本"
+  # ① Release API
+  if fetch_via_mirror "$LATEST_API" "$STAGE/api.json" 30 json; then
+    PKG_TAG=$(json_tag "$STAGE/api.json")
+    PKG_URL=$(json_asset_url "$STAGE/api.json")
+    [ -n "$PKG_URL" ] && PKG_ASSET=${PKG_URL##*/}
+    _src="$(cat "$STAGE/api.json.used" 2>/dev/null)"
+    [ -n "$PKG_TAG$PKG_ASSET" ] && ok "Release API 可用（$_src）"
   else
-    warn "Release 页面获取失败，改用 latest 直链"
+    warn "Release API 不可用（镜像与直连均失败或被限流）"
   fi
+  # ② update.json（只有 zipUrl 可用时才采纳：它可能滞后于最新 Release）
+  if [ -z "$PKG_URL" ]; then
+    if fetch_via_mirror "$UPDATE_JSON" "$STAGE/update.json" 30 jsonzip; then
+      _u2=$(json_zipurl "$STAGE/update.json")
+      case "$_u2" in
+        https://github.com/*/releases/download/*|http://github.com/*/releases/download/*)
+          PKG_URL="$_u2"; PKG_ASSET=${_u2##*/}
+          ok "update.json 可用（$(cat "$STAGE/update.json.used" 2>/dev/null)）" ;;
+        *) warn "update.json 内容异常（无有效 zipUrl）" ;;
+      esac
+    else
+      warn "update.json 获取失败"
+    fi
+  fi
+  # ③ 网页只取 tag
+  if [ -z "$PKG_TAG" ]; then
+    _tp="https://github.com/$REPO/releases/latest"
+    if fetch_via_mirror "$_tp" "$STAGE/releases.html" 30 html; then
+      PKG_TAG=$(parse_latest_tag < "$STAGE/releases.html")
+      [ -n "$PKG_TAG" ] && ok "Release 页面可用（$(cat "$STAGE/releases.html.used" 2>/dev/null)，仅取 tag）"
+    else
+      warn "Release 页面获取失败（多数镜像不放行网页，属正常）"
+    fi
+  fi
+  # 版本号：资产名优先（mihomo-box-<版本>.zip），其次 tag
+  if [ -n "$PKG_ASSET" ]; then
+    PKG_VER=${PKG_ASSET#mihomo-box-}; PKG_VER=${PKG_VER%.zip}
+  fi
+  [ -n "$PKG_VER" ] || PKG_VER=$(ver_from_tag "$PKG_TAG")
+  [ -n "$PKG_VER" ] && ok "最新版本: $PKG_VER" || warn "未取到版本号，直接按 latest 直链尝试"
 
   step "下载 Mihomo Box 发布包（Release zip）"
   _cands=""
+  [ -n "$PKG_URL" ] && _cands="$_cands $PKG_URL"
   [ -n "$PKG_ASSET" ] && _cands="$_cands https://github.com/$REPO/releases/latest/download/$PKG_ASSET"
-  [ -n "$PKG_TAG" ] && [ -n "$PKG_VER" ] && _cands="$_cands https://github.com/$REPO/releases/download/$PKG_TAG/mihomo-box-$PKG_VER.zip"
   [ -n "$PKG_VER" ] && _cands="$_cands https://github.com/$REPO/releases/latest/download/mihomo-box-$PKG_VER.zip"
-  [ -n "$_cands" ] || _cands="https://github.com/$REPO/releases/latest/download/mihomo-box.zip"
+  [ -n "$PKG_TAG" ] && [ -n "$PKG_VER" ] && _cands="$_cands https://github.com/$REPO/releases/download/$PKG_TAG/mihomo-box-$PKG_VER.zip"
+  # 去重（保留首次出现顺序）
+  _seen=""; _uniq=""
+  for _u in $_cands; do
+    case " $_seen " in *" $_u "*) continue ;; esac
+    _seen="$_seen $_u"; _uniq="$_uniq $_u"
+  done
+  _cands=$_uniq
+  # 三条发现通道全挂（典型：还没通网）：版本号与资产名都无从得知，
+  # 直接给出可执行的离线方案，不再盲试 Never-existed 的旧地址。
+  [ -n "$_cands" ] || die "无法确定安装包地址（Release API / update.json / Release 页面 均不可用，请先确认路由器能上网）。或在能联网的机器下载 mihomo-box-<版本>.zip 后，用 --zip 离线安装"
   for _u in $_cands; do
     info "地址: $_u"
     if fetch_via_mirror "$_u" "$PKG_FILE" 300 zip; then
@@ -771,10 +843,6 @@ json_str_field() {
 
 canonical_github_url() {
   printf '%s\n' "$1" | sed -n 's|.*\(https://github\.com/[^" ]*\)|\1|p'
-}
-
-parse_asset_name() {
-  grep -o 'mihomo-box-[0-9]\{8\}-[0-9]\{4\}\.zip' 2>/dev/null | head -1
 }
 
 
