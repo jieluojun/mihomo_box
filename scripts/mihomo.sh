@@ -533,20 +533,22 @@ reset_log() {
 # v6.gh-proxy 殿后：实测它只做文件下载加速，对 github.com 网页一律回
 # 「403 Web page content is not allowed」——resolve_direct 抓 expanded_assets
 # 页面（网页）会被拒，排前面每次内核版本解析都先白吃一个 403。
-# ghfast.top 已移除（2026-11）：连接层频繁 reset（curl (92)/(35)），
-# 排在首位会让每次抓取都先白等一轮超时。gh-proxy.com 打头。
-MIRROR_ALL='gh-proxy.com https://gh-proxy.com/
+# ghfast.top 打头：实测其连接层会频繁 reset（curl (92)/(35)），但网页与文件都代理，
+# 能用时最快；不通时由候选链自动跳下一条（元数据抓取已改两路并发 + 4s 连接超时，
+# 这里多一个候选最多多等 4s，与「能连上时省一次跨镜像回退」相比划算）。
+MIRROR_ALL='ghfast.top https://ghfast.top/
+gh-proxy.com https://gh-proxy.com/
 ghproxy.net https://ghproxy.net/
 moeyy https://github.moeyy.xyz/
 v6.gh-proxy https://v6.gh-proxy.org/'
 
 # 输出候选：显式指定某镜像时，该镜像优先、随后直连、再其余镜像；
-# 自动优选时，镜像按推荐序（gh-proxy.com 为首选），直连殿后只作保底。
+# 自动优选时，镜像按推荐序（ghfast.top 为首选），直连殿后只作保底。
 # 单条链路不通时自动回退下一个，不会拖垮整次下载。
 mirror_candidates() {
   _mc_key=$(get_setting mirror direct)
   case "$_mc_key" in
-    direct|auto|custom|v6proxy|ghproxy|ghcom|moeyy) : ;;
+    direct|auto|custom|v6proxy|ghfast|ghproxy|ghcom|moeyy) : ;;
     *) _mc_key="auto" ;;   # 未知值按自动优选处理
   esac
   case "$_mc_key" in
@@ -575,6 +577,7 @@ mirror_candidates() {
   # 显式指定的镜像排第一
   case "$_mc_key" in
     v6proxy) echo "v6.gh-proxy https://v6.gh-proxy.org/" ;;
+    ghfast)  echo "ghfast.top https://ghfast.top/" ;;
     ghproxy) echo "ghproxy.net https://ghproxy.net/" ;;
     ghcom)   echo "gh-proxy.com https://gh-proxy.com/" ;;
     moeyy)   echo "moeyy https://github.moeyy.xyz/" ;;
@@ -585,7 +588,7 @@ mirror_candidates() {
   printf '%s\n' "$MIRROR_ALL" | while read -r _mc_n _mc_u; do
     [ -n "$_mc_n" ] || continue
     case "$_mc_key$_mc_n" in
-      v6proxyv6.gh-proxy|ghproxyghproxy.net|ghcomgh-proxy.com|moeyymoeyy) continue ;;
+      v6proxyv6.gh-proxy|ghfastghfast.top|ghproxyghproxy.net|ghcomgh-proxy.com|moeyymoeyy) continue ;;
     esac
     echo "$_mc_n $_mc_u"
   done
