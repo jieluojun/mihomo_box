@@ -656,52 +656,36 @@ fetch_one_stdout() {
     *) echo "拒绝非法 URL: [$_fo_url]" >> "${DL_LOG:-/dev/null}"; return 1 ;;
   esac
   detect_http || { http_missing_msg >&2; return 1; }
-  # 元数据抓取（releases/latest 页 / assets 页），内容极小、必须快：
+  # 元数据抓取（Release API / 发布页），内容极小、必须快：
   # 之前 connect-timeout 20 + max-time 600 + retry 2，选中的镜像一旦不通，
   # 单候选干等 20s×3，再叠加 6 个候选，「点下载 → 界面开始动 / 显示已是最新」
   # 之前要白白挨几十秒。收紧到连不通就快速换下一个候选。
+  # 再用 --compressed 让 GitHub / 镜像回 gzip：expanded_assets 页 ~360KB → 16KB，
+  # 弱网（手机数据 + 上游限速）下这一下就把解析时间砍掉一个量级。
   case "$HTTP_CLIENT" in
-    curl)    curl -fsSL --connect-timeout 5 --max-time 12 --retry 1 -A "mihomo-ksu" "$_fo_url" ;;
+    # 注意：这里**不能**加 --retry。候选本来就有 5 个镜像 + 直连的轮转，
+    # 单候选重试只会把「镜像被墙」的等待翻倍（实测黑洞镜像 connect 超时 5s
+    # → retry 后 11s），而候选链已经保证总会有下一个。
+    curl)    curl -fsSL --compressed --connect-timeout 4 --max-time 10 -A "mihomo-ksu" "$_fo_url" ;;
     wget)    wget -q --timeout=8 -O- "$_fo_url" ;;
     toybox)  toybox wget -q --timeout=8 -O- "$_fo_url" ;;
     busybox) "$BUSYBOX" wget -q --timeout=8 -O- "$_fo_url" ;;
   esac
 }
 
-# 流式抓取+解析（无文件、无 heredoc、无大变量传参）：
-# 对候选逐个抓取，抓取输出经管道直连解析函数，只捕获解析结果（tag/路径，均 <200 字节）。
-# 注意：页面正文本身绝不能作为命令参数传递（mksh 的 printf 系外部命令，
-# 27 万字节页面会触发 Argument list too long）——必须全程走管道。
-fetch_parse() {
-  # $1=url $2=解析函数名 $3/$4=解析函数参数
-  _fp_url="$1"; _fp_parser="$2"; _fp_a1="$3"; _fp_a2="$4"
-  detect_http || { echo "无可用 HTTP 客户端，无法下载" >> "$DL_LOG"; return 1; }
-  if is_github_url "$_fp_url"; then
-    _fp_entries=$(mirror_candidates 2>/dev/null)
-  else
-    _fp_entries="直连GitHub -"
-  fi
-  # 兜底：确保最后一定试一次直连（直连不跳，仅作保底）
-  case "$_fp_entries" in
-    *"直连GitHub"*) : ;;
-    *) _fp_entries="$_fp_entries
-直连GitHub -" ;;
+# 与 fetch_one_stdout 相同，但结果落盘：并发子进程要用文件回传结果，
+# 同时也让 kill_stale_fetchers / download-cancel 的 /proc cmdline 扫描能认出它
+# （纯管道版本无输出文件名，取消下载时搜不到、杀不掉，会一直跑到 max-time）。
+fetch_to_stdout() {
+  _fts_url="$1"; _fts_out="${2:-}"
+  detect_http || return 1
+  case "$HTTP_CLIENT" in
+    curl)    curl -fsSL --compressed --connect-timeout 4 --max-time 10 -A "mihomo-ksu" \
+                      -o "${_fts_out:-/dev/stdout}" "$_fts_url" ;;
+    wget)    wget -q --timeout=8 -O "${_fts_out:-/dev/stdout}" "$_fts_url" ;;
+    toybox)  toybox wget -q --timeout=8 -O "${_fts_out:-/dev/stdout}" "$_fts_url" ;;
+    busybox) "$BUSYBOX" wget -q --timeout=8 -O "${_fts_out:-/dev/stdout}" "$_fts_url" ;;
   esac
-  _fp_ifs=$IFS; IFS='
-'
-  case $- in *f*) _fp_noglob=1 ;; *) _fp_noglob=0; set -f ;; esac
-  _fp_ok=0; _fp_out=""
-  for _fp_entry in $_fp_entries; do
-    [ -n "$_fp_entry" ] || continue
-    _fp_prefix=$(cand_prefix "$_fp_entry") || {
-      echo "跳过非法候选 [$_fp_entry]" >> "$DL_LOG"; continue; }
-    _fp_out=$(fetch_one_stdout "${_fp_prefix}${_fp_url}" | "$_fp_parser" "$_fp_a1" "$_fp_a2") && [ -n "$_fp_out" ] && { _fp_ok=1; break; }
-    echo "抓取/解析失败 [$_fp_entry] 完整URL=${_fp_prefix}${_fp_url}" >> "$DL_LOG"
-  done
-  [ "$_fp_noglob" = "1" ] || set +f; IFS=$_fp_ifs
-  [ "$_fp_ok" = "1" ] || return 1
-  printf '%s' "$_fp_out"
-  return 0
 }
 
 # stdin: /releases/latest 页 → stdout: tag（如 v1.19.30）；$1=repo
@@ -1374,35 +1358,160 @@ core_jieluojun_supported() {
   esac
 }
 
-# 最新版直链（无版本列表、无 API、不做版本解析）。
+# 最新版直链（无版本列表、不做版本解析）。
 # 上游仓库都用固定滚动 tag 发布最新构建：
-# - Alpha：tag 恒为 Prerelease-Alpha（只保留最新构建），抓一次固定 assets 页取确切文件名
-#   （文件名含构建 hash 后缀，如 mihomo-android-arm64-v8-alpha-fd74ecb.gz / -alpha-smart-60558cf.gz，
-#   这一次抓取是唯一必需的请求，无法再省）；
-#   jieluojun/mihomo 同样是滚动发布：2026-10-15 起 tag 与上游一致（Prerelease-Alpha，
-#   不再是早期的 with-at-latest），文件名形如 mihomo-android-arm64-v8-alpha-smart-08d28bed-zero.gz
-#   （版本后缀早期为 -with-at，现为 -zero）；
-# - 正式版：抓一次 /releases/latest 页取其 tag，文件名恒为 mihomo-<arch>-<tag>.gz，直接拼出直链。
-# 尺寸探测（HEAD）已从这里拆走：它只影响进度百分比，放到确认需要下载之后再做，
-# 不能拖累「已是最新」这类压根不会下载的路径。
+# - Alpha：tag 恒为 Prerelease-Alpha（只保留最新构建），文件名带构建 hash
+#   （如 mihomo-android-arm64-v8-alpha-smart-8943911-ebpf.gz），没有「按规则拼名」这条路；
+# - 正式版：文件名恒为 mihomo-<arch>-<tag>.gz，只需拿到 tag。
+#
+# 元数据来源：Release API 与发布页「两路并发、先到先得」。
+#   ① API  /repos/<repo>/releases/tags/<tag>（正式版 /releases/latest）
+#      JSON，8KB（正式版）~150KB（alpha 带 88 个资产），解析 browser_download_url 得真名；
+#   ② 页面 /releases/expanded_assets/<tag>（正式版 /releases/latest）
+#      未压缩 ~360KB，gzip 后 ~16KB，正则抓下载路径。
+# 两路在镜像上是互补的：多数 gh 代理放行文件与 JSON、对网页回 403（v6.gh-proxy.org 明说），
+# 也有反过来的，所以并发比「串行试完一条链再试另一条」稳得多。
+# 此前只走 ②：单个候选 connect 5s + max-time 12s × retry 1，5 个镜像 + 直连串行，
+# 最坏能干等 60s 以上——这就是「检查最新内核」转圈很久的原因。
+# 尺寸探测（HEAD）仍不在这里：它只影响进度百分比，放到确认要下载之后再做。
 # 输出: <url> <name>（一行）
+json_release_tag() {
+  # stdin=Release API JSON → tag_name
+  sed -n 's/.*"tag_name":"\([^"]*\)".*/\1/p' | head -1
+}
+json_asset_pair() {
+  # stdin=Release API JSON → "<url> <name>"；$1=download 前缀（https://github.com/<repo>/releases/download/<tag>）
+  #       $2=架构 token（可选）：给了就只认该架构（如 -arm64-v8-alpha），
+  #       否则会随手取到同 tag 下别的架构（88 个资产里第一个 .gz 往往是别的平台）。
+  # 只认该前缀下的 .gz（排除 .zip/.sha256/checksums.txt/go1 等）。
+  _jap_pre="$1"; _jap_tok="${2:-}"
+  _jap_u=$(tr ',' '\n' | sed -n 's/.*"browser_download_url":"\([^"]*\.gz\)".*/\1/p' \
+    | grep -F "$_jap_pre/" | grep -v '/go1' \
+    | { if [ -n "$_jap_tok" ]; then grep -F -- "-$_jap_tok-"; else cat; fi; } | head -1)
+  [ -n "$_jap_u" ] || return 0
+  printf '%s %s\n' "$_jap_u" "${_jap_u##*/}"
+}
+
+# 这一轮的候选清单（镜像 + 直连保底），写进 $1 指定的文件：并发子进程各读各的，互不干扰。
+mirror_list_file() {
+  _mlf="$1"
+  if is_github_url "$2"; then mirror_candidates > "$_mlf" 2>/dev/null
+  else echo "直连GitHub -" > "$_mlf"; fi
+  grep -q "直连GitHub" "$_mlf" 2>/dev/null || echo "直连GitHub -" >> "$_mlf"
+}
+
+# 单路抓取：按候选链逐个试，首个产出非空结果即用。
+# $1=url $2=解析命令（stdin=正文，stdout=结果） $3=结果落盘文件 $4=并发路标识（临时文件后缀）→ 0/1
+fetch_route() {
+  _fr_url="$1"; _fr_parser="$2"; _fr_out="$3"
+  # 并发两路是不同子 shell、$$ 却相同：临时文件名必须由调用方给唯一后缀（$4），
+  # 否则两路会互相覆盖/删除对方的候选表与正文，彼此都解析不出东西。
+  # （不要指望 $RANDOM / date +%s：dash、部分 busybox sh 无 $RANDOM，秒级时间戳也撞车。）
+  _fr_uniq="$$_${4:-0}"
+  _fr_list="$RUNDIR/_route.$_fr_uniq.list"
+  mirror_list_file "$_fr_list" "$_fr_url"
+  _fr_ifs=$IFS; IFS='
+'
+  case $- in *f*) _fr_noglob=1 ;; *) _fr_noglob=0; set -f ;; esac
+  _fr_rc=1
+  while read -r _fr_entry <&3; do
+    [ -n "$_fr_entry" ] || continue
+    _fr_prefix=$(cand_prefix "$_fr_entry") || { echo "跳过非法候选 [$_fr_entry]" >> "$DL_LOG"; continue; }
+    # 先落盘正文、再单独解析：解析器要在 while 循环体内同步执行，
+    # 管道方式会让它在子 shell 里跑、结果拿不回来（这里吃过一次亏）。
+    _fr_body="$RUNDIR/_route.$_fr_uniq.body"
+    rm -f "$_fr_body"
+    if fetch_to_stdout "${_fr_prefix}${_fr_url}" "$_fr_body" && [ -s "$_fr_body" ]; then
+      _fr_r=$(eval "$_fr_parser" < "$_fr_body") || _fr_r=""
+    else
+      _fr_r=""
+    fi
+    rm -f "$_fr_body"
+    if [ -n "$_fr_r" ]; then
+      printf '%s' "$_fr_r" > "$_fr_out"
+      echo "命中 [$_fr_entry] $_fr_url → $_fr_r" >> "$DL_LOG"
+      _fr_rc=0
+      break
+    fi
+    echo "未命中 [$_fr_entry] ${_fr_prefix}${_fr_url}" >> "$DL_LOG"
+  done 3< "$_fr_list"
+  [ "$_fr_noglob" = 1 ] || set +f; IFS=$_fr_ifs
+  rm -f "$_fr_list"
+  return $_fr_rc
+}
+
+# 两路并发、先到先得：$1/$2 两个地址，$3 第一个解析命令 $4 第二个解析命令，$5 结果落盘文件
+fetch_race() {
+  _fx_a="$1"; _fx_b="$2"; _fx_pa="$3"; _fx_pb="$4"; _fx_out="$5"
+  rm -f "$_fx_out" "$_fx_out.a" "$_fx_out.b"
+  detect_http || return 1
+  fetch_route "$_fx_a" "$_fx_pa" "$_fx_out.a" a &
+  _fx_ja=$!
+  fetch_route "$_fx_b" "$_fx_pb" "$_fx_out.b" b &
+  _fx_jb=$!
+  _fx_i=0; _fx_res=""
+  while [ "$_fx_i" -lt 150 ]; do
+    if [ -s "$_fx_out.a" ]; then _fx_res=$(cat "$_fx_out.a"); break; fi
+    if [ -s "$_fx_out.b" ]; then _fx_res=$(cat "$_fx_out.b"); break; fi
+    kill -0 "$_fx_ja" 2>/dev/null || kill -0 "$_fx_jb" 2>/dev/null || break
+    nap 0.2
+    _fx_i=$((_fx_i + 1))
+  done
+  if [ -z "$_fx_res" ]; then
+    # 两路都还没出结果：一并收尾后再看一眼（避免刚好在最后一拍产出）
+    wait "$_fx_ja" 2>/dev/null; wait "$_fx_jb" 2>/dev/null
+    [ -s "$_fx_out.a" ] && _fx_res=$(cat "$_fx_out.a")
+    [ -z "$_fx_res" ] && [ -s "$_fx_out.b" ] && _fx_res=$(cat "$_fx_out.b")
+  fi
+  # 没出结果的那路立即掐断 job（它派生的 curl/wget 有 --max-time 10 兜底，
+  # 最多再跑十来秒就自己退出，不必为此扫 /proc 追子树——那套逻辑在精简 shell 上
+  # 既容易失效（子进程 reparent 到 1、/proc/<pid>/stat 解析差异）又容易误杀。
+  kill "$_fx_ja" "$_fx_jb" 2>/dev/null
+  rm -f "$_fx_out.a" "$_fx_out.b"
+  [ -n "$_fx_res" ] || return 1
+  printf '%s' "$_fx_res" > "$_fx_out"
+  return 0
+}
+
 resolve_direct() {
   repo="$1"; line="$2"; rtag="${3:-Prerelease-Alpha}"   # line: alpha | stable；rtag: alpha 线的滚动 tag
   token=$(core_arch_token)
   [ -n "$token" ] || return 1   # 无法识别当前架构：不猜测，直接失败（调用方给出提示）
   if [ "$line" = "stable" ]; then
-    # 首个 tag 链接即最新正式版（形如 v1.19.30）；latest 页是单 release 页，不存在旧 tag 干扰
-    tag=$(fetch_parse "https://github.com/$repo/releases/latest" parse_release_tag "$repo" "") || return 1
+    # 正式版：锚定 GitHub 的滚动别名 /releases/latest（不解析版本序，仍是最新正式版）
+    _rd_tf="$RUNDIR/_rd.$$.tag"
+    fetch_race "https://api.github.com/repos/$repo/releases/latest" \
+               "https://github.com/$repo/releases/latest" \
+               json_release_tag "parse_release_tag '$repo'" "$_rd_tf" || { rm -f "$_rd_tf"; return 1; }
+    tag=$(cat "$_rd_tf" 2>/dev/null); rm -f "$_rd_tf"
     [ -n "$tag" ] || return 1
     echo "最新正式版 tag: ${tag:-<空>}" >> "$DL_LOG"
-    [ -n "$tag" ] || return 1
     name="mihomo-$token-$tag.gz"
     url="https://github.com/$repo/releases/download/$tag/$name"
   else
-    u=$(fetch_parse "https://github.com/$repo/releases/expanded_assets/$rtag" parse_alpha_asset "$repo/releases/download/$rtag" "$token") || return 1
-    [ -n "$u" ] || return 1
-    url="https://github.com$u"
-    name="${u##*/}"
+    # Alpha 滚动版：两路同时拿「确切资产名」（带构建 hash，无法拼名）
+    _rd_pre="https://github.com/$repo/releases/download/$rtag"
+    # 解析器串（在子 shell 里 eval）：架构 token 只做 grep -F 固定串匹配，
+    # 不拼进正则——token 里的 . * + 会被当元字符，误配到别的架构。
+    _rd_pf="$RUNDIR/_rd.$$.pair"
+    fetch_race "https://api.github.com/repos/$repo/releases/tags/$rtag" \
+               "https://github.com/$repo/releases/expanded_assets/$rtag" \
+               "json_asset_pair '$_rd_pre' '$token'" \
+               "parse_alpha_asset '$repo/releases/download/$rtag' '$token'" "$_rd_pf" \
+      || { rm -f "$_rd_pf"; return 1; }
+    # fetch_race 用文件回传结果（并发子 shell 里没法用变量传），这里读回来
+    pair=$(cat "$_rd_pf" 2>/dev/null); rm -f "$_rd_pf"
+    [ -n "$pair" ] || return 1
+    url=${pair%% *}; name=${pair##* }
+    # 页面路的解析结果是「以 / 开头的站内路径」，而 API 路给的是完整 https 直链。
+    # 统一成完整 URL；文件名一律取 basename（页面路这里的 name 会带整条路径，
+    # 直接拿去做 is_latest_core 比对会一直误判「有新版本」）。
+    case "$url" in
+      http*) : ;;
+      *) url="https://github.com$url" ;;
+    esac
+    name=${name##*/}
+    [ -n "$name" ] || name=${url##*/}
   fi
   echo "直链命中: $name $url" >> "$DL_LOG"
   echo "$url $name"
