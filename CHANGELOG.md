@@ -4,7 +4,7 @@
 - 修复 alpha 分支偶发选错架构：资产名按 `-<架构 token>-` 固定串过滤（88 个资产里的第一个 .gz 常是别的平台）
 - 修复页面路返回的文件名带整条路径，导致「已是最新」永远比对失败、反复重复下载
 - 新的内核解析链回归测试 `bench/test-core-resolve.sh`（19 项：API/页面任一路命中、慢路不拖累、两路全挂、以及 IFS 与 --retry 的源码卫生）
-- 移除 ghfast.top 加速镜像（连接层频繁 reset，curl (92)/(35)，已不可用）：内核/资源下载与 OpenWrt 安装脚本的镜像顺序改为 gh-proxy.com → ghproxy.net → moeyy → v6.gh-proxy.org，直连兜底；面板「下载加速镜像」里也不再列出该项
+- ghfast.top 重新加回内核页的加速镜像列表（含「自动优选」首选位）：镜像顺序 ghfast.top → gh-proxy.com → ghproxy.net → moeyy → v6.gh-proxy.org，直连兜底；连接层偶发 reset 时由候选链自动跳过
 - 修复 OpenWrt 安装脚本无法更新（报「最新版本: 未知」后所有地址 404）：版本发现改为走 GitHub Release API 的 JSON，资产名直接取 `browser_download_url`，不再抓 `releases/latest` 网页——GitHub 已把 Release 资产改成懒加载，页面里只剩 tag 链接，抓网页这条路本身就拿不到 `mihomo-box-<版本>.zip`，而镜像对网页普遍回 403，代理的错误页又被旧的「非空即成功」校验当成成功
 - 版本发现改为三级兜底：Release API → 仓库 `update.json` 的 `zipUrl` → 网页只取 tag 再按发布规则拼名，并合并去重候选地址
 - 响应校验按类型严格化（zip 验 PK 魔数 + `module.prop`，json 验 `tag_name`，`update.json` 验 `zipUrl` + releases 直链，网页验 `<html>`），代理错误页/限流文案不再冒充成功
