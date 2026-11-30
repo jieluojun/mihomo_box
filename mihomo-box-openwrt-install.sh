@@ -38,9 +38,10 @@ SHIM_MARKER="mihomo-box-openwrt"
 LATEST_API="https://api.github.com/repos/$REPO/releases/latest"
 LATEST_TAGS_API="https://api.github.com/repos/$REPO/releases?per_page=1"
 UPDATE_JSON="https://raw.githubusercontent.com/$REPO/main/update.json"
-# 加速镜像：ghfast.top 打头；v6.gh-proxy.org 殿后（只做文件/JSON 加速，网页一律 403）。
+# 加速镜像：gh-proxy.com 打头；v6.gh-proxy.org 殿后（只做文件/JSON 加速，网页一律 403）。
 # 顺序与模块 MIRROR_ALL 的自动优选序保持一致；直连 GitHub 兜底。
-MIRRORS="https://ghfast.top/ https://gh-proxy.com/ https://ghproxy.net/ https://github.moeyy.xyz/ https://v6.gh-proxy.org/"
+# 已移除 ghfast.top（2026-11）：连接层频繁 reset（curl (92)/(35)），装了也基本白吃超时。
+MIRRORS="https://gh-proxy.com/ https://ghproxy.net/ https://github.moeyy.xyz/ https://v6.gh-proxy.org/"
 
 PKG_MGR=""
 FIREWALL=""

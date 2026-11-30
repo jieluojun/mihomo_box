@@ -15,9 +15,8 @@ function busy(v, msg) {
 // ---------- 镜像配置 ----------
 const MIRRORS = [
   ['direct',  '直连 GitHub',  '不经过镜像，直连 github.com（默认）'],
-  ['auto',    '自动优选',     'v6.gh-proxy.org 优先，失败自动切换其他镜像'],
+  ['auto',    '自动优选',     '按 gh-proxy.com → ghproxy.net → moeyy → v6.gh-proxy.org 顺序尝试，失败自动切换'],
   ['v6proxy', 'v6.gh-proxy.org', 'https://v6.gh-proxy.org/'],
-  ['ghfast',  'ghfast.top',   'https://ghfast.top/'],
   ['ghcom',   'gh-proxy.com', 'https://gh-proxy.com/'],
   ['ghproxy', 'ghproxy.net',  'https://ghproxy.net/'],
   ['moeyy',   'moeyy',        'https://github.moeyy.xyz/'],
