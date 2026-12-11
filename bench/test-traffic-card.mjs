@@ -244,7 +244,9 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     '模块加载时应先用持久缓存填充，避免闪回「正在获取…」');
   ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
   // 手动刷新必须绕过两层缓存
-  ok(/readEgressIp\(true\)/.test(src), '刷新按钮应强制绕过缓存');
+  ok(/onclick:\s*\(\)\s*=>\s*\{\s*void probe\('local'\);\s*void probe\('proxy'\);/.test(src), '网络信息刷新应分别重测两路出口');
+  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /https:\/\/api\.ip\.sb\/geoip/.test(src), '应支持 ipip.net 与 ip.sb 两个检测服务');
+  ok(/renderRow\('local', '本机\/直连出口'\)/.test(src) && /renderRow\('proxy', '代理出口'\)/.test(src), '应分别呈现本机与代理出口');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),

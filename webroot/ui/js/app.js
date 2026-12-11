@@ -2814,63 +2814,73 @@ function renderDashboard(el) {
     blobBtn,
   ));
 
-  // ======== 出口 IP 卡（.lead 版式）========
-  // 数据来自设备侧 `egress-ip`：请求从设备发出，所以显示的是**内核接管之后**的
-  // 出口地址。切芯/切节点/换出口都会变，所以给一枚刷新按钮（强制绕过 60s 缓存）。
+  // ======== 网络信息卡：两路独立探测（与 Zashboard 一样由页面请求检测服务）========
   const exitIpCard = h('div', { class: 'card std-h' });
   {
-    // 抖动来源：整页重绘会重建这张卡，缓存值放在模块级，避免重绘后闪回「正在获取…」
-    const cached = lastEgress;
-    const ipEl = h('div', { class: 'ip' + (cached && cached.ip ? '' : ' pending'),
-      text: cached && cached.ip ? cached.ip : (running ? '正在获取…' : '内核未运行') });
-    const msTag = h('span', { class: 'ms', text: cached && cached.ms ? cached.ms + ' ms' : '', hidden: !(cached && cached.ms) });
-    const tags = h('div', { class: 'tags' });
-    const paintTags = (j) => {
-      tags.innerHTML = '';
-      if (!j) return;
-      if (j.region) tags.append(h('span', { class: 'tag', text: String(j.region).trim() }));
-      if (j.isp) tags.append(h('span', { class: 'tag', text: String(j.isp) }));
-      if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
+    const SOURCES = {
+      'ipip.net': async () => {
+        const r = await fetch('https://myip.ipip.net/json', { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (j.ret !== 'ok' || !j.data?.ip) throw new Error('服务返回无效数据');
+        return { ip: j.data.ip, region: (j.data.location || []).filter(Boolean).join(' ') };
+      },
+      'ip.sb': async () => {
+        const r = await fetch('https://api.ip.sb/geoip', { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (!j.ip) throw new Error('服务返回无效数据');
+        return { ip: j.ip, region: [j.country, j.region, j.city, j.organization || j.asn_organization].filter(Boolean).join(' ') };
+      },
     };
-    if (cached) paintTags(cached);
-    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新出口 IP', title: '刷新出口 IP',
-      html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
-    // 刷新：转一圈 + 强制取新值。DEMO 下没有执行桥，直接提示（不假装成功）。
-    rf.addEventListener('click', async () => {
-      rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin');
-      if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
-      rf.disabled = true;
-      const t0 = performance.now();
+    const saved = (() => { try { return JSON.parse(localStorage.getItem('mihomo-network-check') || '{}'); } catch (_) { return {}; } })();
+    const rows = {};
+    const renderRow = (key, label) => {
+      const source = h('select', { class: 'btn', 'aria-label': label + '检测服务' });
+      Object.keys(SOURCES).forEach(name => source.append(h('option', { value: name, text: name })));
+      source.value = saved[key]?.source && SOURCES[saved[key].source] ? saved[key].source : (key === 'proxy' ? 'ip.sb' : 'ipip.net');
+      const value = h('div', { class: 'ip pending', text: saved[key]?.ip || '正在检测…' });
+      const region = h('div', { class: 'tags', text: saved[key]?.region || '' });
+      const title = h('div', { class: 'k', text: label });
+      const wrap = h('div', { class: 'network-ip-row' }, source, title, value, region);
+      rows[key] = { source, value, region, wrap };
+      source.addEventListener('change', () => {
+        try { saved[key] = { ...(saved[key] || {}), source: source.value }; localStorage.setItem('mihomo-network-check', JSON.stringify(saved)); } catch (_) {}
+        void probe(key);
+      });
+      return wrap;
+    };
+    async function probe(key) {
+      const row = rows[key];
+      const service = row.source.value;
+      row.value.textContent = '正在检测…'; row.value.classList.add('pending');
+      row.region.textContent = '';
       try {
-        const j = await readEgressIp(true);
-        const ms = Math.round(performance.now() - t0);
-        if (!j || !j.ip) { uiToast('获取出口 IP 失败', 3000); return; }
-        j.ms = ms;
-        lastEgress = j; writeEgressCache(j);
-        ipEl.textContent = j.ip;
-        ipEl.classList.remove('pending');
-        msTag.textContent = ms + ' ms';
-        msTag.hidden = false;
-        paintTags(j);
-        uiToast('出口 IP 已刷新', 1800);
-      } finally { rf.disabled = false; }
-    });
+        const info = await SOURCES[service]();
+        if (!row.wrap.isConnected || row.source.value !== service) return;
+        row.value.textContent = info.ip;
+        row.value.classList.remove('pending');
+        row.region.textContent = info.region || '';
+        saved[key] = { source: service, ip: info.ip, region: info.region, at: Date.now() };
+        try { localStorage.setItem('mihomo-network-check', JSON.stringify(saved)); } catch (_) {}
+      } catch (e) {
+        if (row.wrap.isConnected && row.source.value === service) {
+          row.value.textContent = '检测失败'; row.value.classList.remove('pending');
+          row.region.textContent = String(e?.message || '请检查网络或服务可用性');
+        }
+      }
+    }
+    const refresh = h('button', { type: 'button', class: 'rf', 'aria-label': '重新检测网络出口', title: '重新检测',
+      html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>',
+      onclick: () => { void probe('local'); void probe('proxy'); } });
     exitIpCard.append(h('div', { class: 'lead' },
       h('div', { class: 'li red', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>' }),
-      h('div', { class: 'm' },
-        h('div', { class: 'k' }, h('span', { text: '出口 IP' }), msTag),
-        ipEl, tags),
-      rf));
-    // 首次进入（无缓存）自动取一次：不阻塞渲染，回来后就地填。
-    if (!cached && running && !DEMO) {
-      readEgressIp(false).then(j => {
-        if (!j || !j.ip || !ipEl.isConnected) return;
-        lastEgress = j; writeEgressCache(j);
-        ipEl.textContent = j.ip;
-        ipEl.classList.remove('pending');
-        paintTags(j);
-      }).catch(() => { if (ipEl.isConnected && !lastEgress) ipEl.textContent = '获取失败'; });
-    }
+      h('div', { class: 'm' }, h('div', { class: 'k' }, h('span', { text: '网络信息' }), refresh)),
+    ));
+    exitIpCard.append(renderRow('local', '本机/直连出口'), h('div', { class: 'divider' }), renderRow('proxy', '代理出口'));
+    // 与 Zashboard 一致，检测由面板页面分别请求两个可选 IP 服务；按 Mihomo 分流规则
+    // 判定各检测域名走直连或代理，两个结果可以反映国内/国外出口差异。
+    if (!DEMO) { void probe('local'); void probe('proxy'); }
   }
 
   // ======== 实时流量卡（.lead 版式 + sparkline）========
