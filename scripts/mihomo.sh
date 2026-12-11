@@ -12491,8 +12491,40 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       fi
     fi
     detect_http >/dev/null 2>&1 || { echo "ERR: 无可用 HTTP 客户端" >&2; exit 1; }
+    # 三源**并行**竞速，取最先成功的。
+    #
+    # 早先是串行：ip-api（--max-time 10）失败才试 ipify，再失败试 ipip —— 手机上
+    # ip-api 常被 DNS 污染 / 限流，一次要干等到 10 秒超时，界面就一直转「正在
+    # 获取…」（真机截图里那块卡延迟 2229ms，就是因为 ip-api 慢但还没到失败）。
+    # 三个源信息量不同（ip-api 有归属地，另两个只有 IP），所以不是「谁先回谁算」：
+    # 给 ip-api 一个较短的独占窗口，超时后再让另外两个并行补位，并用先到的 IP
+    # 立刻出结果、慢到的归属地随后补上。
+    _ei_d=$RUNDIR/egress.race.$$
+    mkdir -p "$_ei_d" 2>/dev/null || _ei_d="${TMPDIR:-/tmp}/egress.race.$$" && mkdir -p "$_ei_d" 2>/dev/null
+    ( fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' > "$_ei_d/api" 2>/dev/null ) &
+    ( fetch_one_stdout 'https://api.ipify.org' > "$_ei_d/ipify" 2>/dev/null ) &
+    ( fetch_one_stdout 'https://myip.ipip.net' > "$_ei_d/ipip" 2>/dev/null ) &
+    # 等待节拍：优先 100ms（快速响应），不支持小数的 sleep 上退到 250ms。
+    # 先探测一次，避免在循环里反复失败重试。
+    if sleep 0.1 2>/dev/null; then _ei_tick=0.1; _ei_tick_ms=100; _ei_beat=40
+    else _ei_tick=0.25; _ei_tick_ms=250; _ei_beat=16; fi
+    _ei_waited=0
+    while [ "$_ei_waited" -lt "$_ei_beat" ]; do
+      # ip-api 优先：它有归属地。给它约 2 秒独占窗口，超了就接受另外两个源里
+      # 先到的纯 IP —— 不能让「没有归属地」变成「界面一直转圈」。
+      if [ -s "$_ei_d/api" ]; then break; fi
+      if [ $(( _ei_waited * _ei_tick_ms )) -ge 2000 ]; then
+        if [ -s "$_ei_d/ipify" ] || [ -s "$_ei_d/ipip" ]; then break; fi
+      fi
+      sleep "$_ei_tick" 2>/dev/null
+      _ei_waited=$((_ei_waited + 1))
+    done
+    # 收尸：没回来的请求不再等（它们最长也就 10s 自己结束，不等是为了不让
+    # 界面陪着一起等）。kill 掉比放着更省电，但别误杀已经写完的。
+    kill %1 %2 %3 2>/dev/null
+    wait 2>/dev/null
     _ei_body=""
-    _ei_body=$(fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' 2>/dev/null)
+    [ -s "$_ei_d/api" ] && _ei_body=$(cat "$_ei_d/api" 2>/dev/null)
     case "$_ei_body" in
       *'"query"'*)
         printf '{"ok":1,"ip":"%s","region":"%s","isp":"%s","src":"ip-api"}\n' \
@@ -12502,7 +12534,18 @@ MH_HTTP_CLIENT_DIAGNOSTICS
           > "$_ei_cache" 2>/dev/null
         cat "$_ei_cache" 2>/dev/null; exit 0 ;;
     esac
-    _ei_ip=$(fetch_one_stdout 'https://api.ipify.org' 2>/dev/null | tr -d ' \t\r\n')
+    # ip-api 没成（超时 / 限流 / 被污染）：用竞速里先到的纯 IP。
+    # 这两个源只给地址、给不了归属地，但那也远好过让界面一直转圈。
+    _ei_ip=$(cat "$_ei_d/ipify" 2>/dev/null | tr -d ' \t\r\n')
+    case "$_ei_ip" in
+      ''|*[!0-9a-fA-F.:]*) _ei_ip="" ;;
+    esac
+    if [ -z "$_ei_ip" ]; then
+      # ipip 的正文是「IP: x.x.x.x  地址：…”几行中文，抠出第一段 IP
+      _ei_ip=$(cat "$_ei_d/ipip" 2>/dev/null | tr -d '\r')
+      _ei_ip=$(printf '%s' "$_ei_ip" | sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)
+    fi
+    rm -rf "$_ei_d" 2>/dev/null
     case "$_ei_ip" in
       [0-9a-fA-F]*)
         printf '{"ok":1,"ip":"%s","region":"","isp":"","src":"ipify"}\n' "$_ei_ip" > "$_ei_cache" 2>/dev/null

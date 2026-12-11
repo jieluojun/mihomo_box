@@ -989,6 +989,31 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 let lastEgress = null;          // { ip, region, isp, src, ms }：最近一次成功读数
 let egressBusy = false;
 
+// 出口 IP 的持久缓存（localStorage）。
+//
+// 后端的 run/egress.cache 在真机上没生效（同一处原因让网速基线也拿不到），
+// 于是每次整页重绘 / 切页回来都重新发一次外网请求 —— 用户看到的就是「出口 IP
+// 要查很久」。出口地址不会秒变，把结果存在浏览器里，重进主页立刻有值：
+//   · 内存 lastEgress  -> 同一次会话内的重绘（已有）
+//   · localStorage      -> 重载页面 / 关掉面板再打开（新增，10 分钟有效）
+// 手动点刷新永远绕过两层缓存（force=true）。
+const EGRESS_LS = 'mihomo-egress';
+const EGRESS_LS_TTL = 10 * 60 * 1000;
+function readEgressCache() {
+  try {
+    const raw = localStorage.getItem(EGRESS_LS);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    if (!o || !o.ip || !o.at || Date.now() - o.at > EGRESS_LS_TTL) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function writeEgressCache(j) {
+  try { localStorage.setItem(EGRESS_LS, JSON.stringify({ ...j, at: Date.now() })); } catch (e) { /* 隐私模式 / 配额满 */ }
+}
+
+lastEgress = readEgressCache();
+
 // 取一次出口 IP。force=true 时让后端跳 60s 缓存（用于手动刷新）。
 async function readEgressIp(force = false) {
   if (DEMO || egressBusy) return null;
@@ -1094,20 +1119,64 @@ let trafficRefs = null;
 //     net-speed <ms> <rx> <tx>
 // 脚本会校验（非数字 / 未来时间戳一律不信任），不信任时自己 sleep 250ms 自采。
 // 带了基线就不用等那 250ms —— 常态下这条请求仍然是一次 read。
+// 主数据源：控制器 /connections 的 downloadTotal / uploadTotal。
+//
+// 这是内核自己累计的字节数，取一次常规 HTTP 请求就有，**不经过 shell 执行桥、
+// 不碰任何落盘文件**。真机上「连接 N」一直正常刷新（同一份 /connections），
+// 而 net-speed 恒 0 —— 差别就在后者要走设备文件系统。既然用户要的是「实时
+// 流量」，内核自己的计数比网卡层差分更贴近实际，且在这台设备上确定可用。
+//
+// 需要两次采样才能算速率，基线放在前端内存里（不入 localStorage：切页重载后
+// 重新建立基线即可，2 秒就回来了）。
+let connBase = null;   // { rx, tx, at }
+
+async function fetchNetSpeedFromController() {
+  if (DEMO) return null;
+  const d = await getConnections();      // 已有 4s 超时
+  const rxTotal = Number(d && d.downloadTotal);
+  const txTotal = Number(d && d.uploadTotal);
+  if (!isFinite(rxTotal) || !isFinite(txTotal)) return null;
+  const conns = Array.isArray(d && d.connections) ? d.connections.length : null;
+  const now = Date.now();
+  let rx = 0, tx = 0, ok = 0;
+  if (connBase) {
+    const dt = (now - connBase.at) / 1000;
+    // dt 太小（连点刷新）算出来的速率会被放大成噪音；<400ms 就沿用上次读数
+    if (dt >= 0.4) {
+      const drx = rxTotal - connBase.rx, dtx = txTotal - connBase.tx;
+      // 内核重启会把这些计数清零：差值变负时按 0 处理，不显示负数速率
+      rx = drx < 0 ? 0 : Math.round(drx / dt);
+      tx = dtx < 0 ? 0 : Math.round(dtx / dt);
+      ok = 1;
+    } else if (lastNet) {
+      rx = lastNet.rx_bps; tx = lastNet.tx_bps; ok = 1;
+    }
+  }
+  connBase = { rx: rxTotal, tx: txTotal, at: now };
+  if (!ok) return { rx_bps: 0, tx_bps: 0, rx_total: rxTotal, tx_total: txTotal, conns, ready: 0 };
+  return { rx_bps: rx, tx_bps: tx, rx_total: rxTotal, tx_total: txTotal, conns, ready: 1 };
+}
+
 async function fetchNetSpeedOnce() {
   if (DEMO || netBusy) return null;
   netBusy = true;
   try {
-    // 基线：上一次采到的「脚本自己的时钟」与累计值，原样回传。
-    // 注意 ms 是设备 /proc/uptime 的毫秒数（开机以来），**不是** Date.now()
-    // ——两者差好几个数量级，早先用 Date.now() 填这里会被脚本判成未来时间而
-    // 丢弃，白跑一遍自采。所以只能用它自己吐出来的那个值。
-    // 超过 15s 的基线算出的 dt 太大、速率被严重摊薄，不如让脚本自采。
-    let base = '';
-    const s = netBaseline;
-    if (s && s.ms > 0 && Date.now() - s.at < 15000) base = ` ${s.ms} ${s.rx} ${s.tx}`;
-    const r = await cmdline('net-speed' + base, { timeout: 8000 });
-    const j = parseJsonLoose(r && r.stdout);
+    // 首选控制器：纯 HTTP，已在真机验证可用。
+    let j = null;
+    try {
+      j = await fetchNetSpeedFromController();
+    } catch (e) {
+      j = null;    // 控制器不可用（内核没起 / 面板令牌被拒）→ 落到 shell 采样
+    }
+    if (!j) {
+      // 兜底：设备侧 /proc 采样（网卡层差分）。控制器挂了时它量的是全机流量，
+      // 仍然有意义；基线用脚本吐出的设备时钟回传，不依赖它落盘的文件。
+      let base = '';
+      const s = netBaseline;
+      if (s && s.ms > 0 && Date.now() - s.at < 15000) base = ` ${s.ms} ${s.rx} ${s.tx}`;
+      const r = await cmdline('net-speed' + base, { timeout: 8000 });
+      j = parseJsonLoose(r && r.stdout);
+    }
     if (!j) { netFails++; netNextAt = Date.now() + NET_BACKOFF_MS(); return null; }
     netFails = 0; netNextAt = 0;
     const rx = Number(j.rx_bps) || 0;
@@ -1119,13 +1188,13 @@ async function fetchNetSpeedOnce() {
       if (netSamples.length > 24) netSamples.shift();
     }
     const rxTotal = Number(j.rx_total) || 0, txTotal = Number(j.tx_total) || 0;
-    // 存基线给下一次调用：ms 直接用脚本报上来的那个时钟，at 是本机时刻（只用来
-    // 判断「这份基线是不是放太久了」）。
+    // shell 采样路径才需要维护设备时钟基线（控制器路径的基线在 connBase）
     const devMs = Number(j.ms);
     if (devMs > 0) netBaseline = { ms: devMs, rx: rxTotal, tx: txTotal, at: Date.now() };
-    else netBaseline = null;
+    // 连接数：控制器路径顺手带回来，比另发一次 /connections 更省
+    const connsNow = (j.conns != null) ? j.conns : (lastNet ? lastNet.conns : null);
     lastNet = { rx_bps: rx, tx_bps: tx, rx_total: rxTotal,
-      tx_total: txTotal, conns: lastNet ? lastNet.conns : null, at: Date.now() };
+      tx_total: txTotal, conns: connsNow, at: Date.now() };
     return lastNet;
   } catch (e) {
     netFails++; netNextAt = Date.now() + NET_BACKOFF_MS();
@@ -2777,7 +2846,7 @@ function renderDashboard(el) {
         const ms = Math.round(performance.now() - t0);
         if (!j || !j.ip) { uiToast('获取出口 IP 失败', 3000); return; }
         j.ms = ms;
-        lastEgress = j;
+        lastEgress = j; writeEgressCache(j);
         ipEl.textContent = j.ip;
         ipEl.classList.remove('pending');
         msTag.textContent = ms + ' ms';
@@ -2796,7 +2865,7 @@ function renderDashboard(el) {
     if (!cached && running && !DEMO) {
       readEgressIp(false).then(j => {
         if (!j || !j.ip || !ipEl.isConnected) return;
-        lastEgress = j;
+        lastEgress = j; writeEgressCache(j);
         ipEl.textContent = j.ip;
         ipEl.classList.remove('pending');
         paintTags(j);

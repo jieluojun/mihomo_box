@@ -214,6 +214,117 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/_ns_pms" -le "\$_ns_ms"/.test(sh), '未来时间戳应被拒绝（否则 dt 为负）');
 }
 
+// ---------- ⑨ 主数据源走控制器 /connections ----------
+// 真机上「连接 N」一直正常刷新，而 net-speed 恒 0 —— 同一份 /connections，
+// 差别只在后者要走 shell 桥 + 落盘文件。既然控制器这条路在设备上确定可用，
+// 就让它当主数据源（内核自己的累计字节，比网卡层差分更贴近「实时流量」）。
+{
+  ok(/async function fetchNetSpeedFromController/.test(src),
+    '应有控制器路径 fetchNetSpeedFromController');
+  ok(/downloadTotal/.test(src) && /uploadTotal/.test(src),
+    '应读 /connections 的 downloadTotal / uploadTotal');
+  ok(/await fetchNetSpeedFromController\(\)/.test(src),
+    'fetchNetSpeedOnce 应首选控制器（纯 HTTP，不依赖落盘）');
+  ok(/兜底：设备侧 \/proc 采样/.test(src),
+    '控制器失败时应保留 shell 采样兜底');
+  // 内核重启会把计数清零，差值变负必须按 0 处理，不能显示负速率
+  ok(/drx < 0 \? 0 : Math\.round\(drx \/ dt\)/.test(src),
+    '计数回退（内核重启）时速率应按 0 处理');
+  // dt 太小会把速率放成噪音
+  ok(/dt >= 0\.4/.test(src), '采样间隔过短（<400ms）应沿用上次读数，不放大成噪音');
+  // 连接数顺手带回，不再为它单独多打一次 /connections
+  ok(/connsNow/.test(src), '控制器路径应顺手带回连接数（省一次请求）');
+}
+
+// ---------- ⑩ 出口 IP：持久缓存 + 并行竞速 ----------
+{
+  ok(/mihomo-egress/.test(src), '出口 IP 应持久化到 localStorage（重进主页不重查）');
+  ok(/EGRESS_LS_TTL/.test(src), '持久缓存应有有效期');
+  ok(/lastEgress = readEgressCache\(\)/.test(src),
+    '模块加载时应先用持久缓存填充，避免闪回「正在获取…」');
+  ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
+  // 手动刷新必须绕过两层缓存
+  ok(/readEgressIp\(true\)/.test(src), '刷新按钮应强制绕过缓存');
+
+  const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
+  ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),
+    'ipify 应与 ip-api 并行（不再是失败后串行重试）');
+  ok(/_ei_tick_ms/.test(sh), '等待节拍应探测 sleep 是否支持小数');
+  ok(/-ge 2000/.test(sh), 'ip-api 的独占窗口约 2 秒，超了就接受纯 IP 结果');
+}
+
+// ---------- ⑪ 控制器速率算法：真跑一遍，不只 grep 源码 ----------
+// 上面 ⑨ 只确认「接线在」，这里把函数抽出来喂真实读数序列，验证：
+// 首帧 ready=0（缺基线不冒充速度）、第二次给出正确速率、间隔过短不放大噪音、
+// 内核重启（计数清零）不显示负速率。
+{
+  // pickFn 从 `function name(` 开始截，会丢掉前面的 `async ` —— 这里补回来，
+  // 否则函数体里的 await 会让 new Function 直接 SyntaxError。
+  const rawFn = pickFn('fetchNetSpeedFromController');
+  const fnSrc = rawFn ? ('async ' + rawFn).replace(/^async async /, 'async ') : null;
+  ok(!!rawFn, '应能抽出 fetchNetSpeedFromController');
+  if (fnSrc) {
+    // 造一个可控的 /connections 读数序列
+    let seq = [];
+    let idx = 0;
+    // ⚠ connBase 在被测函数里是**被重新赋值的模块级 let**（不是只读引用），
+    // 所以不能用 const 解构接进来（Assignment to constant variable）。
+    // 用一个共享 holder 模拟模块级变量：函数体读写 holder.v。
+    // holder.v 必须在多次调用间存活（它就是模块级 connBase 的替身），
+    // 所以 build 只做一次，函数体每次都从 holder 读、写回 holder。
+    const holder = { v: null };
+    // Date.now 也要打桩：真实间隔是 0ms，会被「dt<400ms 沿用上次读数」拦住。
+    // 用可控时钟把两次采样拉开 1 秒，才能验证速率算式本身。
+    const clock = { now: 1000000 };
+    const build = new Function('ctx', `
+      const { DEMO, getConnections, holder, lastNet, Date } = ctx;
+      let connBase = holder.v;
+      ${fnSrc}
+      const wrapped = async () => {
+        const r = await fetchNetSpeedFromController();
+        holder.v = connBase;
+        return r;
+      };
+      return wrapped;
+    `);
+    const run = (d) => {
+      seq.push(d);
+      idx = seq.length - 1;
+      const ctx = {
+        DEMO: false, getConnections: async () => seq[idx], lastNet: null, holder,
+        Date: { now: () => clock.now },
+      };
+      return build(ctx)();
+    };
+
+    // 首帧：没有基线 → ready=0，但累计值要如实给出（界面据此显示「累计 x」）
+    const r1 = await run({ downloadTotal: 1000, uploadTotal: 200, connections: [] });
+    ok(r1 && r1.ready === 0, '首帧应 ready=0（没有基线就不冒充速度）');
+    ok(r1 && r1.rx_total === 1000 && r1.tx_total === 200, '首帧应如实给出累计字节');
+    ok(r1 && r1.conns === 0, '首帧应带回连接数');
+
+    // 间隔够长：给出非负速率
+    clock.now += 1000;    // 推进 1 秒
+    const r2 = await run({ downloadTotal: 5000, uploadTotal: 1200, connections: [1, 2] });
+    ok(r2 && r2.ready === 1, '有基线后应 ready=1');
+    ok(r2 && r2.rx_bps > 0, `下载速率应大于 0（实际：${r2 && r2.rx_bps}）`);
+    ok(r2 && r2.tx_bps > 0, `上传速率应大于 0（实际：${r2 && r2.tx_bps}）`);
+    ok(r2 && r2.conns === 2, '连接数取 connections 的长度');
+
+    // 内核重启：累计计数清零（比上一次小）。必须按 0 处理，不能算出负速率。
+    clock.now += 1000;
+    const r3 = await run({ downloadTotal: 10, uploadTotal: 5, connections: [] });
+    ok(r3 && r3.ready === 1, '计数清零后仍应 ready=1（有基线）');
+    ok(r3 && r3.rx_bps === 0 && r3.tx_bps === 0,
+      `计数回退时必须给 0 而不是负速率（实际 rx=${r3 && r3.rx_bps} tx=${r3 && r3.tx_bps}）`);
+
+    // 间隔过短：沿用上次读数，不把抖动放大成噪音
+    clock.now += 100;   // 只过 100ms
+    const r4 = await run({ downloadTotal: 900000, uploadTotal: 900000, connections: [] });
+    ok(r4 && r4.rx_bps === 0, `间隔 <400ms 时应沿用上次读数、不放大噪音（实际：${r4 && r4.rx_bps}）`);
+  }
+}
+
 // ---------- 汇总 ----------
 if (fails.length) {
   console.log(`traffic-card regression: FAIL (${pass} passed, ${fails.length} failed)`);
