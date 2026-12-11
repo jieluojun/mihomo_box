@@ -414,6 +414,9 @@ select { padding-right: 26px; appearance: none;
   pointer-events: none;
 }
 .seg.ready > i { opacity: 1; }
+/* 主页运行模式滑块与接管方式的选中蓝保持同样的边缘光晕；此前有滑块的分段控件
+   只有纯蓝底色，和接管方式无滑块按钮的发光选中态不一致。 */
+#page-dashboard .mode-seg > i { box-shadow: 0 0 0 1px rgba(10,124,255,.24), 0 0 14px rgba(10,124,255,.38); }
 .seg button {
   position: relative; z-index: 1; flex: 1; min-width: 0;
   border: none; background: var(--fill); font-family: var(--font);

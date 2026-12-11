@@ -2487,6 +2487,8 @@ function paintDashboardProxyModeSelection() {
     const on = button.dataset.proxyMode === selected;
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
+  const modeSeg = document.querySelector('#page-dashboard .mode-seg');
+  if (modeSeg) segSync(modeSeg);
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
@@ -2988,6 +2990,7 @@ function renderDashboard(el) {
     const prevMode = curMode;
     curMode = v;
     modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === v));
+    segSync(modeBtns[0]?.closest('.seg'));
     modeOverride = { pid: String(st.pid || ''), mode: v };
     if (state.status) state.status.mode = v;
     if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
@@ -3015,12 +3018,14 @@ function renderDashboard(el) {
         if (state.status) state.status.mode = config.mode;
         if (changedMode && typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
         modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === config.mode));
+        segSync(modeBtns[0]?.closest('.seg'));
         lastStatusSig = statusSig(state.status);
       }).catch(e => { if (id === modeRequestId) uiToast('模式已提交，回读失败：' + e.message, 3000); });
     } catch (e) {
       // 失败：整组翻回上一个模式，本地记忆一并回滚
       curMode = prevMode;
       modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === prevMode));
+      segSync(modeBtns[0]?.closest('.seg'));
       modeOverride = null;
       if (state.status) state.status.mode = prevMode;
       lastStatusSig = statusSig(state.status);
@@ -3038,7 +3043,7 @@ function renderDashboard(el) {
     b.addEventListener('click', () => doSwitchMode(v, b));
     return b;
   });
-  const modeSeg = h('div', { class: 'seg has-ind' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
+  const modeSeg = h('div', { class: 'seg has-ind mode-seg' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
   // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
   // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。

@@ -185,6 +185,7 @@ okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,
 // 接管方式那一行是多态开关（TUN / eBPF / Tproxy，含护栏提示与重启链路），
 // 不用滑块——这里只断言标准分段控件确实装好了滑块。
 okEq(qa('#page-dashboard .seg.has-ind').length, 1, '模式卡应有一个标准分段控件（运行模式）');
+okEq(qa('#page-dashboard .mode-seg').length, 1, '运行模式滑块应有专属同步标记');
 okEq(qa('#page-dashboard .seg.has-ind > i').length, 1, '分段控件应有滑块 <i>');
 okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
 
@@ -320,6 +321,8 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
   const css = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
+  ok(/#page-dashboard \.mode-seg > i\s*\{[^}]*box-shadow:/.test(css),
+    '运行模式滑块应有与接管方式相近的蓝色边缘光晕');
   ok(!/\.proxy-menu-btn\s*\{[^}]*width:\s*30px/.test(css),
     '.proxy-menu-btn 不应再写死 30px（会盖住 .icon-btn 的 38px）');
 }
