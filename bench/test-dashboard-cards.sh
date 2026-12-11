@@ -113,6 +113,32 @@ touch -d '2 minutes ago' "$TMP/run/egress.cache" 2>/dev/null || true
 OUT6=$(sh "$TMP/eg.sh" 2>&1)
 check '"ok":1' "$OUT6"
 
+# 缓存命中不得依赖 `date -r`：toybox / busybox 的 date 大多不认 -r，
+# 早先写成 date -r 时 mtime 取不到（两边都变成 0），缓存判定直接失效，
+# 那块卡每次渲染都重新发外网请求（真机上表现为一直转圈「正在获取…」）。
+# 这里往 PATH 前置一个「不认 -r 的 date」，命中缓存就必须仍然成立。
+mkdir -p "$TMP/fakebin"
+cat > "$TMP/fakebin/date" <<'FAKE'
+#!/bin/sh
+# 模拟 toybox date：只支持 +FORMAT，遇到 -r 直接失败
+case "$1" in -r|--reference) echo "date: unknown option -r" >&2; exit 1 ;; esac
+exec /bin/date "$@"
+FAKE
+chmod +x "$TMP/fakebin/date"
+touch "$TMP/run/egress.cache"
+OUT7=$(PATH="$TMP/fakebin:$PATH" sh "$TMP/eg.sh" 2>&1)
+check '"ip":"203.0.113.9"' "$OUT7"
+# 且此时 fetch 不应再被调用：用一个「一被调用就留下标记」的桩覆盖
+cat > "$TMP/eg3.sh" <<HEAD
+RUNDIR="$TMP/run"; mkdir -p "\$RUNDIR"
+detect_http() { return 0; }
+fetch_one_stdout() { echo CALLED > "$TMP/fetched.flag"; return 1; }
+HEAD
+cat "$TMP/eg.body" >> "$TMP/eg3.sh"
+rm -f "$TMP/fetched.flag"
+PATH="$TMP/fakebin:$PATH" sh "$TMP/eg3.sh" >/dev/null 2>&1
+[ -f "$TMP/fetched.flag" ] && bad 'date 不认 -r 时缓存未命中（又发了外网请求）' || ok 'date 不认 -r 时缓存仍命中'
+
 # ---------- 前端接线（源码卫生）----------
 echo "== 前端接线 =="
 grep -q "cmdline('net-speed'" webroot/ui/js/app.js && ok 'app.js 调用 net-speed' || bad 'app.js 未调用 net-speed'

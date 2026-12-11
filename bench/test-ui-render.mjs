@@ -65,6 +65,24 @@ if (!remoteRe.test(bundle)) {
 }
 bundle = bundle.replace(remoteRe, 'REMOTE = false;');
 
+// 把 DEMO 分支里写死的空状态换成「真机截图同款」：内核在跑、TUN 已接管。
+// 空状态（running:0 且没有任何 proxy_mode）下主页很多分支根本走不到，
+// 断言「接管方式有选中」也就无从谈起。esbuild 会把字符串统一成双引号，
+// 这里按双引号匹配；两处字面量（渲染入口与 boot）都要换。
+const REAL_STATUS = 'state.status = { running: 1, pid: "31779", cpu_pct: 2.1, mem_kib: 56524,'
+  + ' core: "jieluojun", proxy_mode: "tun", tproxy: "false", tproxy_state: "off",'
+  + ' mixed_port: "7890", uptime_sec: 2073, mode: "rule", autostart: "true",'
+  + ' controller: "127.0.0.1:9090", config_exists: 1, liuran001_exists: 0,'
+  + ' jieluojun_exists: 1, official_exists: 0, liuran001_ver: "",'
+  + ' jieluojun_ver: "alpha-smart-8943911-ebpf-zero", official_ver: "",'
+  + ' current_ver: "alpha-smart-8943911-ebpf-zero", uptime: "00:34:47" };';
+const before = bundle;
+bundle = bundle.replaceAll(/state\.status = \{ running: 0, pid: [^\n]*?\};/g, REAL_STATUS);
+if (bundle === before) {
+  console.error('ui-render: FAIL — 找不到 DEMO 的默认 status 字面量（源码结构变了？）');
+  process.exit(1);
+}
+
 // ---------- 2. 搭 DOM ----------
 const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8')
   // 去掉页面的 ESM 入口（由我们注入打包产物，避免 jsdom 去加载模块）
@@ -165,7 +183,36 @@ okEq(qa('#page-dashboard .seg.has-ind').length, 1, '模式卡应有一个标准�
 okEq(qa('#page-dashboard .seg.has-ind > i').length, 1, '分段控件应有滑块 <i>');
 okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
 
-// 真机截图暴露过的版式回归（app-截图 2026-12-11）：
+// 接管方式必须有一个选中项（真机截图里三个按钮全灰，看不出接管方式）。
+// 无滑块的 .seg 靠 .on 类自己染色，所以类一定要落对。
+{
+  const seg = qa('#page-dashboard .seg').find((x) => !x.classList.contains('has-ind'));
+  ok(!!seg, '接管方式那一行应是 .seg（无滑块）');
+  const on = seg ? [...seg.querySelectorAll('button')].filter((b) => b.classList.contains('on')).map(txt) : [];
+  okEq(on.length, 1, '接管方式应恰好有一个选中项');
+  okEq(on[0], 'TUN', '注入的状态是 proxy_mode=tun + tun.enable，应选中 TUN');
+  okEq(seg?.querySelector('button.on')?.getAttribute('aria-pressed'), 'true',
+    '选中项应同步 aria-pressed=true（读屏可读）');
+}
+
+// 统计格在真实数据下要显示完整值（不是 —、不是省略号）
+{
+  const vals = qa('#page-dashboard .chip .v').map(txt);
+  okEq(vals[0], '00:34:47', '运行时长格应显示完整时长（曾截断成 00:00:…）');
+  okEq(vals[1], '7890', '混合端口格应显示完整端口（曾截断成 78…）');
+  // 第三格是「代理模式」，取自当前活跃连接的回包（TUN / Tproxy / eBPF）；
+  // jsdom 里没有网络，回包未到时显示「待识别」——这里只要求不为空。
+  okGt((vals[2] || '').length, 0, '代理模式格应有文字');
+}
+
+// 版本行应带内核名与版本（不能停在「⚠ 尚未安装内核」）
+{
+  const v = txt(q('#page-dashboard .hero-version'));
+  ok(/jieluojun/.test(v), `版本行应显示当前内核名（实际「${v}」）`);
+  ok(/alpha-smart/.test(v), '版本行应显示内核版本');
+}
+
+// 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：
 //   ① 主页三格 chip 被压成两行、数值截成 00:00:… / 78…；
 //   ② 版本行 <button> 带着浏览器默认灰底，在深色卡上像一条横杠；
 //   ③ 工具页内核入口卡的 .chev 没有任何样式，内嵌 svg 撑满整张卡成巨型箭头。

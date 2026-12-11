@@ -693,12 +693,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 后只补读一次，撞进这两个窗口里文案就停在 standby/pending 或旧状态，弹层此后
   // 再无人刷新 —— 只能取消重开。改为一小段轮询：读到目标终态才收手（弹层被换/
   // 关闭即停，最多约 14 秒，覆盖后端 12×0.5s 的对账重试 + 热缓存 TTL 余量）。
-  const tproxyReached = (want) => {
-    const stn = state.status || {};
-    const s = String(stn.tproxy_state || '');
-    if (want) return stn.tproxy === 'true' && (/^on:/.test(s) || /^holding:/.test(s));
-    return stn.tproxy !== 'true' || s === 'off';
-  };
+  // 判据见 tproxyReached()（主页「接管方式」共用同一套）
   const pollTpStatus = (want, deadline) => {
     stopTpPoll();
     const step = async () => {
@@ -2266,6 +2261,21 @@ function configuredProxyModeLabel(cfg) {
   if (tunOn && ebpfOn) return 'tun/ebpf';
   return tunOn ? 'tun' : ebpfOn ? 'ebpf' : '无';
 }
+// Tproxy 是否「真的在接管」。后端 status 里有两处相关字段：
+//   tproxy        : 模块设置项（"true" / "false"），只表示用户打开了开关
+//   tproxy_state  : 运行态短串 off | standby | pending | on:port=… | holding:port=…
+// 只看设置项会把「开了但规则还没装上」（standby/pending）也算成已接管；
+// 只看短串又会在热缓存里短暂回落成旧值。两个一起判才准：
+//   开启 → 设置项为 true 且短串已到 on:/holding:；
+//   关闭 → 设置项不是 true，或短串明确是 off。
+// （这段判据原先内联在 Tproxy 开关的轮询里，主页「接管方式」要用同一套，抽出来共用。）
+function tproxyReached(want, st) {
+  const stn = st || state.status || {};
+  const s = String(stn.tproxy_state || '');
+  if (want) return stn.tproxy === 'true' && (/^on:/.test(s) || /^holding:/.test(s));
+  return stn.tproxy !== 'true' || s === 'off';
+}
+
 function proxyModeLabel(st) {
   // clearDirty runs after writing, before restart ACK: old status must not undo the pending choice.
   if (proxyModeBusy && proxyModeTarget) return proxyModeTarget;
@@ -2277,8 +2287,13 @@ function proxyModeLabel(st) {
     return draft === '无' && (on(st?.tproxy) || st?.proxy_mode === 'tproxy') ? 'tproxy' : draft;
   }
   if (['tun', 'ebpf', 'tproxy', 'none'].includes(st?.proxy_mode)) return st.proxy_mode === 'none' ? '无' : st.proxy_mode;
-  if (st && on(st.tproxy)) return 'tproxy';
-  return configuredProxyModeLabel(state.cfg);
+  // TUN / eBPF 是 YAML 入站，Tproxy 是模块级 iptables 接管，两者互斥。
+  // 若 YAML 侧没有 tun/ebpf，而 Tproxy 确实在接管，就应选中 Tproxy ——
+  // 老写法只看 st.tproxy（模块设置项），开了但规则未就绪时也会误判成已接管。
+  const cfgMode = configuredProxyModeLabel(state.cfg);
+  if (cfgMode !== '无') return cfgMode;
+  if (tproxyReached(true, st)) return 'tproxy';
+  return cfgMode;
 }
 // 主页「代理模式」卡的按钮态必须随时可从当前护栏重算：
 // 卡片是在某一次渲染时按当时的 svcBusy / serviceRestartBusy / serviceRestartChain /

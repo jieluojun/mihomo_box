@@ -12366,8 +12366,20 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     _ei_cache="$RUNDIR/egress.cache"
     _ei_ttl=60
     if [ "$1" != "refresh" ] && [ -f "$_ei_cache" ]; then
-      _ei_age=$(($(date +%s 2>/dev/null || echo 0) - $(date -r "$_ei_cache" +%s 2>/dev/null || echo 0)))
-      if [ "$_ei_age" -ge 0 ] && [ "$_ei_age" -lt "$_ei_ttl" ] 2>/dev/null; then
+      # 取 mtime 用 stat -c %Y（与脚本其它地方一致，带 $BUSYBOX 兜底）。
+      # 早先写的是 date -r：toybox/busybox 的 date 大多不认 -r，
+      # 命令失败后两边都取 0 → 年龄恒为 0 → 缓存永远「新鲜」或恒不命中，
+      # 极端情况下还会因空串进 $(( )) 报错。任一环节取不到就当缓存过期。
+      _ei_now=$(date +%s 2>/dev/null)
+      _ei_mt=$(stat -c %Y "$_ei_cache" 2>/dev/null || "$BUSYBOX" stat -c %Y "$_ei_cache" 2>/dev/null)
+      # 两个值分别校验：拼接后用一个 case 判断会被冒号本身干扰
+      # （`1797006940:1797006940` 里没有「非数字非冒号」字符，却也不该走数值分支）。
+      case "$_ei_now" in ''|*[!0-9]*) _ei_age=-1 ;; *)      # 取不到 → 当作过期
+        case "$_ei_mt" in ''|*[!0-9]*) _ei_age=-1 ;; *)
+          _ei_age=$((_ei_now - _ei_mt)) ;;
+        esac ;;
+      esac
+      if [ "$_ei_age" -ge 0 ] && [ "$_ei_age" -lt "$_ei_ttl" ]; then
         cat "$_ei_cache" 2>/dev/null; exit 0
       fi
     fi
