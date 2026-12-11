@@ -2052,6 +2052,8 @@ async function selectNode(group, name) {
     if (group.api) group.api.now = name;
     group.now = name;
     if (liveData?.proxies?.[group.name]) liveData.proxies[group.name].now = name;
+    // 主页出口信息只在代理节点真正切换后更新；普通切页不应重复触发外网检测。
+    window.dispatchEvent(new CustomEvent('mihomo-proxy-node-changed', { detail: { group: group.name, node: name } }));
     revision = ++proxyMutationRev;
     bumpDataRev();
     paintSelections();

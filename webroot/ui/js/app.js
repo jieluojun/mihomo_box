@@ -989,6 +989,8 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 
 let lastEgress = null;          // { ip, region, isp, src, ms }：最近一次成功读数
 let egressBusy = false;
+let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
+window.addEventListener('mihomo-proxy-node-changed', () => { egressNeedsRefresh = true; });
 
 // 出口 IP 的持久缓存（localStorage）。
 //
@@ -1035,8 +1037,9 @@ async function readEgressIp(force = false) {
 
 // 主页可能在切换到代理页期间仍处于「热页面」状态，不会重新 render。
 // 回到主页时主动刷新热 DOM；先撤掉旧值，探测失败也不把旧节点 IP 留作当前值。
-async function refreshDashboardEgress() {
-  if (DEMO) return;
+async function refreshDashboardEgress(force = false) {
+  if (DEMO || (!force && !egressNeedsRefresh)) return;
+  egressNeedsRefresh = false;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return;
   const ipEl = card.querySelector('.ip');
@@ -2871,6 +2874,7 @@ function renderDashboard(el) {
       rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin');
       if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
       rf.disabled = true;
+      egressNeedsRefresh = false;
       const t0 = performance.now();
       try {
         const j = await readEgressIp(true);
