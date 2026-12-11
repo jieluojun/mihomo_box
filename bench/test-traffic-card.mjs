@@ -245,6 +245,7 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
   // 刷新必须绕过两层缓存，并在重进主页时重新检测，避免旧节点信息残留。
   ok(/readEgressIp\(true\)/.test(src), '出口 IP 探测应绕过缓存');
+  ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src), '刷新请求期间应启动旋转并在结束时清除状态');
   ok(/setTimeout\(\(\) => \{\s*if \(ipEl\.isConnected\) void refreshDashboardEgress\(\);\s*\}, 500\)/.test(src), '首次进入延后检测并复用刷新路径，避开主页初始化请求拥堵');
   ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src), '普通页面切换不重复探测出口，只在首次或有节点变更时更新');
   ok(/function paintDashboardEgress\(j, ms = 0\)/.test(src) && /不能持有发起请求时的 DOM 引用/.test(src), '异步结果写入当前卡片，重建 DOM 后不遗留加载状态');

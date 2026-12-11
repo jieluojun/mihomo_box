@@ -2878,9 +2878,9 @@ function renderDashboard(el) {
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
     // 刷新：转一圈 + 强制取新值。DEMO 下没有执行桥，直接提示（不假装成功）。
     rf.addEventListener('click', async () => {
-      rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin');
       if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
       rf.disabled = true;
+      rf.classList.add('spin');
       egressNeedsRefresh = false;
       const t0 = performance.now();
       try {
@@ -2891,7 +2891,7 @@ function renderDashboard(el) {
         lastEgress = j; writeEgressCache(j);
         paintDashboardEgress(j, ms);
         uiToast('出口 IP 已刷新', 1800);
-      } finally { rf.disabled = false; }
+      } finally { rf.disabled = false; rf.classList.remove('spin'); }
     });
     exitIpCard.append(h('div', { class: 'lead' },
       h('div', { class: 'li red', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>' }),

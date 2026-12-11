@@ -688,9 +688,10 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
   display: grid; place-items: center;
   border: none; background: none; padding: 0;
   color: var(--text-3);
-  transition: transform .6s var(--spring);
 }
-.rf.spin { transform: rotate(360deg); }
+.rf.spin svg { animation: egress-refresh-spin .75s linear infinite; }
+@keyframes egress-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rf.spin svg { animation-duration: 1.5s; } }
 .rf svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rf:active { color: var(--accent); }
 

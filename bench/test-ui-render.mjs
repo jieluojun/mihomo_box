@@ -321,6 +321,8 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
     '运行模式不应在接管方式操作期间引入额外的运行态覆盖逻辑');
   ok(/\.seg:not\(\.has-ind\) button\.on\s*\{[^}]*box-shadow:/.test(css),
     '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
+  ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)
+    && /@keyframes egress-refresh-spin/.test(css), '出口 IP 刷新图标应使用可重复旋转动画');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(!/\.proxy-menu-btn\s*\{[^}]*width:\s*30px/.test(css),
