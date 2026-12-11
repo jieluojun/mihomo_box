@@ -1037,33 +1037,40 @@ async function readEgressIp(force = false) {
 
 // 主页可能在切换到代理页期间仍处于「热页面」状态，不会重新 render。
 // 回到主页时主动刷新热 DOM；先撤掉旧值，探测失败也不把旧节点 IP 留作当前值。
-async function refreshDashboardEgress(force = false) {
-  if (DEMO || (!force && !egressNeedsRefresh)) return;
-  egressNeedsRefresh = false;
+function paintDashboardEgress(j, ms = 0) {
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return;
-  const ipEl = card.querySelector('.ip');
-  const msTag = card.querySelector('.ms');
-  const tags = card.querySelector('.tags');
+  const ipEl = card.querySelector('.ip'), msTag = card.querySelector('.ms'), tags = card.querySelector('.tags');
   if (!ipEl) return;
-  ipEl.textContent = '正在获取…'; ipEl.classList.add('pending');
-  if (msTag) { msTag.textContent = ''; msTag.hidden = true; }
-  if (tags) tags.replaceChildren();
+  if (!j || !j.ip) { ipEl.textContent = '获取失败'; ipEl.classList.remove('pending'); return; }
+  ipEl.textContent = j.ip; ipEl.classList.remove('pending');
+  if (msTag) { msTag.textContent = ms ? ms + ' ms' : ''; msTag.hidden = !ms; }
+  if (tags) {
+    tags.replaceChildren();
+    if (j.region) tags.append(h('span', { class: 'tag', text: String(j.region).trim() }));
+    if (j.isp) tags.append(h('span', { class: 'tag', text: String(j.isp).trim() }));
+    if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
+  }
+}
+async function refreshDashboardEgress(force = false) {
+  if (DEMO || (!force && !egressNeedsRefresh)) return;
+  const card = document.querySelector('#page-dashboard .egress-ip-card');
+  if (!card) return;
+  egressNeedsRefresh = false;
+  const ipEl = card.querySelector('.ip');
+  if (ipEl) { ipEl.textContent = '正在获取…'; ipEl.classList.add('pending'); }
+  card.querySelector('.ms')?.setAttribute('hidden', '');
+  card.querySelector('.tags')?.replaceChildren();
   lastEgress = null;
   try { localStorage.removeItem(EGRESS_LS); } catch (_) {}
   const t0 = performance.now();
   const j = await readEgressIp(true);
-  if (!ipEl.isConnected) return;
-  if (!j || !j.ip) { ipEl.textContent = '获取失败'; return; }
+  if (!j || !j.ip) { paintDashboardEgress(null); return; }
   j.ms = Math.round(performance.now() - t0);
   lastEgress = j; writeEgressCache(j);
-  ipEl.textContent = j.ip; ipEl.classList.remove('pending');
-  if (msTag) { msTag.textContent = j.ms + ' ms'; msTag.hidden = false; }
-  if (tags) {
-    if (j.region) tags.append(h('span', { class: 'tag', text: j.region.trim() }));
-    if (j.isp) tags.append(h('span', { class: 'tag', text: j.isp.trim() }));
-    if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
-  }
+  // 不能持有发起请求时的 DOM 引用：主页可能在等待期间因状态更新重建卡片。
+  // 总是查询并更新当前卡片，避免它被重建后永久停留在「正在获取…」。
+  paintDashboardEgress(j, j.ms);
 }
 
 // 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
@@ -2854,7 +2861,7 @@ function renderDashboard(el) {
   const exitIpCard = h('div', { class: 'card std-h egress-ip-card' });
   {
     // 每次构建主页都新探测：缓存不作为当前出口展示，避免切节点后误显示旧 IP。
-    const cached = null;
+    const cached = egressNeedsRefresh ? null : lastEgress;
     const ipEl = h('div', { class: 'ip' + (cached && cached.ip ? '' : ' pending'),
       text: cached && cached.ip ? cached.ip : (running ? '正在获取…' : '内核未运行') });
     const msTag = h('span', { class: 'ms', text: cached && cached.ms ? cached.ms + ' ms' : '', hidden: !(cached && cached.ms) });
@@ -2882,11 +2889,7 @@ function renderDashboard(el) {
         if (!j || !j.ip) { uiToast('获取出口 IP 失败', 3000); return; }
         j.ms = ms;
         lastEgress = j; writeEgressCache(j);
-        ipEl.textContent = j.ip;
-        ipEl.classList.remove('pending');
-        msTag.textContent = ms + ' ms';
-        msTag.hidden = false;
-        paintTags(j);
+        paintDashboardEgress(j, ms);
         uiToast('出口 IP 已刷新', 1800);
       } finally { rf.disabled = false; }
     });

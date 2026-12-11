@@ -247,11 +247,12 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/readEgressIp\(true\)/.test(src), '出口 IP 探测应绕过缓存');
   ok(/setTimeout\(\(\) => \{\s*if \(ipEl\.isConnected\) void refreshDashboardEgress\(\);\s*\}, 500\)/.test(src), '首次进入延后检测并复用刷新路径，避开主页初始化请求拥堵');
   ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src), '普通页面切换不重复探测出口，只在首次或有节点变更时更新');
+  ok(/function paintDashboardEgress\(j, ms = 0\)/.test(src) && /不能持有发起请求时的 DOM 引用/.test(src), '异步结果写入当前卡片，重建 DOM 后不遗留加载状态');
   ok(/cmdline\('egress-ip'/.test(src), '出口 IP 保持原设备侧检测方式');
   const proxySrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/page-proxies.js'), 'utf8');
   ok(/mihomo-proxy-node-changed/.test(proxySrc), '节点切换成功后才发出口刷新事件');
   ok(/refreshDashboardEgress\(\)/.test(src) && /querySelector\('#page-dashboard \.egress-ip-card'\)/.test(src), '回到热缓存主页也应重新检测出口');
-  ok(/const cached = null/.test(src) && /localStorage\.removeItem\(EGRESS_LS\)/.test(src), '切换后不显示持久化的旧出口 IP');
+  ok(/const cached = egressNeedsRefresh \? null : lastEgress/.test(src) && /localStorage\.removeItem\(EGRESS_LS\)/.test(src), '节点变更后不显示持久化的旧出口 IP');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),
