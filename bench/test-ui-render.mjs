@@ -166,9 +166,14 @@ okEq(qa('#page-dashboard [data-home-skeleton]').length, 0, '首屏骨架应被�
 okGt(qa('#page-dashboard .hero-stream').length, 0, '状态卡应有背景波浪流 .hero-stream');
 okGt(qa('#page-dashboard .blob-sw').length, 0, '状态卡应有圆形总开关 .blob-sw');
 {
+  // 花形圆：逐点照抄新 UI 原型（18 花瓣 × 10 采样点 = 179 段直线）。
+  // 早期这里用 Catmull-Rom 平滑贝塞尔画「起伏圆」，花瓣被摸圆后渲染成
+  // 一块圆角方块 —— 与原型对比时一眼就能看出，是形状问题不是配色问题。
   const d = q('#page-dashboard .wave-path')?.getAttribute('d') || '';
-  okEq(d.length, 624, '波浪开关的 path 应由 WAVE_PATH 写入（长度）');
-  ok(d.startsWith('M50,3.4'), '波浪 path 应从 M50,3.4 开始（18 点起伏圆）');
+  okEq(d.length, 2305, '波浪开关的 path 应由 WAVE_PATH 写入（长度与原型的 179 段折线一致）');
+  ok(/^M96\.60,50\.00/.test(d), '波浪 path 应从 M96.60,50.00 开始（原型同款起点）');
+  okEq((d.match(/L/g) || []).length, 179, '波浪 path 应是 179 段折线（18 花瓣 × 10 采样点）');
+  ok(!/C/.test(d), '波浪 path 不应含贝塞尔段（平滑后花瓣会被摸圆）');
   ok(d.endsWith('Z'), '波浪 path 应闭合');
 }
 okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文字');

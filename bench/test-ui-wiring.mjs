@@ -359,16 +359,21 @@ const strip = (src) => {
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------
+// 形状是「18 尖角 + 每段内凹弧」的花形徽章（原型 wave-path），不是起伏圆：
+//   r(θ) = 39.4 + 7.2·(1+cos(10θ))/2，180 点密集折线。
+// 必须用生成式 IIFE（180 个点逐个写字面量不现实），且必须是折线 L 而非贝塞尔 C
+// —— 贝塞尔会把尖角抹圆，渲染成圆角方块（见 test-ui-render.mjs 的同类断言）。
 {
   const app = sources.get('app.js');
-  const m = app.match(/const WAVE_PATH = '([^']+)'/);
-  ok(!!m, 'app.js 应定义 WAVE_PATH');
-  if (m) {
-    ok(/^M[\d.]+,[\d.]+/.test(m[1]), 'WAVE_PATH 应是 SVG path（以 M 开头）');
-    ok((m[1].match(/C/g) || []).length >= 16, 'WAVE_PATH 应包含 18 段三次贝塞尔曲线');
-    ok(m[1].trim().endsWith('Z'), 'WAVE_PATH 应闭合（以 Z 结尾）');
-    ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
-  }
+  const m = app.match(/const WAVE_PATH = \(\(\) => \{/);
+  ok(!!m, 'app.js 应定义 WAVE_PATH（生成式）');
+  ok(/R_MIN\s*=\s*39\.4/.test(app), 'WAVE_PATH 内半径应为 39.4');
+  ok(/R_MAX\s*=\s*46\.6/.test(app), 'WAVE_PATH 外半径应为 46.6');
+  ok(/LOBES\s*=\s*10/.test(app), 'WAVE_PATH 应为 10 瓣（周期 36°）');
+  ok(/Math\.cos\(LOBES\s*\*/.test(app), 'WAVE_PATH 应用余弦调制半径');
+  ok(/d \+= ` L\$\{pt\(i\)\}`/.test(app), 'WAVE_PATH 应用折线 L 连接（不能用贝塞尔抹圆尖角）');
+  ok(!/['"`][^'"`]*C\d/.test(app.slice(app.indexOf('const WAVE_PATH'), app.indexOf('const WAVE_PATH') + 1400)), 'WAVE_PATH 生成段不应出现贝塞尔 C 段');
+  ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
 }
 
 // ---------- 汇总 ----------
