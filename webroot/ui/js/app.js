@@ -1019,16 +1019,40 @@ lastEgress = readEgressCache();
 async function readEgressIp(force = false) {
   if (DEMO || egressBusy) return null;
   egressBusy = true;
+  const controllers = [new AbortController(), new AbortController()];
   try {
-    const r = await cmdline('egress-ip' + (force ? ' refresh' : ''), { timeout: 12000 });
-    const j = parseJsonLoose(r && r.stdout);
-    if (!j || !j.ok || !j.ip) {
-      uiLog('warn', '出口 IP 读取失败', execBrief('egress-ip', r, 300));
-      return null;
-    }
-    return { ip: String(j.ip), region: String(j.region || ''), isp: String(j.isp || ''), src: String(j.src || '') };
+    // 与 Zashboard 一样由面板直接并行请求 IP 信息服务，首个成功结果即返回；
+    // 不再经 shell 桥启动 curl/wget（慢请求可能卡住 Android 执行桥）。最多等 3 秒。
+    return await new Promise((resolve, reject) => {
+      let failures = 0, settled = false;
+      const finish = (err, value) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        controllers.forEach(c => c.abort());
+        err ? reject(err) : resolve(value);
+      };
+      const timer = setTimeout(() => finish(new Error('出口 IP 检测超时（3 秒）')), 3000);
+      const requests = [
+        fetch('https://myip.ipip.net/json', { cache: 'no-store', signal: controllers[0].signal }).then(async r => {
+          if (!r.ok) throw new Error('ipip.net HTTP ' + r.status);
+          const j = await r.json();
+          if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 返回无效数据');
+          return { ip: String(j.data.ip), region: (j.data.location || []).filter(Boolean).join(' '), isp: '', src: 'ipip.net' };
+        }),
+        fetch('https://api.ip.sb/geoip', { cache: 'no-store', signal: controllers[1].signal }).then(async r => {
+          if (!r.ok) throw new Error('ip.sb HTTP ' + r.status);
+          const j = await r.json();
+          if (!j.ip) throw new Error('ip.sb 返回无效数据');
+          return { ip: String(j.ip), region: [j.country, j.region, j.city].filter(Boolean).join(' '), isp: String(j.organization || j.asn_organization || ''), src: 'ip.sb' };
+        }),
+      ];
+      requests.forEach(p => p.then(value => finish(null, value)).catch(() => {
+        failures++;
+        if (failures === requests.length) finish(new Error('两个出口 IP 服务均不可用'));
+      }));
+    });
   } catch (e) {
-    uiLog('warn', '出口 IP 读取异常', String(e && e.message || e));
+    uiLog('warn', '出口 IP 读取失败', String(e && e.message || e));
     return null;
   } finally { egressBusy = false; }
 }

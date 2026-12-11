@@ -245,6 +245,8 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
   // 刷新必须绕过两层缓存，并在重进主页时重新检测，避免旧节点信息残留。
   ok(/readEgressIp\(true\)/.test(src), '出口 IP 探测应绕过缓存');
+  ok(/Promise\.any|requests\.forEach\(p => p\.then/.test(src) && /setTimeout\(\(\) => finish\(new Error\('出口 IP 检测超时（3 秒）'\)\), 3000\)/.test(src), '出口 IP 使用双源并发并限制在 3 秒内');
+  ok(/fetch\('https:\/\/myip\.ipip\.net\/json'/.test(src) && /fetch\('https:\/\/api\.ip\.sb\/geoip'/.test(src), '面板直接请求两个公开检测源，不走慢速 shell 桥');
   ok(/refreshDashboardEgress\(\)/.test(src) && /querySelector\('#page-dashboard \.egress-ip-card'\)/.test(src), '回到热缓存主页也应重新检测出口');
   ok(/const cached = null/.test(src) && /localStorage\.removeItem\(EGRESS_LS\)/.test(src), '切换后不显示持久化的旧出口 IP');
 
