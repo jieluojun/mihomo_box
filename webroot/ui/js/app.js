@@ -975,6 +975,7 @@ let modeOverride = null;
 let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
+let takeoverRunModeTarget = null; // 接管方式重启期间保留运行模式；重启完成后将其重新应用到新内核
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
 
 // ============================================================
@@ -2436,6 +2437,8 @@ function tproxyReached(want, st) {
 
 function proxyModeLabel(st) {
   // clearDirty runs after writing, before restart ACK: old status must not undo the pending choice.
+  if (typeof serviceRestartChain !== 'undefined' && serviceRestartChain
+    && typeof takeoverRunModeTarget !== 'undefined' && takeoverRunModeTarget) return takeoverRunModeTarget;
   if (proxyModeBusy && proxyModeTarget) return proxyModeTarget;
   const on = v => v === true || v === 'true' || v === 1 || v === '1';
   if (state.dirty && !state.cfgError) {
@@ -2525,6 +2528,10 @@ async function switchDashboardProxyMode(mode) {
     uiToast('当前已是 ' + ({ tun: 'TUN', ebpf: 'eBPF', tproxy: 'Tproxy' }[mode]) + ' 模式', 1600); return;
   }
   if (DEMO) { uiToast('演示模式无法切换设备代理方式'); return; }
+  const runModeBeforeTakeover = ['rule', 'global', 'direct'].includes(state.status?.mode)
+    ? state.status.mode
+    : (['rule', 'global', 'direct'].includes(state.cfg?.mode) ? state.cfg.mode : 'rule');
+  takeoverRunModeTarget = runModeBeforeTakeover;
   proxyModeTarget = mode;
   proxyModeBusy = true;
   serviceRestartChain = true;
@@ -2550,12 +2557,28 @@ async function switchDashboardProxyMode(mode) {
     armUpToast(modeMsg);
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
+    else if (takeoverRunModeTarget && state.status?.running) {
+      // 接管方式切换必重启；新内核按 YAML 里的默认 mode 启动（常见是 rule），
+      // 重新应用重启前的运行模式，避免高亮与实际模式一起回弹。
+      try {
+        await patchMode(takeoverRunModeTarget);
+        if (state.status) {
+          state.status.mode = takeoverRunModeTarget;
+          state.status.mode_src = 'pending';
+          modeOverride = { pid: String(state.status.pid || ''), mode: takeoverRunModeTarget };
+        }
+      } catch (e) {
+        uiLog('warn', '接管方式已切换，但恢复运行模式失败', String(e && e.message || e));
+        uiToast('接管方式已切换，但恢复运行模式失败：' + (e?.message || String(e)), 4000);
+      }
+    }
   } catch (e) {
     dropPendingUpToast();
     uiToast('代理模式切换失败：' + (e?.message || String(e)), 5000);
   } finally {
     proxyModeBusy = false;
     proxyModeTarget = null;
+    takeoverRunModeTarget = null;
     serviceRestartChain = false;
     setSaveBarSuppressed(false);
     syncServiceRestartButtons();
@@ -2973,7 +2996,9 @@ function renderDashboard(el) {
   const modeCard = card();
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
-  let curMode = st.mode || state.cfg.mode || 'rule';
+  let curMode = serviceRestartChain && takeoverRunModeTarget
+    ? takeoverRunModeTarget
+    : (st.mode || state.cfg.mode || 'rule');
   if (running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
   const doSwitchMode = async (v, b) => {
     // v === curMode 是「点当前模式」：无动作也不提示。其余在途状态必须给一句原因，
