@@ -244,7 +244,9 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     '模块加载时应先用持久缓存填充，避免闪回「正在获取…」');
   ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
   // 刷新必须绕过两层缓存，并在重进主页时重新检测，避免旧节点信息残留。
-  ok(/readEgressIp\(true\)/.test(src), '刷新按钮应强制绕过缓存');
+  ok(/readEgressIp\(true\)/.test(src), '出口 IP 探测应绕过缓存');
+  ok(/refreshDashboardEgress\(\)/.test(src) && /querySelector\('#page-dashboard \.egress-ip-card'\)/.test(src), '回到热缓存主页也应重新检测出口');
+  ok(/const cached = null/.test(src) && /localStorage\.removeItem\(EGRESS_LS\)/.test(src), '切换后不显示持久化的旧出口 IP');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),
