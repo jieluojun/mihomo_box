@@ -12501,9 +12501,9 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     # 立刻出结果、慢到的归属地随后补上。
     _ei_d=$RUNDIR/egress.race.$$
     mkdir -p "$_ei_d" 2>/dev/null || _ei_d="${TMPDIR:-/tmp}/egress.race.$$" && mkdir -p "$_ei_d" 2>/dev/null
-    ( fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' > "$_ei_d/api" 2>/dev/null ) &
-    ( fetch_one_stdout 'https://api.ipify.org' > "$_ei_d/ipify" 2>/dev/null ) &
-    ( fetch_one_stdout 'https://myip.ipip.net' > "$_ei_d/ipip" 2>/dev/null ) &
+    ( fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' > "$_ei_d/api" 2>/dev/null ) & _ei_pid_api=$!
+    ( fetch_one_stdout 'https://api.ipify.org' > "$_ei_d/ipify" 2>/dev/null ) & _ei_pid_ipify=$!
+    ( fetch_one_stdout 'https://myip.ipip.net' > "$_ei_d/ipip" 2>/dev/null ) & _ei_pid_ipip=$!
     # 等待节拍：优先 100ms（快速响应），不支持小数的 sleep 上退到 250ms。
     # 先探测一次，避免在循环里反复失败重试。
     if sleep 0.1 2>/dev/null; then _ei_tick=0.1; _ei_tick_ms=100; _ei_beat=40
@@ -12519,10 +12519,15 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       sleep "$_ei_tick" 2>/dev/null
       _ei_waited=$((_ei_waited + 1))
     done
-    # 收尸：没回来的请求不再等（它们最长也就 10s 自己结束，不等是为了不让
-    # 界面陪着一起等）。kill 掉比放着更省电，但别误杀已经写完的。
-    kill %1 %2 %3 2>/dev/null
-    wait 2>/dev/null
+    # 收尸：此前用 `kill %1 %2 %3`，但非交互 shell 里 job spec 不可靠，
+    # kill 实际没有终止请求，后面的无参数 wait 便一直等到每个 curl 的 10s 超时。
+    # 用启动时保存的真实 PID 终止仍在运行的任务，再逐个 wait，避免 UI 卡住。
+    for _ei_pid in "$_ei_pid_api" "$_ei_pid_ipify" "$_ei_pid_ipip"; do
+      kill "$_ei_pid" 2>/dev/null
+    done
+    wait "$_ei_pid_api" 2>/dev/null
+    wait "$_ei_pid_ipify" 2>/dev/null
+    wait "$_ei_pid_ipip" 2>/dev/null
     _ei_body=""
     [ -s "$_ei_d/api" ] && _ei_body=$(cat "$_ei_d/api" 2>/dev/null)
     case "$_ei_body" in

@@ -205,6 +205,8 @@ check '"region":"中国 香港 九龙"' "$OUT3"
 check '"isp":"Example ISP"' "$OUT3"
 check '"src":"ip-api"' "$OUT3"
 [ -f "$TMP/run/egress.cache" ] && ok '结果已落缓存' || bad '结果未落缓存'
+grep -q '_ei_pid_api=\$!' "$SRC" && ok '竞速请求保存真实子进程 PID，避免 job spec kill 失效' || bad '竞速请求未保存真实 PID'
+grep -q 'wait "\$_ei_pid_api"' "$SRC" && ok '竞速请求按 PID 回收，不等待无关慢请求' || bad '竞速请求未按 PID 回收'
 # 二次调用必须命中缓存（不重复发外网请求）
 OUT4=$(sh "$TMP/eg.sh" 2>&1)
 check '"ip":"203.0.113.9"' "$OUT4"
