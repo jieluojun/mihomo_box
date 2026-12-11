@@ -181,18 +181,15 @@ okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行
 okEq(qa('#page-dashboard .lead').length, 2, '出口 IP 与实时流量卡应为 .lead 版式');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
 okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
-// 运行模式那一行是标准分段控件（.seg.has-ind，滑块 <i> 由 segSync 量宽定位）；
-// 接管方式那一行是多态开关（TUN / eBPF / Tproxy，含护栏提示与重启链路），
-// 不用滑块——这里只断言标准分段控件确实装好了滑块。
-okEq(qa('#page-dashboard .seg.has-ind').length, 1, '模式卡应有一个标准分段控件（运行模式）');
-okEq(qa('#page-dashboard .mode-seg').length, 1, '运行模式滑块应有专属同步标记');
-okEq(qa('#page-dashboard .seg.has-ind > i').length, 1, '分段控件应有滑块 <i>');
+// 运行模式恢复主线的按钮自身高亮，不使用滑块指示器；接管方式也不依赖运行模式滑块。
+okEq(qa('#page-dashboard .seg.has-ind').length, 0, '模式卡不应再用会反复移动的滑块指示器');
+okEq(qa('#page-dashboard .seg.has-ind > i').length, 0, '运行模式不应渲染滑块 <i>');
 okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
 
 // 接管方式必须有一个选中项（真机截图里三个按钮全灰，看不出接管方式）。
 // 无滑块的 .seg 靠 .on 类自己染色，所以类一定要落对。
 {
-  const seg = qa('#page-dashboard .seg').find((x) => !x.classList.contains('has-ind'));
+  const seg = qa('#page-dashboard .mr .seg')[1];
   ok(!!seg, '接管方式那一行应是 .seg（无滑块）');
   const on = seg ? [...seg.querySelectorAll('button')].filter((b) => b.classList.contains('on')).map(txt) : [];
   okEq(on.length, 1, '接管方式应恰好有一个选中项');
@@ -320,15 +317,12 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
   // 图标尺寸统一由 CSS 决定（svg width 属性只是降级）
   const css = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
   const appSrc = fs.readFileSync(path.join(UI, 'js/app.js'), 'utf8');
-  ok(/runModeDuringTakeoverRestart/.test(appSrc)
-    && /const preservingRunMode = serviceRestartChain && !!runModeDuringTakeoverRestart/.test(appSrc),
-    '接管方式重启期间运行模式高亮应保持用户原选择，避免状态轮询造成回弹');
-  ok(/await patchMode\(keepRunMode\)/.test(appSrc) && /preserveAcrossRestart: true/.test(appSrc),
-    '新内核启动后应恢复原运行模式，并阻止旧 PID 状态回包重置高亮');
+  ok(!/runModeDuringTakeoverRestart|preserveAcrossRestart/.test(appSrc),
+    '运行模式不应在接管方式操作期间引入额外的运行态覆盖逻辑');
+  ok(/\.seg:not\(\.has-ind\) button\.on\s*\{[^}]*box-shadow:/.test(css),
+    '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
-  ok(/#page-dashboard \.mode-seg > i\s*\{[^}]*box-shadow:/.test(css),
-    '运行模式滑块应有与接管方式相近的蓝色边缘光晕');
   ok(!/\.proxy-menu-btn\s*\{[^}]*width:\s*30px/.test(css),
     '.proxy-menu-btn 不应再写死 30px（会盖住 .icon-btn 的 38px）');
 }

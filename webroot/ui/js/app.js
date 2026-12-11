@@ -975,7 +975,6 @@ let modeOverride = null;
 let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
-let runModeDuringTakeoverRestart = null; // 只用于避免接管方式重启期间运行模式高亮被旧状态来回覆盖
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
 
 // ============================================================
@@ -1390,9 +1389,7 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
     // 启停 ACK 是最小快照；保留已知的安装/版本/配置元数据，严禁在此补发完整 status。
     if (j.status_partial === 1) j = { ...(state.status || {}), ...j };
     // A status request started before the acknowledged PATCH cannot undo that write.
-    if (requestedModeRev !== modeRequestId && modeOverride
-      && (String(j.pid || '') === modeOverride.pid || modeOverride.preserveAcrossRestart)) {
-      if (modeOverride.preserveAcrossRestart && j.running && j.pid) modeOverride.pid = String(j.pid);
+    if (requestedModeRev !== modeRequestId && modeOverride && String(j.pid || '') === modeOverride.pid) {
       j.mode = modeOverride.mode;
       j.mode_src = 'pending';
     }
@@ -1439,19 +1436,9 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
   }
   // 运行中的实时 mode 由 status 内部从 API 回读；回读成功（与覆盖值一致）即可丢弃覆盖
   if (modeOverride && state.status) {
-    if (String(state.status.pid || '') !== String(modeOverride.pid)) {
-      if (modeOverride.preserveAcrossRestart && state.status.running && state.status.pid) {
-        // 接管方式重启后 PID 必然改变；保持刚恢复的运行模式覆盖，绑定新 PID，
-        // 避免旧 status 的默认 rule 让运行模式按钮再次回弹。
-        modeOverride.pid = String(state.status.pid);
-        state.status.mode = modeOverride.mode;
-        state.status.mode_src = 'pending';
-      } else if (!modeOverride.preserveAcrossRestart) modeOverride = null;
-    } else if (state.status.mode === modeOverride.mode) modeOverride = null;                  // 已同步
-    else if (modeOverride.preserveAcrossRestart) {
-      state.status.mode = modeOverride.mode;
-      state.status.mode_src = 'pending';
-    } else if (state.status.mode_src === 'live') modeOverride = null;
+    if (String(state.status.pid || '') !== String(modeOverride.pid)) modeOverride = null;   // 内核已重启
+    else if (state.status.mode === modeOverride.mode) modeOverride = null;                  // 已同步
+    else if (state.status.mode_src === 'live') modeOverride = null;                         // 实时回读与覆盖值不符，以内核为准
   }
   if (initialLogsP) bumpUiRev(); // Hidden dashboard skeleton must also be invalidated.
   // 签名比对与「落地缓存作废」必须和当前在哪一页无关：
@@ -2500,8 +2487,6 @@ function paintDashboardProxyModeSelection() {
     const on = button.dataset.proxyMode === selected;
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
-  const modeSeg = document.querySelector('#page-dashboard .mode-seg');
-  if (modeSeg) segSync(modeSeg);
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
@@ -2538,10 +2523,6 @@ async function switchDashboardProxyMode(mode) {
     uiToast('当前已是 ' + ({ tun: 'TUN', ebpf: 'eBPF', tproxy: 'Tproxy' }[mode]) + ' 模式', 1600); return;
   }
   if (DEMO) { uiToast('演示模式无法切换设备代理方式'); return; }
-  const selectedRunMode = document.querySelector('#page-dashboard .mode-seg button.on')?.dataset.runMode;
-  runModeDuringTakeoverRestart = ['rule', 'global', 'direct'].includes(selectedRunMode)
-    ? selectedRunMode
-    : (['rule', 'global', 'direct'].includes(state.status?.mode) ? state.status.mode : (state.cfg?.mode || 'rule'));
   proxyModeTarget = mode;
   proxyModeBusy = true;
   serviceRestartChain = true;
@@ -2567,31 +2548,12 @@ async function switchDashboardProxyMode(mode) {
     armUpToast(modeMsg);
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
-    else if (runModeDuringTakeoverRestart && state.status?.running) {
-      // 新内核按 config.yaml 默认值启动（常见是 rule），只保持临时高亮不够：
-      // 重启完成后把重启前的运行模式重新 PATCH 到新内核，再以新 PID 绑定覆盖值。
-      const keepRunMode = runModeDuringTakeoverRestart;
-      ++modeRequestId; // 让重启前发出的旧 status 回包不能覆盖新模式
-      try {
-        await patchMode(keepRunMode);
-        if (state.status) {
-          state.status.mode = keepRunMode;
-          state.status.mode_src = 'pending';
-          modeOverride = { pid: String(state.status.pid || ''), mode: keepRunMode, preserveAcrossRestart: true };
-          lastStatusSig = statusSig(state.status);
-        }
-      } catch (e) {
-        uiLog('warn', '接管方式已重启，但恢复运行模式失败', String(e && e.message || e));
-        uiToast('接管方式已切换，但恢复运行模式失败：' + (e?.message || String(e)), 4000);
-      }
-    }
   } catch (e) {
     dropPendingUpToast();
     uiToast('代理模式切换失败：' + (e?.message || String(e)), 5000);
   } finally {
     proxyModeBusy = false;
     proxyModeTarget = null;
-    runModeDuringTakeoverRestart = null;
     serviceRestartChain = false;
     setSaveBarSuppressed(false);
     syncServiceRestartButtons();
@@ -3009,11 +2971,8 @@ function renderDashboard(el) {
   const modeCard = card();
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
-  const preservingRunMode = serviceRestartChain && !!runModeDuringTakeoverRestart;
-  let curMode = preservingRunMode
-    ? runModeDuringTakeoverRestart
-    : (st.mode || state.cfg.mode || 'rule');
-  if (!preservingRunMode && running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
+  let curMode = st.mode || state.cfg.mode || 'rule';
+  if (running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
   const doSwitchMode = async (v, b) => {
     // v === curMode 是「点当前模式」：无动作也不提示。其余在途状态必须给一句原因，
     // 否则用户只感到「点不动」——与代理模式卡同一个坑。
@@ -3029,7 +2988,6 @@ function renderDashboard(el) {
     const prevMode = curMode;
     curMode = v;
     modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === v));
-    segSync(modeBtns[0]?.closest('.seg'));
     modeOverride = { pid: String(st.pid || ''), mode: v };
     if (state.status) state.status.mode = v;
     if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
@@ -3057,14 +3015,12 @@ function renderDashboard(el) {
         if (state.status) state.status.mode = config.mode;
         if (changedMode && typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
         modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === config.mode));
-        segSync(modeBtns[0]?.closest('.seg'));
         lastStatusSig = statusSig(state.status);
       }).catch(e => { if (id === modeRequestId) uiToast('模式已提交，回读失败：' + e.message, 3000); });
     } catch (e) {
       // 失败：整组翻回上一个模式，本地记忆一并回滚
       curMode = prevMode;
       modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === prevMode));
-      segSync(modeBtns[0]?.closest('.seg'));
       modeOverride = null;
       if (state.status) state.status.mode = prevMode;
       lastStatusSig = statusSig(state.status);
@@ -3075,22 +3031,23 @@ function renderDashboard(el) {
     }
   };
   const modeBtns = modes.map(([v, l]) => {
-    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1', dataset: { runMode: v } });
+    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1' });
     if (!running) { b.disabled = true; b.style.opacity = '.45'; return b; }
     // 正常点击切换：只挂 click，不再用 pointerdown 抢发——横向滑动扫过分段按钮时
     // pointerdown 会在手指落下的那一刻就触发切换，扫一眼就误改运行模式。
     b.addEventListener('click', () => doSwitchMode(v, b));
     return b;
   });
-  const modeSeg = h('div', { class: 'seg has-ind mode-seg' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
+  const modeSeg = h('div', { class: 'seg', style: 'width:100%;display:flex' }, modeBtns);
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
   // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
   // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
   const pmCard = dashboardProxyModeCard(st);
   const pmSeg = pmCard.querySelector('.seg');
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
-  // 分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块（单帧在部分 WebView 里还没重排完）
-  const syncSegs = () => { [modeSeg, pmSeg].forEach(segSync); };
+  // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
+  // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
+  const syncSegs = () => { segSync(pmSeg); };
   requestAnimationFrame(() => requestAnimationFrame(syncSegs));
   // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
