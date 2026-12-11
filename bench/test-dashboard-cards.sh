@@ -70,6 +70,72 @@ else
   bad "采样文件应为 3 列（实际 $# 列）"
 fi
 
+# ---------- net-speed：真机三种致命环境 ----------
+# 真机截图反馈「实时流量恒 0、心电图没有」时，累计也是 0 B。这说明整段解析
+# 一块网卡都没读到——不是速率算错。下面三条把踩过的坑钉死。
+echo "== net-speed 真机环境 =="
+
+# 夹具：Android 真实 /proc/net/dev 格式（说明行 + 两空格缩进网卡名 + 16 列）
+cat > "$TMP/dev.real" <<'DEVFIX'
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 9876543   12000    0    0    0     0          0         0  9876543   12000    0    0    0     0       0          0
+  wlan0: 500000000  300000    0    0    0     0          0      1200  40000000  200000    0    0    0     0       0          0
+  rmnet_data0: 123456789 90000 0 0 0 0 0 0 9876543 5000 0 0 0 0 0 0
+    tun0: 7000000   5000    0    0    0     0          0         0  6000000    4000    0    0    0     0       0          0
+  dummy0: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+DEVFIX
+# 期望：wlan0 500000000+rmnet_data0 123456789+tun0 7000000 = 630456789（lo/dummy0 被跳过）
+EXPECT_RX=630456789
+
+# 把分支体里的 /proc/net/dev 换成夹具，做成可复用的脚本
+sed 's#/proc/net/dev#__DEV__#g' "$TMP/ns.body" > "$TMP/ns.tpl"
+
+run_ns() {  # $1=rundir  $2=devpath  $3(可选)=前缀（注入 IFS 污染）
+  mkdir -p "$1"
+  { printf 'RUNDIR="%s"\n' "$1"
+    [ -n "${3:-}" ] && printf '%s\n' "$3"
+    sed "s#__DEV__#%s#g; s#%s#$2#" "$TMP/ns.tpl"
+  } > "$1.sh" 2>/dev/null
+  sed "s#__DEV__#$2#g" "$TMP/ns.tpl" > "$1.body"
+  { printf 'RUNDIR="%s"\n' "$1"; [ -n "${3:-}" ] && printf '%s\n' "$3"; cat "$1.body"; } > "$1.sh"
+  sh "$1.sh" 2>&1
+}
+
+# (1) 真实格式必须解析出全部字节（含两空格缩进、16 列）
+rm -rf "$TMP/nr"; N1=$(run_ns "$TMP/nr" "$TMP/dev.real" "")
+check "\"rx_total\":$EXPECT_RX" "$N1"
+no 'Illegal number' "$N1"
+
+# (2) IFS 被上游改成换行时，结果必须与正常情况完全一致。
+#     这是真机「累计恒 0」的头号嫌疑：`for tok in $line` 与 `read a b` 都靠 IFS。
+#     IFS='\n' 里是字面反斜杠+n（两个字符），不按空格切词。
+rm -rf "$TMP/ni"; N2=$(run_ns "$TMP/ni" "$TMP/dev.real" "IFS='\\n'")
+check "\"rx_total\":$EXPECT_RX" "$N2"
+no 'Illegal number' "$N2"
+# 同一份采样间隔下，污染版也必须给出 ready=1（基线能读到、不被整行塞进第一个变量）
+sleep 0.3
+rm -rf "$TMP/ni2"; N2B=$(run_ns "$TMP/ni2" "$TMP/dev.real" "IFS='\\n'")
+sleep 0.35
+N2C=$(run_ns "$TMP/ni2" "$TMP/dev.real" "IFS='\\n'")
+check '"ready":1' "$N2C"
+
+# (3) /proc/net/dev 读不到（Android 应用 namespace 会遮蔽 /proc/net，读出来是空
+#     文件而非报错）时必须回退 sysfs 计数器，否则整卡恒 0 且毫无提示。
+: > "$TMP/dev.empty"
+rm -rf "$TMP/ns3"; N3=$(run_ns "$TMP/ns3" "$TMP/dev.empty" "")
+check '"rx_total":' "$N3"
+RX3=$(printf '%s' "$N3" | sed -n 's/.*"rx_total":\([0-9]*\).*/\1/p')
+# 沙箱里 /sys/class/net 一定有 eth0/lo 且 rx_bytes>0 —— 兜底真读到数才算通过
+if [ -n "$RX3" ] && [ "$RX3" -gt 0 ]; then
+  ok "sysfs 兜底读到字节（rx_total=$RX3）"
+else
+  bad "sysfs 兜底没读到任何字节（rx_total=${RX3:-?}）"
+fi
+sleep 0.3
+N3B=$(run_ns "$TMP/ns3" "$TMP/dev.empty" "")
+check '"ready":1' "$N3B"
+
 # ---------- egress-ip ----------
 echo "== egress-ip =="
 cat > "$TMP/eg.sh" <<HEAD

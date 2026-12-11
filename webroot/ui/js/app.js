@@ -1012,6 +1012,8 @@ const netSamples = [];
 let lastNet = null;             // { rx_bps, tx_bps, rx_total, tx_total, at }
 let netBusy = false;
 let netFails = 0;
+let netNextAt = 0;      // 退避到期时刻：失败越多次隔得越久，但不会永久停摆
+let netEverReady = false; // 是否至少拿到过一次有效基线（决定能不能显示数字）
 let netTimer = null;
 
 // 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
@@ -1035,13 +1037,30 @@ function fmtBytes(n) {
 function paintTrafficCard(refs) {
   if (!refs || !refs.dnEl || !refs.dnEl.isConnected) return;
   const n = lastNet;
+  // 一次基线都没拿到 ≠ 网速是 0。早先直接把 0 写上去，真机上（脚本不可用 /
+  // /proc/net/dev 读不到）那张卡会理直气壮地显示「0 B/s」，用户无从知道是
+  // 「真的没流量」还是「根本没采到」。没数据时显示「—」，与同卡三枚 tag 的
+  // 口径一致（连接数取不到也是「—」）。
+  // 单位是紧随其后的文本节点，占位时一并清空，否则会显示「— B/s」。
+  const setUnit = (el, u) => {
+    if (el && el.nextSibling && el.nextSibling.nodeType === 3
+      && el.nextSibling.nodeValue !== u) el.nextSibling.nodeValue = u;
+  };
+  if (!n || !netEverReady) {
+    if (refs.dnEl.textContent !== '—') refs.dnEl.textContent = '—';
+    if (refs.upEl.textContent !== '—') refs.upEl.textContent = '—';
+    setUnit(refs.dnEl, ''); setUnit(refs.upEl, '');
+    if (refs.tagConns && refs.tagConns.textContent === '连接 —' && n && n.conns != null) {
+      refs.tagConns.textContent = '连接 ' + n.conns;
+    }
+    return;
+  }
   if (n) {
     const dn = fmtBps(n.rx_bps), up = fmtBps(n.tx_bps);
     // 数字与单位分两个文本节点：只改数字，单位跟着量级切（B/s → KB/s → MB/s）
     refs.dnEl.textContent = dn.num;
-    if (refs.dnEl.nextSibling) refs.dnEl.nextSibling.nodeValue = dn.unit;
     refs.upEl.textContent = up.num;
-    if (refs.upEl.nextSibling) refs.upEl.nextSibling.nodeValue = up.unit;
+    setUnit(refs.dnEl, dn.unit); setUnit(refs.upEl, up.unit);
     if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
     if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
     if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
@@ -1072,12 +1091,13 @@ async function fetchNetSpeedOnce() {
   try {
     const r = await cmdline('net-speed', { timeout: 8000 });
     const j = parseJsonLoose(r && r.stdout);
-    if (!j) { netFails++; return null; }
-    netFails = 0;
+    if (!j) { netFails++; netNextAt = Date.now() + NET_BACKOFF_MS(); return null; }
+    netFails = 0; netNextAt = 0;
     const rx = Number(j.rx_bps) || 0;
     const tx = Number(j.tx_bps) || 0;
     // 只有真正拿到基线（ready=1）才入序列：首帧没有基线时入 0 会把曲线拽出一个坑
     if (Number(j.ready) === 1) {
+      netEverReady = true;
       netSamples.push(rx);
       if (netSamples.length > 24) netSamples.shift();
     }
@@ -1085,21 +1105,26 @@ async function fetchNetSpeedOnce() {
       tx_total: Number(j.tx_total) || 0, conns: lastNet ? lastNet.conns : null, at: Date.now() };
     return lastNet;
   } catch (e) {
-    netFails++;
+    netFails++; netNextAt = Date.now() + NET_BACKOFF_MS();
     return null;
   } finally { netBusy = false; }
 }
 
 // 网速轮询（2 秒一拍）：与 CPU/内存的资源轮询同一套让路条件——非主页 / 页面不可见 /
-// 面板前台 / 正在滑动或切页，一律跳过本轮（不烧桥、不抢帧）。连续失败 3 次自动停摆，
-// 等下一次整页重绘重新拉起（老脚本没有 net-speed 命令时不该无限空转）。
+// 面板前台 / 正在滑动或切页，一律跳过本轮（不烧桥、不抢帧）。
+//
+// 失败退避而不是永久停摆：早先写成「连续失败 3 次就 return 到底」，靠下一次整页
+// 重绘才重新拉起。真机上这会让心电图**再也不出现**——只要开头三次赶上执行桥忙
+// （刚打开面板、内核正在重启、脚本还没装好），这张卡就永久停在 0，用户只能靠
+// 切页/下拉侥幸恢复。改成 2s→4s→8s→…→30s 封顶，恢复后立刻回到 2s。
 const NET_POLL_MS = 2000;
+const NET_BACKOFF_MS = () => Math.min(30000, NET_POLL_MS * Math.pow(2, Math.min(netFails, 4)));
 function startNetLoop() {
   if (netTimer || DEMO) return;
   const tick = async () => {
     if (panelForeground || current !== 'page-dashboard'
       || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
-    if (netFails >= 3) return;
+    if (netNextAt && Date.now() < netNextAt) return;
     const n = await fetchNetSpeedOnce();
     // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
     // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。

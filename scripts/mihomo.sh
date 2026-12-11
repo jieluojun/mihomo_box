@@ -12288,6 +12288,13 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     # 时间戳用 /proc/uptime（毫秒分辨率、零 fork、所有设备都有）：网速在一次
     # 2 秒轮询里要算差分，秒级精度会让 dt 落在 1999/2001 这种抖动上，速率跟着跳。
     # 兜底顺序：/proc/uptime（毫秒）→ EPOCHREALTIME（bash/mksh）→ date +%s（秒）。
+    # IFS 是全局变量：本脚本别处有把 IFS 临时改成单个换行的写法，一旦某条路径没恢复，
+    # 本分支里所有 `read a b` / `for tok in $line` 都会失配——实测量到的是
+    # 「整行进第一个变量」，轻则 [0-9] 校验全不过（累计恒 0），重则 $(( )) 报
+    # Illegal number 把整条命令打挂。这里统一存旧值、置回默认空白、收尾恢复，
+    # 不再逐点依赖调用者的环境。
+    _ns_oifs=$IFS; IFS=' 	
+'
     _ns_ms=""
     if [ -r /proc/uptime ]; then
       read -r _ns_ut _ 2>/dev/null < /proc/uptime
@@ -12305,7 +12312,22 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       esac
     fi
     [ -n "$_ns_ms" ] || _ns_ms=$(( $(date +%s 2>/dev/null || echo 0) * 1000 ))
-    _ns_rx=0; _ns_tx=0
+    # 解析 /proc/net/dev。两个坑都在这里，缺一个就整卡恒 0（真机踩过）：
+    #
+    # 坑一：**必须显式给 IFS**。`for tok in $line` 靠 IFS 切词，而 IFS 是全局变量，
+    #   本脚本别处有把 IFS 临时改成单个换行的写法。一旦上游某条路径没恢复默认值，这里就
+    #   按换行切——整行变成一个 token，第 1 列取到的是 " 500000000  300000 ..."，
+    #   过不了 [0-9] 校验，于是**每块网卡都被静默丢弃**，累加恒 0 而 update 不报错。
+    #   这里存旧值、置默认、用完恢复，不再依赖调用者的环境。
+    #
+    # 坑二：**/proc/net/dev 可能读不到**。KernelSU / Magisk 的执行桥若继承了应用
+    #   的 mount namespace，Android 的 hidepid / 网络命名空间隔离会让 /proc/net
+    #   整目录对非特权上下文不可见（读出来是空文件，不是报错——所以 while 循环
+    #   一次都不进，rx/tx 停在 0 且毫无提示）。此时回退到 sysfs：
+    #   /sys/class/net/<if>/statistics/{rx,tx}_bytes，走的是内核对每网卡的独立
+    #   计数器文件，不经 /proc，遮蔽影响不到。两条路都拿不到才认输写 0。
+    _ns_rx=0; _ns_tx=0; _ns_ifs=0
+    _ns_oifs=$IFS; IFS=' '
     while read -r _ns_line; do
       case "$_ns_line" in
         *:*) : ;;
@@ -12327,9 +12349,29 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       case "$_ns_t" in ''|*[!0-9]*) _ns_t=0 ;; esac
       _ns_rx=$((_ns_rx + _ns_r))
       _ns_tx=$((_ns_tx + _ns_t))
+      _ns_ifs=$((_ns_ifs + 1))
     done < /proc/net/dev 2>/dev/null
+    IFS=$_ns_oifs
+    # sysfs 兜底：/proc/net/dev 一块网卡都没读到（不是「读到 0 字节」，而是根本没读到）
+    if [ "$_ns_ifs" -eq 0 ]; then
+      for _ns_dir in /sys/class/net/*; do
+        [ -d "$_ns_dir" ] || continue
+        _ns_if=${_ns_dir##*/}
+        case "$_ns_if" in
+          lo|sit0|ip6tnl0|dummy0) continue ;;
+        esac
+        _ns_r=""; _ns_t=""
+        [ -r "$_ns_dir/statistics/rx_bytes" ] && IFS= read -r _ns_r < "$_ns_dir/statistics/rx_bytes" 2>/dev/null
+        [ -r "$_ns_dir/statistics/tx_bytes" ] && IFS= read -r _ns_t < "$_ns_dir/statistics/tx_bytes" 2>/dev/null
+        case "$_ns_r" in ''|*[!0-9]*) continue ;; esac
+        case "$_ns_t" in ''|*[!0-9]*) _ns_t=0 ;; esac
+        _ns_rx=$((_ns_rx + _ns_r))
+        _ns_tx=$((_ns_tx + _ns_t))
+        _ns_ifs=$((_ns_ifs + 1))
+      done
+    fi
     _ns_prx=""; _ns_ptx=""; _ns_pms=""
-    [ -f "$RUNDIR/net.sample" ] && read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
+    [ -f "$RUNDIR/net.sample" ] && IFS=' ' read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
     case "$_ns_pms" in ''|*[!0-9]*) _ns_pms="" ;; esac
     case "$_ns_prx" in ''|*[!0-9]*) _ns_prx="" ;; esac
     case "$_ns_ptx" in ''|*[!0-9]*) _ns_ptx="" ;; esac
@@ -12353,6 +12395,7 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     fi
     printf '{"ready":%s,"rx_bps":%s,"tx_bps":%s,"rx_total":%s,"tx_total":%s,"dt_ms":%s}\n' \
       "$_ns_ok" "$_ns_dl" "$_ns_ul" "$_ns_rx" "$_ns_tx" "$(( _ns_ms - ${_ns_pms:-$_ns_ms} ))"
+    IFS=$_ns_oifs
     exit 0 ;;
   egress-ip)
     # 出口 IP 与归属地（主页「出口 IP」卡）：从设备侧发一次请求，所以拿到的是
