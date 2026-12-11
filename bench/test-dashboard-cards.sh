@@ -45,8 +45,19 @@ cat "$TMP/ns.body" >> "$TMP/ns.sh"
 # ---------- net-speed ----------
 echo "== net-speed =="
 OUT1=$(sh "$TMP/ns.sh" 2>&1)
-check '"ready":0' "$OUT1"                       # 首帧没有基线：不冒充速度
-check '"rx_bps":0' "$OUT1"
+# 首次调用现在会「同一次调用内自采」（sleep 250ms 读两次）拿到真实基线，
+# 所以 ready 应当是 1 而不是 0。早先只靠跨调用的 run/net.sample 文件，
+# 真机上那个文件没落盘 → 每次都是首帧 → 界面永远「—」。
+check '"ready":1' "$OUT1"
+check '"ms":' "$OUT1"                           # 设备时钟要吐出来给前端回传基线
+# 首帧速率不再必然是 0 —— 自采会让它读到真实流量（沙箱里空闲时才是 0）。
+# 能钉的只有「必须存在且是非负整数」；绑定成 0 会变成随机红。
+case "$OUT1" in
+  *'"rx_bps":'*) ok 'rx_bps 字段存在' ;;
+  *) bad '缺 rx_bps 字段' ;;
+esac
+RX1=$(printf '%s' "$OUT1" | sed -n 's/.*"rx_bps":\([0-9-]*\).*/\1/p')
+case "$RX1" in ''|*[!0-9]*) bad "首帧 rx_bps 不是非负整数（实际：$RX1）" ;; *) ok "首帧 rx_bps=$RX1" ;; esac
 check '"rx_total"' "$OUT1"
 [ -f "$TMP/run/net.sample" ] && ok '采样文件已写回' || bad '采样文件未写回'
 SAMPLE=$(cat "$TMP/run/net.sample")
@@ -91,7 +102,8 @@ EXPECT_RX=630456789
 # 把分支体里的 /proc/net/dev 换成夹具，做成可复用的脚本
 sed 's#/proc/net/dev#__DEV__#g' "$TMP/ns.body" > "$TMP/ns.tpl"
 
-run_ns() {  # $1=rundir  $2=devpath  $3(可选)=前缀（注入 IFS 污染）
+run_ns() {  # $1=rundir  $2=devpath  $3(可选)=前缀（注入 IFS 污染）  $4(可选)=CLI 参数
+  local _args="${4:-}"
   mkdir -p "$1"
   { printf 'RUNDIR="%s"\n' "$1"
     [ -n "${3:-}" ] && printf '%s\n' "$3"
@@ -99,7 +111,7 @@ run_ns() {  # $1=rundir  $2=devpath  $3(可选)=前缀（注入 IFS 污染）
   } > "$1.sh" 2>/dev/null
   sed "s#__DEV__#$2#g" "$TMP/ns.tpl" > "$1.body"
   { printf 'RUNDIR="%s"\n' "$1"; [ -n "${3:-}" ] && printf '%s\n' "$3"; cat "$1.body"; } > "$1.sh"
-  sh "$1.sh" 2>&1
+  sh "$1.sh" $_args 2>&1
 }
 
 # (1) 真实格式必须解析出全部字节（含两空格缩进、16 列）
@@ -135,6 +147,40 @@ fi
 sleep 0.3
 N3B=$(run_ns "$TMP/ns3" "$TMP/dev.empty" "")
 check '"ready":1' "$N3B"
+
+# ---------- net-speed：基线来源三条路 ----------
+# 真机「永远 —」的最后一根稻草：脚本每次执行都是新 shell，算速率必须有上次读数。
+# 早先只认 run/net.sample 一个跨调用文件，真机上它没落盘 → 每次都是首帧。
+# 现在三路：① 前端回传参数 ② run/net.sample ③ 同一次调用内自采（sleep 250ms）。
+echo "== net-speed 基线来源 =="
+
+# ① 参数基线：即使基线文件完全不存在，回传参数也应立刻拿到 ready=1
+rm -rf "$TMP/nb"; mkdir -p "$TMP/nb"
+DEVMS=$(run_ns "$TMP/nb" "$TMP/dev.real" "" | sed -n 's/.*"ms":\([0-9]*\).*/\1/p')
+case "$DEVMS" in ''|*[!0-9]*) bad "首次调用应吐出 ms（设备时钟）；实际：$DEVMS" ;; *) ok "首次调用吐出 ms=$DEVMS" ;; esac
+sleep 0.3
+rm -f "$TMP/nb/net.sample"          # 关键：模拟真机上基线文件没落盘
+NB=$(run_ns "$TMP/nb" "$TMP/dev.real" "" "$DEVMS 29480000 2726000")
+check '"ready":1' "$NB"
+
+# ② 脏参数必须被忽略（不能拿它算速率），退回到能用的路
+NB2=$(run_ns "$TMP/nb2" "$TMP/dev.real" "" "abc 1 2")
+check '"ready":1' "$NB2"
+no 'Illegal number' "$NB2"
+
+# ③ 未来时间戳（时钟回拨）也必须被拒绝，dt 不能为负
+NB3=$(run_ns "$TMP/nb3" "$TMP/dev.real" "" "99999999999999 1 1")
+case "$NB3" in
+  *'"ready":1'*) ok '未来时间戳被拒绝后仍自采出数' ;;
+  *) bad "未来时间戳未被正确处理（$NB3）" ;;
+esac
+no 'Illegal number' "$NB3"
+
+# ④ ms 字段必须存在且是非负整数（前端的基线完全依赖它，缺了就等于没修复）
+case "$N1" in
+  *'"ms":'*) ok 'JSON 含 ms 字段' ;;
+  *) bad 'JSON 缺 ms 字段（前端无法回传基线）' ;;
+esac
 
 # ---------- egress-ip ----------
 echo "== egress-ip =="

@@ -189,6 +189,31 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     'paintTrafficCard 应把「没拿到过基线」与「读数就是 0」分开处理');
 }
 
+// ---------- ⑦ 基线回传：前端必须把上一次采样带给脚本 ----------
+// 这是真机「永远 —」的根因修复：服务端的 run/net.sample 落不了盘时，状态必须
+// 由调用方持有。ms 必须是**脚本自己吐出来的设备时钟**（/proc/uptime 毫秒），
+// 不能用 Date.now() —— 两者差几个数量级，会被脚本判成未来时间而丢弃。
+{
+  ok(/netBaseline/.test(src), '应有 netBaseline 保存上一次采样');
+  ok(/cmdline\('net-speed' \+ base/.test(src), '应把基线拼进 net-speed 参数');
+  ok(/const devMs = Number\(j\.ms\);/.test(src), '应读脚本吐出的设备时钟 j.ms');
+  ok(!/ms:\s*Date\.now\(\)/.test(src),
+    '基线 ms 不能用 Date.now()（与 /proc/uptime 不同量级，会被脚本判成未来时间）');
+  ok(/s\.ms > 0 && Date\.now\(\) - s\.at < 15000/.test(src),
+    '超过 15s 的旧基线应弃用（dt 太大，速率会被严重摊薄）');
+}
+
+// ---------- ⑧ 脚本侧的 ms 契约 ----------
+{
+  const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
+  ok(/"dt_ms":%s,"ms":%s/.test(sh), 'net-speed 的 JSON 应含 ms 字段');
+  ok(/ns_read\(\)/.test(sh), '应把采样读取包成可重入的 ns_read（自采需要读两次）');
+  ok(/sleep 0\.25/.test(sh), '自采兜底应 sleep 0.25s');
+  ok(/case "\$1\$2\$3" in[\s\S]{0,80}\[!0-9\]\*\)/.test(sh),
+    'CLI 基线参数含非数字时应拒绝');
+  ok(/_ns_pms" -le "\$_ns_ms"/.test(sh), '未来时间戳应被拒绝（否则 dt 为负）');
+}
+
 // ---------- 汇总 ----------
 if (fails.length) {
   console.log(`traffic-card regression: FAIL (${pass} passed, ${fails.length} failed)`);

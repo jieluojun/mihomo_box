@@ -12326,8 +12326,10 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     #   一次都不进，rx/tx 停在 0 且毫无提示）。此时回退到 sysfs：
     #   /sys/class/net/<if>/statistics/{rx,tx}_bytes，走的是内核对每网卡的独立
     #   计数器文件，不经 /proc，遮蔽影响不到。两条路都拿不到才认输写 0。
+    _ns_oifs=$IFS
+    ns_read() {
     _ns_rx=0; _ns_tx=0; _ns_ifs=0
-    _ns_oifs=$IFS; IFS=' '
+    IFS=' '
     while read -r _ns_line; do
       case "$_ns_line" in
         *:*) : ;;
@@ -12351,7 +12353,6 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       _ns_tx=$((_ns_tx + _ns_t))
       _ns_ifs=$((_ns_ifs + 1))
     done < /proc/net/dev 2>/dev/null
-    IFS=$_ns_oifs
     # sysfs 兜底：/proc/net/dev 一块网卡都没读到（不是「读到 0 字节」，而是根本没读到）
     if [ "$_ns_ifs" -eq 0 ]; then
       for _ns_dir in /sys/class/net/*; do
@@ -12370,14 +12371,74 @@ MH_HTTP_CLIENT_DIAGNOSTICS
         _ns_ifs=$((_ns_ifs + 1))
       done
     fi
+    IFS=$_ns_oifs
+    }
+    ns_read
+    # ---- 基线来源，三条路按优先级试 ----
+    #
+    # 这条命令每次执行都是新 shell，算速率必须有个「上一次采样」。早先只依赖
+    # run/net.sample 这一个跨调用文件，真机上它没能落盘（RUNDIR 不可写 / 被
+    # 某个清理逻辑删掉 / 执行桥换了工作目录），于是每次调用都是「首帧」——
+    # ready 恒 0、速率恒 0，界面永远显示「—」，而连接数（走控制器）却正常，
+    # 表现成「只有网速这块坏了」。三条路任一成功即可：
+    #
+    #   ① 参数：`net-speed <ms> <rx> <tx>` —— 前端记住上一次读数并回传。
+    #      这是最可靠的一条：状态由调用方持有，不依赖服务端文件系统。
+    #   ② run/net.sample —— 跨调用文件（多页面/多标签共用时的快路径）。
+    #   ③ 同一次调用内自采：读两次 /proc/net/dev，中间 sleep 一个节拍。
+    #      sleep 支持小数（toybox 的 sleep 支持），0.25s 足够算出速率，且
+    #      仍在执行桥 8s 超时内。**最后手段**，因为它会拖慢这一次请求。
     _ns_prx=""; _ns_ptx=""; _ns_pms=""
-    [ -f "$RUNDIR/net.sample" ] && IFS=' ' read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
+    case "${1:-}${2:-}${3:-}" in
+      '') : ;;
+      *)
+        case "$1$2$3" in
+          *[!0-9]*) : ;;   # 含非数字：不信任，落到下一路
+          *)
+            _ns_pms=$1; _ns_prx=$2; _ns_ptx=$3
+            # 时间戳不能来自未来（时钟回拨 / 前端存了旧的），否则 dt 为负
+            [ "$_ns_pms" -le "$_ns_ms" ] 2>/dev/null || { _ns_pms=""; _ns_prx=""; _ns_ptx=""; }
+            ;;
+        esac ;;
+    esac
+    if [ -z "$_ns_pms" ] && [ -f "$RUNDIR/net.sample" ]; then
+      IFS=' ' read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
+    fi
     case "$_ns_pms" in ''|*[!0-9]*) _ns_pms="" ;; esac
     case "$_ns_prx" in ''|*[!0-9]*) _ns_prx="" ;; esac
     case "$_ns_ptx" in ''|*[!0-9]*) _ns_ptx="" ;; esac
-    # 写回本次采样（先写临时文件再 mv：并发请求不会读到半行）
+    # ③ 同一次调用内自采：前两条都没基线时，隔 0.25s 再读一次。
+    #    代价是这一次请求多花 250ms，但换来「首次打开就有数」，且完全不依赖
+    #    跨调用文件或前端状态 —— 在真机那种「文件写不进去、前端刚刷新」的
+    #    组合下，这是唯一一定能拿到速率的路。
+    if [ -z "$_ns_pms" ] && [ "$_ns_rx" -eq 0 ] && [ "$_ns_tx" -eq 0 ]; then
+      # 连网卡都一块没读到：自采也没意义（两次都读不到），不白等这 250ms
+      :
+    elif [ -z "$_ns_pms" ]; then
+      _ns_bms=$_ns_ms; _ns_brx=$_ns_rx; _ns_btx=$_ns_tx
+      sleep 0.25 2>/dev/null || sleep 1 2>/dev/null
+      ns_read
+      # 时间戳必须重取：sleep 之后用旧的那个会把 dt 算成 0
+      _ns_ms=""
+      if [ -r /proc/uptime ]; then
+        read -r _ns_ut _ 2>/dev/null < /proc/uptime
+        case "$_ns_ut" in
+          [0-9]*.[0-9][0-9])
+            _ns_s=${_ns_ut%%.*}; _ns_f=${_ns_ut#*.}
+            case "$_ns_f" in 0*) _ns_f=${_ns_f#0} ;; esac
+            [ -n "$_ns_f" ] || _ns_f=0
+            _ns_ms=$(( _ns_s * 1000 + _ns_f * 10 )) ;;
+        esac
+      fi
+      [ -n "$_ns_ms" ] || _ns_ms=$(( $(date +%s 2>/dev/null || echo 0) * 1000 ))
+      if [ "$_ns_ms" -gt "$_ns_bms" ] 2>/dev/null; then
+        _ns_pms=$_ns_bms; _ns_prx=$_ns_brx; _ns_ptx=$_ns_btx
+      fi
+    fi
+    # 写回本次采样（先写临时文件再 mv：并发请求不会读到半行）。
+    # 写不进去不算错——基线还能靠参数或自采，不该因此整条命令失败。
     { printf '%s %s %s\n' "$_ns_ms" "$_ns_rx" "$_ns_tx" > "$RUNDIR/net.sample.$$" 2>/dev/null \
-        && mv -f "$RUNDIR/net.sample.$$" "$RUNDIR/net.sample" 2>/dev/null ; }
+        && mv -f "$RUNDIR/net.sample.$$" "$RUNDIR/net.sample" 2>/dev/null ; } 2>/dev/null
     # 速率：bytes/s（整数）。首次采样没有基线 → 0，由前端显示「—」而不是 0.00
     _ns_dl=0; _ns_ul=0; _ns_ok=0
     if [ -n "$_ns_pms" ] && [ -n "$_ns_prx" ] && [ "$_ns_ms" -gt "$_ns_pms" ] 2>/dev/null; then
@@ -12393,8 +12454,11 @@ MH_HTTP_CLIENT_DIAGNOSTICS
         _ns_ok=1
       fi
     fi
-    printf '{"ready":%s,"rx_bps":%s,"tx_bps":%s,"rx_total":%s,"tx_total":%s,"dt_ms":%s}\n' \
-      "$_ns_ok" "$_ns_dl" "$_ns_ul" "$_ns_rx" "$_ns_tx" "$(( _ns_ms - ${_ns_pms:-$_ns_ms} ))"
+    # `ms` 是本命令自己的时钟（/proc/uptime 的毫秒数）。前端拿不到这个值
+    # ——它是「开机以来的毫秒」，跟 Date.now() 完全不是一个量级——所以必须由
+    # 这里吐出来，前端原样作为下一次调用的第一个参数回传，基线才对得上。
+    printf '{"ready":%s,"rx_bps":%s,"tx_bps":%s,"rx_total":%s,"tx_total":%s,"dt_ms":%s,"ms":%s}\n' \
+      "$_ns_ok" "$_ns_dl" "$_ns_ul" "$_ns_rx" "$_ns_tx" "$(( _ns_ms - ${_ns_pms:-$_ns_ms} ))" "$_ns_ms"
     IFS=$_ns_oifs
     exit 0 ;;
   egress-ip)

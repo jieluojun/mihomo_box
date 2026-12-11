@@ -1014,6 +1014,7 @@ let netBusy = false;
 let netFails = 0;
 let netNextAt = 0;      // 退避到期时刻：失败越多次隔得越久，但不会永久停摆
 let netEverReady = false; // 是否至少拿到过一次有效基线（决定能不能显示数字）
+let netBaseline = null;    // { ms, rx, tx }：上一次采样，随 net-speed 参数回传给脚本
 let netTimer = null;
 
 // 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
@@ -1085,11 +1086,27 @@ let trafficRefs = null;
 
 // 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
 // 但只在控制器可用时取，失败就不写（显示「—」而不是 0）。
+//
+// 采样基线走「前端持有 + 参数回传」：脚本每次执行都是新 shell，算速率必须有
+// 上一次读数。早先完全依赖服务端的 run/net.sample 文件，真机上它没能落盘，
+// 于是每次调用都是首帧 —— ready 恒 0、界面永远「—」，而连接数（走控制器）
+// 正常，表现成「只有网速坏了」。现在把上一次采样随参数带过去：
+//     net-speed <ms> <rx> <tx>
+// 脚本会校验（非数字 / 未来时间戳一律不信任），不信任时自己 sleep 250ms 自采。
+// 带了基线就不用等那 250ms —— 常态下这条请求仍然是一次 read。
 async function fetchNetSpeedOnce() {
   if (DEMO || netBusy) return null;
   netBusy = true;
   try {
-    const r = await cmdline('net-speed', { timeout: 8000 });
+    // 基线：上一次采到的「脚本自己的时钟」与累计值，原样回传。
+    // 注意 ms 是设备 /proc/uptime 的毫秒数（开机以来），**不是** Date.now()
+    // ——两者差好几个数量级，早先用 Date.now() 填这里会被脚本判成未来时间而
+    // 丢弃，白跑一遍自采。所以只能用它自己吐出来的那个值。
+    // 超过 15s 的基线算出的 dt 太大、速率被严重摊薄，不如让脚本自采。
+    let base = '';
+    const s = netBaseline;
+    if (s && s.ms > 0 && Date.now() - s.at < 15000) base = ` ${s.ms} ${s.rx} ${s.tx}`;
+    const r = await cmdline('net-speed' + base, { timeout: 8000 });
     const j = parseJsonLoose(r && r.stdout);
     if (!j) { netFails++; netNextAt = Date.now() + NET_BACKOFF_MS(); return null; }
     netFails = 0; netNextAt = 0;
@@ -1101,8 +1118,14 @@ async function fetchNetSpeedOnce() {
       netSamples.push(rx);
       if (netSamples.length > 24) netSamples.shift();
     }
-    lastNet = { rx_bps: rx, tx_bps: tx, rx_total: Number(j.rx_total) || 0,
-      tx_total: Number(j.tx_total) || 0, conns: lastNet ? lastNet.conns : null, at: Date.now() };
+    const rxTotal = Number(j.rx_total) || 0, txTotal = Number(j.tx_total) || 0;
+    // 存基线给下一次调用：ms 直接用脚本报上来的那个时钟，at 是本机时刻（只用来
+    // 判断「这份基线是不是放太久了」）。
+    const devMs = Number(j.ms);
+    if (devMs > 0) netBaseline = { ms: devMs, rx: rxTotal, tx: txTotal, at: Date.now() };
+    else netBaseline = null;
+    lastNet = { rx_bps: rx, tx_bps: tx, rx_total: rxTotal,
+      tx_total: txTotal, conns: lastNet ? lastNet.conns : null, at: Date.now() };
     return lastNet;
   } catch (e) {
     netFails++; netNextAt = Date.now() + NET_BACKOFF_MS();
