@@ -169,8 +169,6 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    统一用 .icon-btn（38px 白卡 + 阴影），尺寸与外观与旁边三枚完全一致。
    原先这里是 30px 的 .btn.circle（灰底 --fill），比全局键小一圈、也没有阴影，
    在导航栏里看着像「缩略版」，而且它们单独占第二行把导航栏撑高了。 */
-.network-ip-row{padding:10px 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.network-ip-row select{grid-column:1/-1;justify-self:start;min-height:32px;padding:4px 10px;font-size:12px}.network-ip-row .k{color:var(--text-2);font-size:13px}.network-ip-row .ip{grid-column:1/-1;font-size:17px;overflow-wrap:anywhere}.network-ip-row .tags{grid-column:1/-1;font-size:12px;color:var(--text-3)}.network-ip-row .ip.pending{color:var(--text-3)}
-
 .appbar-slot { display: flex; align-items: center; gap: 8px; flex: none; }
 .appbar-slot > * { flex: none; }
 .appbar-slot:empty { display: none; }
