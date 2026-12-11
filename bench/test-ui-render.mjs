@@ -323,6 +323,8 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
   ok(/runModeDuringTakeoverRestart/.test(appSrc)
     && /const preservingRunMode = serviceRestartChain && !!runModeDuringTakeoverRestart/.test(appSrc),
     '接管方式重启期间运行模式高亮应保持用户原选择，避免状态轮询造成回弹');
+  ok(/await patchMode\(keepRunMode\)/.test(appSrc) && /preserveAcrossRestart: true/.test(appSrc),
+    '新内核启动后应恢复原运行模式，并阻止旧 PID 状态回包重置高亮');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(/#page-dashboard \.mode-seg > i\s*\{[^}]*box-shadow:/.test(css),

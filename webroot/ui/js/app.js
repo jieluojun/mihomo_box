@@ -1390,7 +1390,9 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
     // 启停 ACK 是最小快照；保留已知的安装/版本/配置元数据，严禁在此补发完整 status。
     if (j.status_partial === 1) j = { ...(state.status || {}), ...j };
     // A status request started before the acknowledged PATCH cannot undo that write.
-    if (requestedModeRev !== modeRequestId && modeOverride && String(j.pid || '') === modeOverride.pid) {
+    if (requestedModeRev !== modeRequestId && modeOverride
+      && (String(j.pid || '') === modeOverride.pid || modeOverride.preserveAcrossRestart)) {
+      if (modeOverride.preserveAcrossRestart && j.running && j.pid) modeOverride.pid = String(j.pid);
       j.mode = modeOverride.mode;
       j.mode_src = 'pending';
     }
@@ -1437,9 +1439,19 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
   }
   // 运行中的实时 mode 由 status 内部从 API 回读；回读成功（与覆盖值一致）即可丢弃覆盖
   if (modeOverride && state.status) {
-    if (String(state.status.pid || '') !== String(modeOverride.pid)) modeOverride = null;   // 内核已重启
-    else if (state.status.mode === modeOverride.mode) modeOverride = null;                  // 已同步
-    else if (state.status.mode_src === 'live') modeOverride = null;                         // 实时回读与覆盖值不符，以内核为准
+    if (String(state.status.pid || '') !== String(modeOverride.pid)) {
+      if (modeOverride.preserveAcrossRestart && state.status.running && state.status.pid) {
+        // 接管方式重启后 PID 必然改变；保持刚恢复的运行模式覆盖，绑定新 PID，
+        // 避免旧 status 的默认 rule 让运行模式按钮再次回弹。
+        modeOverride.pid = String(state.status.pid);
+        state.status.mode = modeOverride.mode;
+        state.status.mode_src = 'pending';
+      } else if (!modeOverride.preserveAcrossRestart) modeOverride = null;
+    } else if (state.status.mode === modeOverride.mode) modeOverride = null;                  // 已同步
+    else if (modeOverride.preserveAcrossRestart) {
+      state.status.mode = modeOverride.mode;
+      state.status.mode_src = 'pending';
+    } else if (state.status.mode_src === 'live') modeOverride = null;
   }
   if (initialLogsP) bumpUiRev(); // Hidden dashboard skeleton must also be invalidated.
   // 签名比对与「落地缓存作废」必须和当前在哪一页无关：
@@ -2555,6 +2567,24 @@ async function switchDashboardProxyMode(mode) {
     armUpToast(modeMsg);
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
+    else if (runModeDuringTakeoverRestart && state.status?.running) {
+      // 新内核按 config.yaml 默认值启动（常见是 rule），只保持临时高亮不够：
+      // 重启完成后把重启前的运行模式重新 PATCH 到新内核，再以新 PID 绑定覆盖值。
+      const keepRunMode = runModeDuringTakeoverRestart;
+      ++modeRequestId; // 让重启前发出的旧 status 回包不能覆盖新模式
+      try {
+        await patchMode(keepRunMode);
+        if (state.status) {
+          state.status.mode = keepRunMode;
+          state.status.mode_src = 'pending';
+          modeOverride = { pid: String(state.status.pid || ''), mode: keepRunMode, preserveAcrossRestart: true };
+          lastStatusSig = statusSig(state.status);
+        }
+      } catch (e) {
+        uiLog('warn', '接管方式已重启，但恢复运行模式失败', String(e && e.message || e));
+        uiToast('接管方式已切换，但恢复运行模式失败：' + (e?.message || String(e)), 4000);
+      }
+    }
   } catch (e) {
     dropPendingUpToast();
     uiToast('代理模式切换失败：' + (e?.message || String(e)), 5000);
