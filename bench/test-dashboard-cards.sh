@@ -256,8 +256,7 @@ PATH="$TMP/fakebin:$PATH" sh "$TMP/eg3.sh" >/dev/null 2>&1
 # ---------- 前端接线（源码卫生）----------
 echo "== 前端接线 =="
 grep -q "cmdline('net-speed'" webroot/ui/js/app.js && ok 'app.js 调用 net-speed' || bad 'app.js 未调用 net-speed'
-grep -q "https://myip.ipip.net/json" webroot/ui/js/app.js && ok 'app.js 直接请求 ipip.net' || bad 'app.js 未接入 ipip.net'
-grep -q "https://api.ip.sb/geoip" webroot/ui/js/app.js && ok 'app.js 并行请求 ip.sb' || bad 'app.js 未接入 ip.sb'
+grep -q "cmdline('egress-ip'" webroot/ui/js/app.js && ok 'app.js 调用设备侧 egress-ip' || bad 'app.js 未调用 egress-ip'
 grep -q 'startNetLoop' webroot/ui/js/app.js && ok '网速轮询已接线' || bad '网速轮询未接线'
 grep -q 'proxyDelayDistribution' webroot/ui/js/page-proxies.js && ok '代理页概览卡已接线' || bad '代理页概览卡未接线'
 
