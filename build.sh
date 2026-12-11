@@ -143,6 +143,14 @@ for file in ./*.sh scripts/*.sh webroot/ui/cgi-bin/*.sh; do sh -n "$file"; done
 for file in webroot/ui/js/*.js webroot/ui/js/vendor/*.js webroot/ui/sw.js; do
   node --input-type=module --check < "$file"
 done
+# 无依赖的静态回归（不需要 jsdom / 网络）：接线检查（DOM id、未声明常量、
+# import 解析、CSS 类名、主页骨架顺序）。它防的是「一进主页就 ReferenceError」
+# 这类只有真机才暴露的白屏问题，所以即使跳过 tests/ 也要跑。
+if [ "${SKIP_TESTS:-0}" != "1" ]; then
+  node bench/test-ui-wiring.mjs
+  # 真渲染（jsdom + esbuild）：缺依赖时脚本自己 SKIP，不会挡住出包
+  node bench/test-ui-render.mjs
+fi
 # 缺少依赖也是失败；只允许操作者显式跳过，不再把失败包装成成功。
 if [ "${SKIP_TESTS:-0}" = "1" ] || [ ! -d tests ]; then
   echo "提示：未执行回归测试（SKIP_TESTS=1 或 tests 目录不存在）"

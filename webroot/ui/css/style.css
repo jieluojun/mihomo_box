@@ -5,22 +5,25 @@
 :root {
   --font: system-ui, -apple-system, "MiSans", "MiSans VF", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
 
-  --accent: #3482FF;
-  --accent-press: #2a6fe0;
-  --accent-soft: rgba(52, 130, 255, .12);
+  /* ===== 设计令牌（对齐新 UI 规范：0A7CFF 主色 / 26px 承载卡 / 三层阴影 / 弹性曲线）=====
+     这些值只在这里定义一次：页面与卡片的圆角、阴影、缓动都取这里，
+     组件里不再散写数字，换皮时改一处即可。 */
+  --accent: #0A7CFF;
+  --accent-press: #0069e0;
+  --accent-soft: rgba(10, 124, 255, .12);
   --green: #30CF8B;
   --green-soft: rgba(48, 207, 139, .14);
   --red: #FF5B54;
   --red-soft: rgba(255, 91, 84, .12);
-  --orange: #FF9F2E;
-  --orange-soft: rgba(255, 159, 46, .15);
+  --orange: #F5A12D;
+  --orange-soft: rgba(245, 161, 45, .15);
   --purple: #8C5CFF;
   --purple-soft: rgba(140, 92, 255, .14);
 
-  --bg: #F5F6FA;
-  --card: #FFFFFF;
+  --bg: #EEEFF3;
+  --card: #FBFAFC;
   --card-2: #FFFFFF;
-  --fill: rgba(118, 118, 128, .12);
+  --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
   --fill-3: rgba(118, 118, 128, .14);
   --text: #1A1A1C;
@@ -28,11 +31,27 @@
   --text-3: #9A9AA0;
   --sep: rgba(0, 0, 0, .07);
   --hairline: rgba(60, 60, 67, .08);
-  --nav-bg: rgba(250, 250, 252, .82);
+  /* 底栏/顶栏实色底（新 UI 的胶囊底栏是实心白，不再用毛玻璃） */
+  --nav: #FFFFFF;
+  --pill: #EAEFF5;
+  --ink: #374151;
+  --nav-bg: #FFFFFF;
   --bar-blur: 22px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 24px -8px rgba(0, 0, 0, .06);
-  --shadow-pop: 0 12px 40px -12px rgba(0, 0, 0, .22);
-  --radius: 22px;
+  /* 三层阴影：0.5px 描边 + 贴地投影 + 远投影（新 UI 的卡片浮起感靠这三层叠出来） */
+  --shadow: 0 0 0 .5px rgba(30, 30, 60, .05), 0 1px 2px rgba(30, 30, 60, .04), 0 5px 16px -7px rgba(30, 30, 60, .16);
+  /* 主页承载卡：内高光 + 内压暗 + 双层外投影（比其它页更「厚」一档） */
+  --shadow-hero: 0 0 0 .5px rgba(25, 32, 56, .065),
+    inset 0 .5px 0 rgba(255, 255, 255, .88),
+    inset 0 -.5px 1.5px rgba(25, 32, 56, .035),
+    0 2px 6px -1px rgba(25, 32, 56, .055),
+    0 8px 22px -8px rgba(25, 32, 56, .19);
+  --shadow-card: var(--shadow);
+  --shadow-pop: 0 12px 40px -12px rgba(15, 23, 42, .22), 0 1px 3px rgba(15, 23, 42, .05);
+  --spring: cubic-bezier(.34, 1.45, .64, 1);   /* 回弹：按钮/滑块落位 */
+  --press: cubic-bezier(.22, 1, .36, 1);       /* 按压/进场：起步快收尖 */
+  --liquid: cubic-bezier(.22, 1, .32, 1);      /* 底栏滑块流体位移 */
+  --radius: 26px;
+  --radius-m: 22px;
   --radius-s: 14px;
   --radius-xs: 10px;
   /* 节点卡（zashboard 版式）：卡底 / 悬停底 / 延迟胶囊底 */
@@ -52,7 +71,7 @@ html[data-theme="dark"] {
   --bg: #0C0C0F;
   --card: #1A1A1F;
   --card-2: #232329;
-  --fill: rgba(120, 120, 128, .22);
+  --fill: #26262C;
   --fill-2: rgba(120, 120, 128, .3);
   /* 锚点卡内层（引用清单/行号角标）：深色模式用黑压暗而非灰提亮，避免「偏白」 */
   --fill-3: rgba(0, 0, 0, .28);
@@ -61,12 +80,22 @@ html[data-theme="dark"] {
   --text-3: #6A6A72;
   --sep: rgba(255, 255, 255, .08);
   --hairline: rgba(255, 255, 255, .08);
-  --nav-bg: rgba(18, 18, 22, .78);
+  --nav: #1C1C22;
+  --pill: #2B2D38;
+  --ink: #B4B6C0;
+  --nav-bg: #1C1C22;
+  --accent-soft: rgba(10, 124, 255, .22);
   --node-bg: #26262C;
   --node-bg-hover: #303038;
   --card-hover: #21212A;
   --nav-solid: #111114;
   --node-tag-bg: #16161A;
+  --shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 5px 16px -7px rgba(0, 0, 0, .6);
+  --shadow-hero: 0 0 0 .5px rgba(255, 255, 255, .075),
+    inset 0 .5px 0 rgba(255, 255, 255, .06),
+    inset 0 -.5px 1.5px rgba(0, 0, 0, .38),
+    0 3px 10px -2px rgba(0, 0, 0, .48),
+    0 10px 26px -8px rgba(0, 0, 0, .74);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 28px -10px rgba(0, 0, 0, .5);
   --shadow-pop: 0 12px 40px -8px rgba(0, 0, 0, .6);
   color-scheme: dark;
@@ -89,44 +118,50 @@ body {
   user-select: none;
 }
 
-#app { max-width: 720px; margin: 0 auto; min-height: 100dvh; }
+#app { max-width: 560px; margin: 0 auto; min-height: 100dvh; }
 
 /* ---------- 顶部标题栏 ----------
-   两行结构：第一行 = 返回键 + 页标题 + 各按钮；第二行 = 副标题横贯整条栏
-   （延伸到右侧按钮下面），长文案不在标题窄列里折行。 */
+   新 UI 版式：大标题（30px/800）压在左，右侧一排圆形悬浮按钮（38px，独立白卡阴影）；
+   副标题作为标题下的一行小字（13px），不再单独占一行横条；返回键在最左侧同规格圆形。
+   整条栏是滚动内容的底层（不做毛玻璃），滚动时内容从它下面过——与示范站一致。 */
 .appbar {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
-  padding: calc(env(safe-area-inset-top, 0px) + 11px) 20px 11px;
-  background: var(--nav-bg);
-  backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  border-bottom: .5px solid var(--hairline);
+  padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
+  background: var(--bg);
 }
-/* 第一行：顶对齐 + h1 行高与按钮同高（38px），标题与右侧按钮同一条中线 */
-.appbar-row { display: flex; align-items: flex-start; gap: 10px; }
+.appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
-/* line-height 38px = .icon-btn 高度：标题文字与右侧圆形按钮垂直居中对齐 */
-.appbar h1 { font-size: 26px; font-weight: 800; letter-spacing: .2px; line-height: 38px; }
-/* 第二行：副标题 + 代理页专用按钮（靠右，正对第一行全局按钮下方）。
-   min-height 30px 让这一行在各页恒定（代理页放 30px 按钮不撑高、其它页不塌），
-   切页时导航栏高度不跳。 */
-.appbar-sub { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-height: 30px; }
-.appbar .subtitle { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--text-3); }
+.appbar h1 {
+  font-size: 30px; font-weight: 800; letter-spacing: .2px; line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 副标题：紧贴标题下方的小字，读作同一块标题区（示范站的 <h1><small> 结构） */
+.appbar-sub { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 0; }
+.appbar-sub:has(> .subtitle:empty):not(:has(.appbar-slot:not([hidden]))) { display: none; }
+.appbar .subtitle { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-3); }
 .appbar .subtitle:empty { display: none; }
+/* 圆形悬浮按钮：白卡底 + 独立阴影（示范站 .ib）。按压缩到 86% 回弹，比原来的透明度变化更有触感。 */
 .icon-btn, .back-btn {
   width: 38px; height: 38px; flex: none;
   display: grid; place-items: center;
   border: none; border-radius: 50%;
-  background: var(--fill); color: var(--text);
-  transition: transform .12s, opacity .12s;
+  background: var(--card); color: var(--text);
+  box-shadow: var(--shadow);
+  transition: transform .3s var(--spring), background .2s;
 }
-.icon-btn:active, .back-btn:active { opacity: .6; transform: scale(.94); }
-.icon-btn svg, .back-btn svg { width: 21px; height: 21px; }
-/* 页面专用操作区（当前只有代理页的 ⚡测速所有 / 〰诊断 / ⋯显示选项三枚按钮）：
-   按钮由 page-proxies.js 挂载，showPage 按当前页控制 hidden。30px 紧凑圆钮
-   （与页面内原样式一致）。现在排在第二行副标题右侧（第一行全局按钮正下方），
-   在 .appbar-sub 里垂直居中，与副标题文字同一行对齐。 */
+.icon-btn:active, .back-btn:active { transform: scale(.86); }
+.icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
+/* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
+   由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
+#themeBtn { position: relative; }
+#themeBtn svg { position: absolute; transition: opacity .3s ease, transform .45s var(--spring); }
+#themeBtn .i-sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
+html[data-theme="dark"] #themeBtn .i-sun { opacity: 1; transform: rotate(0deg) scale(1); }
+html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+
+/* 页面专用操作区（代理页的 ⚡测速所有 / 〰诊断 / ⋯显示选项三枚按钮）：
+   按钮由 page-proxies.js 挂载，showPage 按当前页控制 hidden；排在副标题右侧。 */
 .appbar-slot { display: flex; align-items: center; gap: 6px; flex: none; }
 .appbar-slot .btn.circle, .appbar-slot .proxy-menu-btn { flex: none; }
 
@@ -145,7 +180,7 @@ body {
 /* contain 只留 style：layout containment 会把 .page 变成 fixed 后代的包含块，
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
-.page { padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); contain: style; }
+.page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -159,52 +194,82 @@ body {
 }
 @keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* ---------- 底部导航 ---------- */
+/* ---------- 底部导航：胶囊 + 流体滑块 ----------
+   一颗离屏滑块（#ind）垫在四个 tab 之下：换页时用 --liquid 曲线滑到新格（比 CSS 过渡更「跟手」），
+   按下时先「充气」再回弹（app.js 的 tickInflate），松手落位时带一点过冲。底栏本身在按压期间
+   会整体放大 2.4%/3.6%——这是示范站最明显的触感来源。 */
 .tabbar {
-  position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  transform: translateX(-50%) scale(1);
   z-index: 90;
-  display: flex; gap: 2px;
-  width: min(100% - 24px, 560px);
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
+  width: min(100% - 24px, 540px); height: 68px;
   padding: 6px;
-  border-radius: 26px;
-  background: var(--nav-bg);
-  backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  box-shadow: var(--shadow-pop);
-  border: .5px solid var(--hairline);
+  border-radius: 9999px;
+  background: var(--nav);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
+  transition: transform .48s var(--spring), box-shadow .4s ease;
+  will-change: transform;
 }
+.tabbar.dock-press {
+  transform: translateX(-50%) scale(1.024, 1.036);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, .15), 0 2px 6px rgba(15, 23, 42, .07);
+}
+html[data-theme="dark"] .tabbar {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .07);
+}
+html[data-theme="dark"] .tabbar.dock-press {
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .65), 0 0 0 .5px rgba(255, 255, 255, .08);
+}
+/* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
+.ind {
+  position: absolute; top: 6px; bottom: 6px; left: 6px;
+  width: calc((100% - 12px) / 4);
+  border-radius: 9999px; background: var(--pill); z-index: 1;
+  transition: transform .62s var(--liquid), box-shadow .35s ease;
+  will-change: transform; pointer-events: none;
+}
+.ind.inflating { transition: none; box-shadow: 0 4px 16px rgba(10, 124, 255, .16); }
+html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 255, .28); }
 .tab {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 7px 0 6px;
-  border: none; background: transparent; color: var(--text-3);
-  font-size: 10.5px; font-weight: 600; border-radius: 20px;
-  transition: color .12s;
-  font-family: var(--font);
+  position: relative; z-index: 2; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: none; border-radius: 9999px;
+  color: var(--ink); font-family: var(--font);
+  transition: color .34s ease;
   touch-action: manipulation;
 }
-.tab svg { width: 23px; height: 23px; }
-.tab span { display: block; line-height: 1.35; font-size: 10.5px; }
-.tab.active { color: var(--accent); background: var(--accent-soft); }
-/* 按压态仅未选中项生效，避免选中项在切换时先闪灰再回蓝 */
-.tab:not(.active):active { background: var(--fill); }
+.tab .ct {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: transform .45s var(--spring); will-change: transform;
+}
+.tab.press .ct { transition: none; }
+.tab svg { width: 24px; height: 24px; }
+.tab span { display: block; font-size: 11.5px; line-height: 1.15; font-weight: 500; }
+.tab.active, .tab.on { color: var(--accent); }
+.tab.active span, .tab.on span { font-weight: 700; }
 
-/* ---------- 卡片 ---------- */
+/* ---------- 卡片 ----------
+   26px 圆角 + 三层阴影。主页承载卡（#page-dashboard .card）再叠一层内高光/内压暗，
+   比其它页「厚」一档——这是示范站的层次感来源，其它页用标准阴影。 */
 .card {
   background: var(--card);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 16px;
-  margin-bottom: 14px;
+  padding: 14px 16px;
+  margin-bottom: 11px;
   overflow: hidden;
 }
 .card.tight { padding: 0; }
+#page-dashboard .card { box-shadow: var(--shadow-hero); }
+/* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
+.card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
 
 .group-title {
   font-size: 13px; font-weight: 700; color: var(--text-3);
-  margin: 18px 6px 8px; letter-spacing: .3px;
+  margin: 16px 8px 8px; letter-spacing: .2px;
 }
-.group-title:first-child { margin-top: 6px; }
+.group-title:first-child { margin-top: 2px; }
 
 /* 卡片内列表行 */
 .rows { list-style: none; }
@@ -225,50 +290,6 @@ body {
 .rows .li-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows .chev { color: var(--text-3); flex: none; }
 .rows .chev svg { width: 18px; height: 18px; display: block; }
-
-/* ---------- 配置中心：入口栅格 ----------
-   6 列基准栅格：两列并排的格子各占 3 列，三列并排的各占 2 列，整行占 6 列。
-   这样一个栅格就能同时排 2 格 / 3 格 / 1 格的行，列与列之间始终对得齐。
-   外观与代理页的代理组卡片同款：一格一张卡片（卡片底 + 22px 圆角 + 卡片阴影），
-   格子之间露出页面底色（间距与 .proxy-groups 的 12px 一致）；
-   格子里是标题 + 副标题，不放右侧箭头（整格可点）。 */
-.rows.config-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-.rows.config-grid > li {
-  border-bottom: none;                 /* 栅格里没有分隔线，靠间距分格 */
-  background: var(--card);
-  border-radius: var(--radius);        /* 与 .card / 代理组卡片一致 */
-  box-shadow: var(--shadow-card);
-  /* 左右内边距一致：卡片里只有文字，右边不再为箭头留位置。
-     数值对齐 .proxy-group-head（代理组卡片的头部内边距）。 */
-  padding: 14px 16px;
-  min-width: 0;
-}
-/* 按压反馈与代理页节点卡一致：缩放而不是换底色 */
-.rows.config-grid > li:active { transform: scale(.985); }
-.rows.config-grid > li.span-3 { grid-column: span 3; }
-.rows.config-grid > li.span-2 { grid-column: span 2; padding: 12px 13px; }
-.rows.config-grid > li.span-6 { grid-column: span 6; }
-/* 字号对齐代理页卡片：标题 16px/750（同 .proxy-group-name），
-   副标题 12.5px、--text-2（同 .proxy-group-now） */
-.rows.config-grid .li-title { font-size: 16px; font-weight: 750; }
-.rows.config-grid .li-sub { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
-/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
-.rows.config-grid > li.span-2 .li-title { font-size: 14.5px; }
-.rows.config-grid > li.span-2 .li-sub { font-size: 11.5px; }
-.rows.config-grid > li.span-3 .li-title { font-size: 15px; }
-/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（样式见下面的
-   长文本横向滚动一节），没溢出则保持省略号，格子不会因为换行而变高。 */
-/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
-@media (max-width: 340px) {
-  .rows.config-grid { grid-template-columns: minmax(0, 1fr); }
-  .rows.config-grid > li.span-3,
-  .rows.config-grid > li.span-2,
-  .rows.config-grid > li.span-6 { grid-column: auto; }
-}
 
 /* ---------- 长文本横向滚动（.marquee + 内层 .marquee-text） ----------
    用于列表里放不下的标题 / 副标题：默认仍是省略号，只有 JS 量出真的溢出
@@ -367,18 +388,38 @@ select { padding-right: 26px; appearance: none;
 .switch input:checked + .tr { background: var(--accent); }
 .switch input:checked + .tr + .th { transform: translateX(19px); }
 
-/* Segmented — MIUI 风格 */
+/* ---------- 分段控件：弹性滑块 ----------
+   每个按钮是等宽的透明药丸，选中态由底下那枚 <i> 滑过去表示——按钮本身不改底色，
+   所以滑块移动期间文字不会被自己的背景截断。滑块几何由 JS（segSync）按 offsetWidth /
+   offsetLeft 写入：宽度自适应不同文案（「规则 / 全局 / 直连」与「TUN / eBPF / Tproxy」宽度不同），
+   首次量不到宽度时保持隐藏，量到后才 .ready 淡入（避免从左端滑到位的假动画）。 */
 .seg {
-  display: inline-flex; gap: 2px; background: var(--fill);
-  border-radius: 999px; padding: 3px;
+  position: relative; display: inline-flex; gap: 6px; flex: 1;
+  min-width: 0; border-radius: 999px;
 }
+/* 控件内部自带 <i> 时（新规格）由它当滑块；老调用点没有 <i> 则退回旧观感 */
+.seg > i {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  border-radius: 999px; background: var(--accent);
+  opacity: 0; transform: translateX(0);
+  transition: transform .5s var(--spring), width .3s, opacity .2s;
+  pointer-events: none;
+}
+.seg.ready > i { opacity: 1; }
 .seg button {
-  border: none; background: transparent; font-family: var(--font);
-  font-size: 13.5px; font-weight: 600; color: var(--text-2);
-  padding: 6px 14px; border-radius: 999px; transition: all .2s;
-  white-space: nowrap;
+  position: relative; z-index: 1; flex: 1; min-width: 0;
+  border: none; background: var(--fill); font-family: var(--font);
+  font-size: 14px; font-weight: 650; color: var(--text);
+  padding: 8px 12px; border-radius: 999px;
+  transition: color .25s, background .25s;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  touch-action: manipulation;
 }
-.seg button.on { background: var(--card-2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+/* 有滑块的控件：按钮底色全程保持 --fill，选中只改文字色（滑块走到它底下） */
+.seg.has-ind button { background: var(--fill); }
+.seg.has-ind button.on { background: transparent; color: #fff; }
+/* 无滑块（老调用点 / 只读展示）：选中按钮自己染色 */
+.seg:not(.has-ind) button.on { background: var(--card-2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
 /* 未运行 / 本卡切换在途：真正禁用（点不动）时必须看得出来，否则就是「点了没反应」 */
 .seg button:disabled { opacity: .45; }
 /* 其它操作在途（保存/重启）：只弱化，不禁用——点击会弹出具体原因 */
@@ -443,75 +484,317 @@ select { padding-right: 26px; appearance: none;
 }
 .dot.off { background: var(--red); box-shadow: 0 0 0 4px var(--red-soft); }
 
-/* ---------- 仪表盘专用 ---------- */
-.hero { text-align: left; }
-.hero .ht { display: flex; align-items: center; gap: 10px; }
-.hero h2 { font-size: 21px; font-weight: 800; }
-.hero .hsub { font-size: 12.5px; color: var(--text-3); margin-top: 4px; font-family: ui-monospace, monospace; }
-.hero-heading { min-width: 0; }
-.hero-status-line { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-width: 0; }
-.hero-status-label { font-size: 20px; font-weight: 800; line-height: 1.4; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
-.hero-status-line .dot { flex: none; }
-/* 徽标宽度随内容自适应并可收缩：系统字体调大时 PID / CPU / MEM 仍保持同一行，内存占用不再被挤到下一行 */
-.hero-status-line .badge {
-  flex: 0 1 auto; min-width: 0; max-width: max-content;
-  justify-content: center; padding-left: 6px; padding-right: 6px;
+/* ============================================================
+ * 主页（新 UI 版式）
+ * ------------------------------------------------------------
+ * 结构：#hero 状态卡（波浪流背景 + 状态胶囊 + 圆形总开关 + 三枚 chips）
+ *       → 出口 IP 卡（.lead 版式）
+ *       → 实时流量卡（.lead 版式 + sparkline）
+ *       → 模式卡（两行 .mr：运行模式 / 接管方式）
+ *       → 快捷操作卡（.qa 四键）
+ *       → 日志卡
+ * 这里只定义版式；颜色全部取令牌，深浅色自动跟随。
+ * ============================================================ */
+
+/* ---------- #hero：状态卡 ---------- */
+#hero { position: relative; overflow: hidden; }
+/* 波浪流：贴右侧 34% 宽的一条竖向渐变带，左侧用遮罩淡出，读作「背景纹理」而非图形。
+   内层 <g> 做水平循环平移（diagFlow），两条 track 速度不同 → 交错的水流感。
+   纯 SVG transform 动画走合成层，不触发重排；内核停止时整条降到 .45 透明度。 */
+.hero-stream {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 34%;
+  pointer-events: none; z-index: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.42) 34%, #000 78%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.42) 34%, #000 78%);
+  transition: opacity .5s ease;
+}
+#hero.off .hero-stream { opacity: .45; }
+#hero.stopped .hero-stream { opacity: .35; }
+.hero-stream svg { position: absolute; inset: -25%; width: 150%; height: 150%; transform: rotate(-28deg); }
+.stream-track { animation: diagFlow 7.5s linear infinite; }
+.stream-track.slow { animation: diagFlow 11.5s linear infinite; }
+@keyframes diagFlow { from { transform: translateX(0); } to { transform: translateX(-120px); } }
+@media (prefers-reduced-motion: reduce) {
+  .stream-track, .stream-track.slow { animation: none; }
+}
+/* 内容层必须压在波浪之上 */
+#hero .hero-top, #hero .chips { position: relative; z-index: 1; }
+
+.hero-top { display: flex; align-items: center; gap: 12px; }
+.hero-info { flex: 1; min-width: 0; }
+
+/* 状态胶囊：运行中=绿底，已停止/启动中=灰底（由 .off 切换）。
+   小圆点 + 文字，比原来「20px 粗体状态字」轻一档，把视觉重心让给圆形总开关。 */
+.st-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 8px; border-radius: 999px;
+  background: rgba(48, 207, 139, .15); color: #0f8a48;
+  transition: background .35s, color .35s;
+}
+html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6ee09a; }
+.st-pill.off { background: var(--fill); color: var(--text-3); }
+.st-pill b { font-size: 13.5px; font-weight: 750; line-height: 1.2; }
+.st-pill .dot { width: 7px; height: 7px; }
+.st-pill.off .dot { background: var(--text-3); }
+
+/* 资源徽章行（PID / CPU / MEM）：与状态胶囊同一行，小号浅蓝胶囊 */
+.bds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.bd {
+  font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* 圆形总开关（液体波）：静止=实心圆，开启=波浪形并持续旋转；按压回弹到 88% */
+.blob-sw {
+  position: relative; width: 54px; height: 54px; flex: none;
+  display: grid; place-items: center; cursor: pointer;
+  border: none; background: none; padding: 0;
+  transition: transform .45s var(--spring);
+}
+.blob-sw:active { transform: scale(.88); }
+.blob-sw .shape-box { position: absolute; inset: 0; display: grid; place-items: center; }
+.blob-sw svg.bg-svg {
+  width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 3px 8px rgba(10, 124, 255, .22));
+  transition: filter .35s;
+}
+.blob-sw.on svg.bg-svg { filter: drop-shadow(0 4px 10px rgba(10, 124, 255, .28)); }
+.blob-sw .wave-path, .blob-sw .circle-path {
+  fill: var(--accent); transform-origin: 50px 50px;
+}
+.blob-sw .wave-path { opacity: 0; transform: scale(.82); transition: opacity .35s ease, transform .5s var(--spring); }
+.blob-sw .circle-path { opacity: 1; transform: scale(1); transition: opacity .35s ease, transform .45s var(--spring), fill .3s; }
+.blob-sw.on .wave-path { opacity: 1; transform: scale(1); animation: liquidSpin 14s linear infinite; }
+.blob-sw.on .circle-path { opacity: 0; transform: scale(.85); }
+@keyframes liquidSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .blob-sw.on .wave-path { animation: none; }
+}
+/* 内核停止态：圆变灰（保留同样的按压回弹，让人知道还能按） */
+.blob-sw.off .wave-path, .blob-sw.off .circle-path { fill: var(--text-3); }
+.blob-sw .ic {
+  position: relative; z-index: 2; width: 20px; height: 20px;
+  display: grid; place-items: center; color: #fff;
+  transition: color .3s, transform .35s var(--spring);
+  pointer-events: none;
+}
+.blob-sw .ic svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* chips：三枚等宽小卡（运行时长 / 混合端口 / 代理模式） */
+.chips {
+  display: flex; gap: 8px; margin-top: 11px;
+  flex-wrap: nowrap; padding: 0;
+}
+.chip {
+  flex: 1 1 0; min-width: 0;
+  background: var(--fill); border-radius: 17px; padding: 7px 12px;
+  display: block; font-weight: inherit; font-size: inherit;
+  white-space: normal; gap: 0;
+}
+.chip .k { font-size: 11px; color: var(--text-3); font-weight: 600; }
+.chip .v {
+  font-size: 15.5px; font-weight: 750; font-variant-numeric: tabular-nums;
+  margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 运行时长那一格按内容多分一点宽度（01:16:06 比 7890 长） */
+.chip.chip-uptime { flex-grow: 1.35; }
+.chip .v:empty::after { content: '—'; color: var(--text-3); }
+
+/* ---------- .lead：出口 IP / 实时流量 卡的通用版式 ----------
+   左侧 44px 圆角色块图标 + 中间主数据 + 右侧圆形动作钮。 */
+.lead { display: flex; gap: 13px; align-items: center; width: 100%; }
+.li {
+  width: 44px; height: 44px; border-radius: 15px;
+  display: grid; place-items: center; color: #fff; flex: none;
+}
+.li.red { background: var(--red); }
+.li.orange { background: var(--orange); }
+.li.blue { background: var(--accent); }
+.li.green { background: var(--green); }
+.li.gray { background: var(--text-3); }
+.li svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lead .m { flex: 1; min-width: 0; }
+.lead .k { font-size: 12.5px; color: var(--text-2); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lead .ip {
+  font-size: 22px; font-weight: 800; letter-spacing: .2px; line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lead .ip.pending { color: var(--text-3); font-size: 17px; }
+.tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.tag {
+  font-size: 11.5px; font-weight: 650; color: var(--text-2);
+  background: var(--fill); padding: 3px 10px; border-radius: 999px;
   white-space: nowrap;
 }
-.hero .hsub.hero-version {
-  display: block; width: fit-content; max-width: 100%; min-width: 0;
-  padding: 0; border: 0; background: none; text-align: left; line-height: 1.6;
-  /* 内核版本按可用宽度自适应：始终单行，窄屏略缩小字号，过长时省略，点按仍看完整版本 */
-  font-size: clamp(11px, 3.3vw, 12.5px);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
-  cursor: pointer;
+/* 绿色小徽标（出口 IP 的实测延迟） */
+.ms {
+  font-size: 11.5px; font-weight: 700; color: #0a6b2d; background: #d6f0dd;
+  padding: 1.5px 8px; border-radius: 999px; line-height: 1.3;
 }
-.hero .hero-version:disabled { opacity: 1; cursor: default; }
-.hero .hero-version:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-
-.stats { display: flex; gap: 8px; margin-top: 14px; }
-.stat {
-  flex: 1; background: var(--fill); border-radius: var(--radius-s);
-  padding: 10px 12px;
+html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2); }
+/* 右侧圆形动作钮（刷新出口 IP 等）：转一圈表示已刷新 */
+.rf {
+  width: 30px; height: 30px; flex: none;
+  display: grid; place-items: center;
+  border: none; background: none; padding: 0;
+  color: var(--text-3);
+  transition: transform .6s var(--spring);
 }
-/* 总开关卡片：三项统计的名称与数值水平居中。 */
-.hero .stats .stat { text-align: center; }
-/* 运行时长格自适应：三格保持单行，运行时长按内容多分宽度，数值字号随窄屏略收紧，
-   系统字体调大时 01:16:06 不再从中间断成两行。 */
-.hero .stats { flex-wrap: nowrap; }
-.hero .stats .stat { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
-.hero .stats .stat-uptime { flex-grow: 1.45; }
-.hero .stats .k, .hero .stats .v { white-space: nowrap; word-break: normal; overflow-wrap: normal; }
-.hero .stats .stat-uptime .v {
-  font-size: clamp(13px, 3.9vw, 15px);
-  letter-spacing: -.2px; font-variant-numeric: tabular-nums;
+.rf.spin { transform: rotate(360deg); }
+.rf svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rf:active { color: var(--accent); }
+
+/* 实时流量：下载/上传两个数字 + 右侧 sparkline */
+.spd {
+  display: flex; align-items: flex-end; gap: 12px;
+  font-size: 12px; font-weight: 700;
 }
-.stat .k { font-size: 11px; color: var(--text-3); font-weight: 600; }
-.stat .v { font-size: 15px; font-weight: 750; margin-top: 2px; word-break: break-all; }
+.spd b { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.spd .dn { color: var(--accent); }
+.spd .sv { flex: 1; height: 36px; min-width: 0; }
+.spd .sv svg { width: 100%; height: 100%; display: block; }
 
-.big-toggle {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-top: 16px;
+/* ---------- 模式卡：.mr 行（标签 + 分段控件） ---------- */
+.mr { display: flex; align-items: center; gap: 10px; width: 100%; }
+.mr + .mr { margin-top: 9px; }
+.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; }
+
+/* ---------- 快捷操作：四键等分 ---------- */
+.qa { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.qa button {
+  padding: 8px 4px; border-radius: 999px; background: var(--fill);
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  font-family: var(--font); font-size: 13.5px; font-weight: 650; color: var(--text);
+  border: none; white-space: nowrap; min-width: 0;
+  transition: transform .3s var(--spring);
 }
-.big-toggle .lbl { font-size: 16.5px; font-weight: 700; }
+.qa button:active { transform: scale(.93); }
+.qa button[disabled] { opacity: .45; pointer-events: none; }
+.qa svg {
+  width: 15px; height: 15px; flex: none;
+  stroke: var(--accent); fill: none; stroke-width: 2.1;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.qa button.spin svg { animation: qaSpin .7s ease-in-out; }
+@keyframes qaSpin { to { transform: rotate(360deg); } }
 
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7.5px 0; border-bottom: .5px solid var(--sep); font-size: 13.5px; }
-.kv:last-child { border-bottom: none; }
-.kv .k { color: var(--text-3); flex: none; }
-.kv .v { text-align: right; word-break: break-all; font-family: ui-monospace, monospace; font-size: 12.5px; }
+/* ============================================================
+ * 代理页：延迟分布概览卡（#proxies-overview）
+ * ------------------------------------------------------------
+ * 标题行（组名 + 节点数）→ 8px 分段横条 → 图例。四档颜色与节点延迟标签同色，
+ * 一眼看出「这堆节点里好的占多少」。横条按已测速节点为分母，未测速的只列在图例末尾。
+ * ============================================================ */
+#proxies-overview {
+  background: var(--card); border-radius: var(--radius-m);
+  box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 11px;
+}
+.po-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.po-title { font-size: 16px; font-weight: 750; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-count { font-size: 12.5px; color: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.po-bar {
+  position: relative; height: 8px; border-radius: 999px;
+  background: var(--fill); overflow: hidden; display: flex; gap: 0;
+}
+.po-bar-seg { height: 100%; border-radius: 999px; transition: width .4s var(--press); }
+.po-bar-seg.g { background: var(--green); }
+.po-bar-seg.o { background: var(--orange); }
+.po-bar-seg.r { background: var(--red); }
+.po-bar-seg.t { background: var(--text-3); }
+.po-legend { display: flex; gap: 12px; margin-top: 9px; flex-wrap: wrap; }
+.po-legend span { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); font-weight: 600; }
+.po-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.po-dot.g { background: var(--green); }
+.po-dot.o { background: var(--orange); }
+.po-dot.r { background: var(--red); }
+.po-dot.t { background: var(--text-3); }
 
-.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
-/* 强制保持两列：窄屏下 .btn-grid 会被媒体查询降级为单列，
-   但「快捷操作」这种按钮文案短、成对使用的场景，2×2 更符合预期。 */
-.btn-grid.keep2 { grid-template-columns: 1fr 1fr; }
-/* 快捷操作卡仅有按钮网格，无需预留标题间距。 */
-#page-dashboard .card > .btn-grid.keep2 { margin-top: 0; }
-.btn-grid.keep2 .btn {
-  padding-left: 6px; padding-right: 6px;   /* 两列时收窄内边距，避免长文案换行 */
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* ---------- 信息行（.kv）：键左值右，值用等宽字体 ----------
+   工具页折叠卡、面板服务监听地址、关于页链接清单都用它。 */
+.kv {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 7px 0; border-bottom: .5px solid var(--sep); font-size: 13px;
+}
+.kv:last-of-type { border-bottom: 0; }
+.kv .k, .kv > span:first-child { color: var(--text-3); flex: none; }
+.kv .v, .kv > span:last-child {
+  text-align: right; word-break: break-all; min-width: 0;
+  font-family: ui-monospace, Menlo, monospace; font-size: 12.5px;
+}
+
+/* ---------- 折叠卡（.xp）：标题行常驻，展开区高度动画 ----------
+   展开用 grid-template-rows: 0fr → 1fr 驱动（对内容高度无要求，比 max-height 猜值稳），
+   内层必须 overflow:hidden 才裁得干净。箭头 90° 旋转与卡片展开同一节奏。 */
+.xp { cursor: pointer; }
+/* 折叠卡/入口卡也可能是 <button>（键盘可达）：清掉浏览器默认的按钮外观，
+   只保留 .card 提供的底色/圆角/阴影与 .top 的排版。 */
+button.xp, button.card {
+  border: none; background: var(--card); color: var(--text);
+  font-family: var(--font); font-size: inherit; font-weight: inherit;
+  width: 100%; text-align: left;
+  transition: transform .25s var(--press);
+}
+button.xp:active, button.card:active { transform: scale(.985); }
+.xp .top { display: flex; align-items: center; gap: 8px; }
+.xp .top > div { flex: 1; min-width: 0; }
+.xp .tt { font-size: 15.5px; font-weight: 750; }
+.xp .ss { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+.xp .chev {
+  width: 18px; height: 18px; flex: none;
+  stroke: var(--text-3); fill: none; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+  transition: transform .45s var(--spring);
+}
+.xp.open .chev { transform: rotate(90deg); }
+.xb { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1); }
+.xp.open .xb { grid-template-rows: 1fr; }
+.xb > div { overflow: hidden; }
+.xin { padding-top: 8px; }
+/* 折叠卡里的动作按钮：两列等分，主按钮染蓝 */
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.btns .btn { padding: 10px 0; border-radius: 999px; font-size: 13.5px; font-weight: 650; }
+.btns .btn.block { grid-column: span 2; }
+
+/* ---------- 入口栅格（6 列基准）----------
+   配置页 / 工具页共用：整行 6 列、两列并排各 3 列、三列并排各 2 列。
+   新 UI 里这些格子是独立卡片（.cg > .c），间距 12px，按下微缩 98.5%。 */
+.cg { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.cg > .c {
+  grid-column: span 3;
+  width: 100%; cursor: pointer;
+  background: var(--card); border-radius: var(--radius-m);
+  box-shadow: var(--shadow); padding: 14px 16px; min-width: 0;
+  transition: transform .25s var(--press);
+  border: none; text-align: left; font-family: var(--font); color: var(--text);
+}
+.cg > .c.s2 { grid-column: span 2; padding: 12px 13px; }
+.cg > .c.s6 { grid-column: span 6; }
+.cg > .c:active { transform: scale(.985); }
+.cg > .c .tt { font-size: 16px; font-weight: 750; }
+.cg > .c.s2 .tt { font-size: 14.5px; }
+.cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+.cg > .c.s2 .ss { font-size: 11.5px; }
+/* 折叠卡在栅格里：收起时压到 70px 保持整齐，展开时独占整行 */
+.cg > .c.xp:not(.open) { min-height: 70px; display: flex; flex-direction: column; justify-content: center; }
+.cg > .c.xp.open { grid-column: span 6; }
+
+/* ---------- 配置中心：入口栅格 ----------
+   与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
+   三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
+   格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+.cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
+.cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
+.cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
+.cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
+/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（见下面的长文本横向滚动一节），
+   没溢出则保持省略号，格子不会因为换行而变高。 */
+/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
+@media (max-width: 340px) {
+  .cg.config-grid { grid-template-columns: minmax(0, 1fr); }
+  .cg.config-grid > .c.s2,
+  .cg.config-grid > .c.s6 { grid-column: auto; }
 }
 
 /* 日志 */
@@ -801,22 +1084,22 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
 
 /* ---------- Toast（移到顶部，避开底部导航与操作区） ---------- */
 .toast {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px);
   transform: translateX(-50%);
   z-index: 200;
-  background: var(--card-2); color: var(--text);
+  /* 深色药丸 + 白字（新 UI 规格）：在任何页面底色上都同一条，不再随主题换底 */
+  background: #1E242B; color: #fff;
   font-size: 13.5px; font-weight: 600; line-height: 1.45;
-  padding: 10px 18px; border-radius: var(--radius-s);
-  box-shadow: var(--shadow-pop);
-  border: .5px solid var(--hairline);
+  padding: 9px 18px; border-radius: 999px;
+  box-shadow: 0 12px 32px -10px rgba(15, 23, 42, .45), 0 2px 6px rgba(15, 23, 42, .14);
   max-width: min(86%, 480px); text-align: center;
   word-break: break-word; overflow-wrap: anywhere;
   /* 纯提示、没有可点内容：不接收触摸。它压在最上层（z-index 200）且停留 2 秒多，
      弹层高到顶（键盘弹出、解析结果撑高）时正好盖住抓条——按下去按的是 toast，拖不动弹层。 */
   pointer-events: none;
-  animation: toastIn .22s cubic-bezier(.32,.72,.35,1);
+  animation: toastIn .42s var(--spring);
 }
-@keyframes toastIn { from { opacity: 0; transform: translate(-50%, -10px); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, -18px) scale(.94); } }
 
 /* ---------- 说明/提示块 ---------- */
 .note {
@@ -1923,8 +2206,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* ---- 鼠标悬停态 ----
    只在有真指针的设备上生效（触摸 WebView 点完会「粘住」:hover）。 */
 @media (hover: hover) and (pointer: fine) {
-  .rows.config-grid > li:hover { background: var(--card-hover); box-shadow: var(--shadow-pop); }
-  .rows:not(.config-grid) > li:hover { background: var(--fill); }
+  .cg > .c:hover { background: var(--card-hover); box-shadow: var(--shadow-pop); }
+  .rows > li:hover { background: var(--fill); }
   .icon-btn:hover, .back-btn:hover { background: var(--fill-2); }
   .tab:hover { color: var(--text-2); }
   .tab.active:hover { color: var(--accent); }

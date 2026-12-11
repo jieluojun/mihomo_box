@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+// ============================================================
+// WebUI 真渲染回归（jsdom + esbuild，无需浏览器）
+// ------------------------------------------------------------
+// bench/test-ui-wiring.mjs 是纯静态检查：能发现「引用了不存在的常量 /
+// 漏了 import / class 漂了」，但它看不出「页面到底渲成什么样」。
+// 这个脚本把真实模块用 esbuild 打成一个 bundle，在 jsdom 里加载真实的
+// index.html + style.css，跑完整的 boot()（DEMO 路径，不需要设备）：
+//
+//   · 任何未捕获异常 / console.error 都算失败（真机上就是白屏或半截页面）；
+//   · 主页：hero + 波浪开关（WAVE_PATH 真的画出来）+ 出口 IP / 流量 / 模式卡
+//     + 快捷四键，且首屏骨架被真实内容替换干净；
+//   · 配置页：.cg.config-grid 的 13 个入口，且都是 <button>（键盘可达）；
+//   · 工具页：最上面的「内核管理」入口卡；
+//   · 代理页：延迟分布概览卡（#proxies-overview 四色横条 + 图例）。
+//
+// 依赖 jsdom + esbuild，缺任何一个就打印提示并跳过（exit 0），
+// 这样没有 node_modules 的环境（或离线 CI）不会因为本脚本失败而卡住：
+//     cd bench && npm install jsdom esbuild
+// ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const UI = path.join(ROOT, 'webroot/ui');
+
+// 依赖可以装在 bench/ 或仓库根（两种都是常见布局）
+const req = createRequire(path.join(HERE, 'noop.js'));
+function loadDep(name) {
+  for (const base of [HERE, ROOT]) {
+    try { return createRequire(path.join(base, 'noop.js'))(name); } catch {}
+  }
+  return null;
+}
+const jsdomMod = loadDep('jsdom');
+const esbuild = loadDep('esbuild');
+if (!jsdomMod || !esbuild) {
+  const missing = [!jsdomMod && 'jsdom', !esbuild && 'esbuild'].filter(Boolean).join(' / ');
+  console.log(`ui-render: SKIP（缺少依赖：${missing}）`);
+  console.log('  安装：cd bench && npm install jsdom esbuild');
+  process.exit(0);
+}
+const { JSDOM } = jsdomMod;
+
+// ---------- 1. 打包真实模块 ----------
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-ui-render-'));
+const entry = path.join(tmp, 'entry.mjs');
+const outfile = path.join(tmp, 'app.bundle.js');
+fs.writeFileSync(entry, `import * as app from ${JSON.stringify(path.join(UI, 'js/app.js'))};\nexport { app };\n`);
+esbuild.buildSync({
+  entryPoints: [entry], bundle: true, format: 'iife', globalName: 'MB',
+  outfile, logLevel: 'silent', loader: { '.js': 'js' },
+});
+// 面板模式（REMOTE=true）需要 fetch/CGI 桥；DEMO 路径自带假 status + 假配置，
+// 正好覆盖「渲染逻辑本身」。这里把 REMOTE 固定为 false。
+let bundle = fs.readFileSync(outfile, 'utf8');
+const remoteRe = /REMOTE = typeof window !== "undefined" && \/\^https\?:\$\/\.test\(window\.location\.protocol\);/;
+if (!remoteRe.test(bundle)) {
+  console.error('ui-render: FAIL — 没能定位 kernelsu.js 的 REMOTE 判定（源码结构变了？）');
+  process.exit(1);
+}
+bundle = bundle.replace(remoteRe, 'REMOTE = false;');
+
+// ---------- 2. 搭 DOM ----------
+const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8')
+  // 去掉页面的 ESM 入口（由我们注入打包产物，避免 jsdom 去加载模块）
+  .replace(/<script type="module"[\s\S]*?<\/script>\s*<\/body>/, '');
+const dom = new JSDOM(html, {
+  url: 'http://127.0.0.1:9999/ui/',   // file:// 下 localStorage 会抛 SecurityError
+  runScripts: 'outside-only',
+  pretendToBeVisual: true,
+});
+const { window } = dom;
+const { document } = window;
+
+// jsdom 没有的浏览器 API 补桩（真机 WebView 都有）
+window.matchMedia = (q) => ({
+  matches: false, media: q,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+});
+window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+window.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+window.scrollTo = () => {};
+if (!window.requestAnimationFrame) {
+  window.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
+}
+window.navigator.clipboard = { writeText: async () => {} };
+
+const realLog = console.log;
+const realError = console.error;
+
+// 看门狗：渲染异常被下面 / error 事件吞掉后，jsdom 的定时器会让进程一直活着
+// （表现为「测试挂住」）。超时直接判失败并退出，别让 CI 干等。
+const watchdog = setTimeout(() => {
+  realLog('ui-render regression: FAIL — 超时（60s 未跑完，多半是渲染期异常后卡住）');
+  process.exit(1);
+}, 60000);
+
+const errors = [];
+window.addEventListener('error', (e) => errors.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', (e) => errors.push('unhandledrejection: ' + (e.reason?.message || e.reason)));
+console.error = (...a) => { errors.push(a.join(' ')); };
+
+// boot() 里的渲染异常会沿 rAF / 定时器冒到这里：真机上就是「主页整页空白」。
+// 记成一条失败理由，继续往下跑完其余页面的断言（一次跑出全部问题）。
+process.on('uncaughtException', (e) => {
+  errors.push('uncaughtException: ' + (e && e.message ? e.message : String(e)));
+});
+try {
+  window.eval(bundle);
+  document.dispatchEvent(new window.Event('DOMContentLoaded'));
+} catch (e) {
+  errors.push('boot 抛出异常：' + (e && e.message ? e.message : String(e)));
+}
+
+const tick = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+// 渲染异常可能从 rAF 回调里抛出（渲染期间到不了这里），主流程包一层
+try {
+  await tick(1200);   // boot() 里有个 1200ms 的刷入指纹兜底超时
+} catch (e) {
+  errors.push('渲染期间抛出异常：' + (e && e.message ? e.message : String(e)));
+}
+
+const q = (s) => document.querySelector(s);
+const qa = (s) => [...document.querySelectorAll(s)];
+const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+
+let pass = 0;
+const fails = [];
+function ok(cond, name) {
+  if (cond) { pass++; return; }
+  fails.push(name);
+}
+function okEq(actual, expected, name) {
+  ok(actual === expected, `${name}（实际 ${JSON.stringify(actual)}，期望 ${JSON.stringify(expected)}）`);
+}
+function okGt(actual, min, name) {
+  ok(actual > min, `${name}（实际 ${JSON.stringify(actual)}，应 > ${min}）`);
+}
+
+// ---------- 3. 主页（首屏） ----------
+okGt(qa('#page-dashboard #hero').length, 0, '主页应渲染出 #hero 状态卡');
+okEq(qa('#page-dashboard [data-home-skeleton]').length, 0, '首屏骨架应被真实内容替换干净');
+okGt(qa('#page-dashboard .hero-stream').length, 0, '状态卡应有背景波浪流 .hero-stream');
+okGt(qa('#page-dashboard .blob-sw').length, 0, '状态卡应有圆形总开关 .blob-sw');
+{
+  const d = q('#page-dashboard .wave-path')?.getAttribute('d') || '';
+  okEq(d.length, 624, '波浪开关的 path 应由 WAVE_PATH 写入（长度）');
+  ok(d.startsWith('M50,3.4'), '波浪 path 应从 M50,3.4 开始（18 点起伏圆）');
+  ok(d.endsWith('Z'), '波浪 path 应闭合');
+}
+okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文字');
+okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行时长 / 混合端口 / 代理模式）');
+okEq(qa('#page-dashboard .lead').length, 2, '出口 IP 与实时流量卡应为 .lead 版式');
+okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
+okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
+// 运行模式那一行是标准分段控件（.seg.has-ind，滑块 <i> 由 segSync 量宽定位）；
+// 接管方式那一行是多态开关（TUN / eBPF / Tproxy，含护栏提示与重启链路），
+// 不用滑块——这里只断言标准分段控件确实装好了滑块。
+okEq(qa('#page-dashboard .seg.has-ind').length, 1, '模式卡应有一个标准分段控件（运行模式）');
+okEq(qa('#page-dashboard .seg.has-ind > i').length, 1, '分段控件应有滑块 <i>');
+okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
+
+// ---------- 4. 配置页 ----------
+window.navTo && window.navTo('page-config');
+await tick(400);
+okGt(qa('#page-config .cg.config-grid').length, 0, '配置页应用 6 列入口栅格 .cg.config-grid');
+okEq(qa('#page-config .cg.config-grid > .c').length, 13, '配置页应有 13 个配置入口');
+okEq([...new Set(qa('#page-config .cg.config-grid > .c').map((c) => c.tagName))].join(','), 'BUTTON',
+  '配置入口应是 <button>（键盘 / 读屏可达）');
+okEq(qa('#page-config .cg.config-grid > .c.s6').length, 2, '独占整行的入口有两格（全局配置 / 入站）');
+okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾的是 隧道 / NTP / 实验性 三格');
+// 跨度自洽：s2 = 2 列、s6 = 6 列、默认 = 3 列；每行必须正好占满 6 列，
+// 所以「总跨度 % 6 === 0」是一条很灵的排布回归断言（错位会立刻暴露）。
+{
+  const cells = qa('#page-config .cg.config-grid > .c');
+  const span = cells.reduce((n, c) => n + (c.classList.contains('s2') ? 2 : c.classList.contains('s6') ? 6 : 3), 0);
+  okEq(span % 6, 0, `配置入口的栅格跨度应正好占满整行（总 ${span} 列）`);
+  // 布局：全局配置(6) / DNS+嗅探(6) / 入站(6) / 出站+代理组(6) /
+  //       代理集合+规则集合(6) / 路由+子规则(6) / 隧道+NTP+实验性(6) = 42
+  okEq(span, 42, '配置入口总跨度为 42 列（7 行 × 6 列）');
+}
+okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
+
+// ---------- 5. 工具页 ----------
+window.navTo && window.navTo('page-tools');
+await tick(600);
+const coreCard = q('#page-tools .card.xp.top');
+ok(!!coreCard, '工具页最上面应有「内核管理」入口卡');
+okEq(coreCard?.tagName, 'BUTTON', '内核入口卡应是 <button>（保留键盘可达）');
+ok(/^内核/.test(txt(coreCard) || ''), '内核入口卡标题应为「内核」');
+ok(/个本地版本|尚未下载内核/.test(txt(coreCard) || ''), '内核入口卡应带「已安装 N 个本地版本」摘要');
+// 工具页其余面板是功能复杂的 card()（锚点编辑器 / 镜像选择 / 面板服务…），
+// 不是示范站那种「三行摘要 + 两个按钮」的简单折叠格，所以只有内核入口卡用 .xp。
+okEq(qa('#page-tools .card.xp').length, 1, '工具页只有「内核」入口卡用 .xp 折叠版式');
+
+// ---------- 6. 代理页 ----------
+window.navTo && window.navTo('page-proxies');
+await tick(700);
+okGt(qa('#page-proxies #proxies-overview').length, 0, '代理页顶部应有延迟分布概览卡');
+okGt(txt(q('#page-proxies .po-title')).length, 0, '概览卡应有代理组名');
+okGt(txt(q('#page-proxies .po-count')).length, 0, '概览卡应有节点数');
+okEq(qa('#page-proxies .po-legend span').length, 4, '概览卡图例应有四档（低 / 中 / 高 / 超时）');
+okEq(qa('#page-proxies .po-bar-seg').length, 0,
+  '演示数据的节点全都没有测速结果时，横条不应画分段（分母为 0）');
+
+// ---------- 汇总 ----------
+console.error = realError;
+clearTimeout(watchdog);
+fs.rmSync(tmp, { recursive: true, force: true });
+
+const summary = (label, okFlag) => `  ${okFlag ? 'ok  ' : 'FAIL'} - ${label}`;
+if (errors.length) {
+  fails.unshift(`运行时报错：${errors.slice(0, 6).join(' | ')}`);
+}
+if (fails.length) {
+  console.log(`ui-render regression: FAIL (${pass} passed, ${fails.length} failed)`);
+  fails.forEach((f) => console.log(summary(f, false)));
+  process.exit(1);
+}
+console.log(`ui-render regression: PASS (${pass} checks)`);
+process.exit(0);

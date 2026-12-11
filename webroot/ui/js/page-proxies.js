@@ -786,8 +786,78 @@ function renderShell(el) {
   } else {
     toolbar.append(h('div', { class: 'proxy-toolbar-right' }, testAllBtn, diagBtn, menuWrap));
   }
-  el.append(toolbar, h('div', { class: 'proxy-groups' }));
+  // 顶部概览卡（延迟分布）在组列表之前：先给一眼总体健康度，再逐组挑节点。
+  const overview = h('div', { id: 'proxies-overview' },
+    h('div', { class: 'po-head' },
+      h('div', { class: 'po-title', text: '代理组' }),
+      h('div', { class: 'po-count', text: '正在读取…' })),
+    h('div', { class: 'po-bar' }),
+    h('div', { class: 'po-legend' }));
+  el.append(toolbar, overview, h('div', { class: 'proxy-groups' }));
+  paintProxyOverview(el);
   syncAllLatencyButtons();
+}
+
+// ---------------- 代理页顶部：延迟分布概览卡 ----------------
+// 版式来自示范站：标题行（组名 + 节点数）→ 一条分段分布的横条 → 图例。
+// 图例的四档与节点延迟标签同色：绿 <100ms、橙 ≤300ms、红 >300ms、灰 超时。
+// 未测速的节点不占条（它既不是好也不是坏），但在图例后面单独列出数量。
+let overviewTimer = 0;
+function paintProxyOverview(el) {
+  const root = (el || document.getElementById('page-proxies'));
+  const card = root && root.querySelector && root.querySelector('#proxies-overview');
+  if (!card) return;
+  const groups = liveGroups(liveData);
+  const dist = proxyDelayDistribution(groups, (liveData && liveData.proxies) || {});
+  const bar = card.querySelector('.po-bar');
+  const count = card.querySelector('.po-count');
+  const title = card.querySelector('.po-title');
+  const legend = card.querySelector('.po-legend');
+  const measured = dist.fast + dist.mid + dist.slow + dist.timeout;
+  if (title) {
+    // 标题取第一个有当前选中的组（与 zashboard 的「当前生效的组」同一口径）；
+    // 拿不到运行时就退回静态文案，不留空白。
+    const active = groups.find(g => g.now) || groups[0];
+    title.textContent = active ? active.name : '代理组';
+  }
+  if (count) count.textContent = dist.total ? `${dist.total} 个节点` : '暂无节点';
+  if (bar) {
+    bar.innerHTML = '';
+    // 比例按「已测速」为分母算：未测速的节点不参与分档，混进分母会让条永远不满
+    const denom = Math.max(1, measured);
+    [['g', dist.fast], ['o', dist.mid], ['r', dist.slow], ['t', dist.timeout]].forEach(([cls, n]) => {
+      if (!n) return;
+      const seg = document.createElement('div');
+      seg.className = `po-bar-seg ${cls}`;
+      seg.style.width = (n / denom * 100).toFixed(2) + '%';
+      bar.append(seg);
+    });
+  }
+  if (legend) {
+    legend.innerHTML = '';
+    [['g', '低延迟', dist.fast], ['o', '中延迟', dist.mid], ['r', '高延迟', dist.slow], ['t', '超时', dist.timeout]]
+      .forEach(([cls, label, n]) => {
+        const s = document.createElement('span');
+        s.append(Object.assign(document.createElement('i'), { className: `po-dot ${cls}` }));
+        s.append(document.createTextNode(`${label} ${n}`));
+        legend.append(s);
+      });
+    if (dist.unknown) {
+      const s = document.createElement('span');
+      s.append(Object.assign(document.createElement('i'), { className: 'po-dot t' }));
+      s.append(document.createTextNode(`未测速 ${dist.unknown}`));
+      legend.append(s);
+    }
+  }
+}
+// 延迟是异步变的（测速完成 / 状态心跳带回新 history）：节流后重画概览条，
+// 不必整页重建（重建会丢展开态与滚动位置）。
+function scheduleProxyOverviewPaint() {
+  if (overviewTimer) return;
+  overviewTimer = setTimeout(() => {
+    overviewTimer = 0;
+    if (typeof document !== 'undefined') paintProxyOverview(document.getElementById('page-proxies'));
+  }, 300);
 }
 
 // 占位卡片：只在首次读取期间出现，结构刻意做轻（收起的组本来也不建节点卡）
@@ -1132,6 +1202,33 @@ function hiddenNodeCountStats(groups, dict, pIndex) {
   return { name: '', scope: 'all', dead: hidden.size };
 }
 
+// 延迟分布统计（代理页顶部概览卡用）：把当前展示组里的节点按各自最新延迟分档。
+// 口径与节点卡上的延迟标签完全一致（共用 nodeMeta / currentNodeDelay），
+// 所以概览条上「低延迟 N 个」与下面节点卡上的绿色数字一定对得上。
+// 未测速（无 history、也没有本会话结果）单独一档：它不是「超时」，混进去会误导。
+export function proxyDelayDistribution(groups, dict, pIndex) {
+  groups = groups || liveGroups(liveData);
+  dict = dict || ((liveData && liveData.proxies) || {});
+  pIndex = pIndex || providerIndexCache;
+  latencyTableFor(dict, pIndex);
+  const seen = new Set();
+  const dist = { fast: 0, mid: 0, slow: 0, timeout: 0, unknown: 0, total: 0 };
+  groups.forEach(g => g.all.forEach(name => {
+    const key = String(name);
+    if (seen.has(key)) return;      // 跨组去重：一个节点只算一次
+    seen.add(key);
+    const meta = nodeMeta(name, dict, pIndex);
+    const d = currentNodeDelay(name, meta);
+    dist.total++;
+    if (!Number.isFinite(d)) dist.unknown++;
+    else if (d < 0) dist.timeout++;
+    else if (d < 100) dist.fast++;
+    else if (d <= 300) dist.mid++;
+    else dist.slow++;
+  }));
+  return dist;
+}
+
 function proxySubtitleText(stats) {
   return stats.ready ? `代理组 ${stats.groups} · 节点 ${stats.nodes}` : '代理组 · 节点';
 }
@@ -1147,6 +1244,9 @@ function proxySummaryText(stats) {
 // 渲染时调一次；测速后卡片增减（可用性变了）再调一次。
 function refreshProxyStats(groups, dict, pIndex) {
   if (typeof document === 'undefined') return;
+  // 概览条与统计行同一个数据源（liveGroups + 节点延迟），一次收口两处都对齐。
+  // 节流：测速/心跳会连续触发多次，不必每次都重排这条 8px 的横条。
+  scheduleProxyOverviewPaint();
   const stats = proxyStats(groups, dict, pIndex);
   const el = document.getElementById('page-proxies');
   const subtitleText = proxySubtitleText(stats);

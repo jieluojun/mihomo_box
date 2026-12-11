@@ -5350,19 +5350,52 @@ export function switchCtl(value, onChange, opts = {}) {
   return btn;
 }
 
+// ---------------- 弹性分段控件 ----------------
+// 选中态由一枚 <i> 滑块表示（新 UI 规格）：按钮本身不改底色，滑块按 offsetWidth/offsetLeft
+// 滑到选中格并取它的宽度——不同文案组（规则/全局/直连 与 TUN/eBPF/Tproxy）宽度不一样，
+// 所以不能按 1/n 均分。宽度首次量不到「0」时保持隐藏，量到才 .ready（否则会看到从左端滑入）。
+// 为什么不用 CSS 的 :has/兄弟选择器：滑块要落在「按钮下方」而不是按钮内部，
+// 位置只能由脚本量，纯 CSS 拿不到 offsetLeft。
+export function segSync(seg) {
+  const ind = seg && seg.querySelector(':scope > i');
+  if (!ind) return;
+  const bs = [...seg.querySelectorAll(':scope > button')];
+  const on = bs.find(b => b.classList.contains('on'));
+  if (!on) return;
+  const w = on.offsetWidth;
+  // 未挂进文档（offsetWidth 为 0）时什么都不做：等下一次 requestAnimationFrame 再量
+  if (w <= 0) return;
+  const key = w + '|' + on.offsetLeft;
+  if (seg._segKey !== key) {
+    seg._segKey = key;
+    ind.style.width = w + 'px';
+    ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  }
+  if (!seg.classList.contains('ready')) seg.classList.add('ready');
+}
+
 export function segCtl(options, current, onChange) {
-  const seg = h('div', { class: 'seg' });
+  const seg = h('div', { class: 'seg has-ind' }, h('i', { 'aria-hidden': 'true' }));
   const btns = options.map(([val, label]) => {
-    const b = h('button', { text: label, class: String(val) === String(current) ? 'on' : '' });
+    const b = h('button', { type: 'button', text: label, class: String(val) === String(current) ? 'on' : '' });
     b.onclick = () => {
       btns.forEach(x => x.classList.remove('on'));
       b.classList.add('on');
+      segSync(seg);
       onChange(val);
     };
     seg.append(b);
     return b;
   });
+  // 挂载后才量得到真实宽度：双 rAF 等布局稳定（单帧在部分 WebView 里还没完成重排）
+  requestAnimationFrame(() => requestAnimationFrame(() => segSync(seg)));
+  seg._reflow = () => segSync(seg);
   return seg;
+}
+
+// 把页面上所有分段控件的滑块重新对齐（切页、旋转、字体变化后调用）
+export function segReflowAll(root) {
+  (root || document).querySelectorAll('.seg.has-ind').forEach(seg => segSync(seg));
 }
 
 // Miuix 风格下拉控件（替代原生 <select>，避免系统选择器破坏主题统一）

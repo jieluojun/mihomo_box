@@ -1,0 +1,348 @@
+#!/usr/bin/env node
+// ============================================================
+// WebUI 接线静态回归（无需浏览器）
+// ------------------------------------------------------------
+// 这一轮的 UI 改版没法在沙箱里跑真浏览器（无 Chromium），但绝大多数
+// 「点了没反应 / 白屏」的回归其实是**接线断了**：DOM id 对不上、引用未声明
+// 的模块级常量、import 漏了、栅格类名与 CSS 不同源。这些都能靠静态检查守住，
+// 而且比 grep 单点更抗漂移——检查的是结构关系，不是某一行源码的原始写法。
+//
+// 覆盖：
+//   1. 每个被 .getElementById('x') 索取的 id 都在 index.html 里存在；
+//   2. 模块级常量（SCREAMING_CASE）都有声明（app.js 曾经漏了 WAVE_PATH，
+//      表现是 renderDashboard 一进就 ReferenceError、主页整页空白）；
+//   3. 每个 js 模块的相对 import 都能解析到真实文件，导出的名字确实存在；
+//   4. 配置页 / 工具页 / 代理页的关键 class 确实被 CSS 定义；
+//   5. index.html 的主页骨架 data-home-skeleton 与 renderDashboard 的挂载顺序一致。
+// ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const UI = path.join(ROOT, 'webroot/ui');
+const JS = path.join(UI, 'js');
+const read = (p) => fs.readFileSync(p, 'utf8');
+
+let pass = 0;
+const fails = [];
+function ok(cond, name) {
+  if (cond) { pass++; return; }
+  fails.push(name);
+}
+function okEq(actual, expected, name) {
+  ok(actual === expected, `${name}（实际 ${JSON.stringify(actual)}，期望 ${JSON.stringify(expected)}）`);
+}
+
+const html = read(path.join(UI, 'index.html'));
+const css = read(path.join(UI, 'css/style.css'));
+const jsFiles = fs.readdirSync(JS).filter((f) => f.endsWith('.js'));
+const sources = new Map(jsFiles.map((f) => [f, read(path.join(JS, f))]));
+
+// ---------- 1. getElementById 的 id 必须在 HTML 里 ----------
+{
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const missing = new Set();
+  for (const [f, src] of sources) {
+    for (const m of src.matchAll(/(?:getElementById|querySelector)\(\s*'#([A-Za-z][\w-]*)'/g)) {
+      const id = m[1];
+      // 动态创建的元素（例如 sheet 内部）在 HTML 里没有静态 id，登记在脚本里即可
+      if (htmlIds.has(id)) continue;
+      if (new RegExp(`id:\\s*'${id}'|id="?'?${id}`).test(src)) continue;
+      missing.add(`${f} → #${id}`);
+    }
+  }
+  ok(missing.size === 0, `HTML 缺少被脚本引用的 id：${[...missing].join('、')}`);
+}
+
+// 「/ 是除号还是正则」只看前一个有效字符：值 / 右括号 / 后置 ++ 之后是除号，
+// 其余（= ( , : ! & | ? { } ; 关键字 …）是正则。判错会把 // 注释吃成
+// 正则字面量，后面一大段源码就整块丢失（表现为满屏「未声明常量」误报）。
+// 「/ 是除号还是正则」只看前一个有效字符：值 / 右括号 / 后置 ++ 之后是除号，
+// 其余（= ( , : ! & | ? { } ; 关键字 …）是正则。判错会把 // 注释吃成
+// 正则字面量，后面一大段源码就整块丢失（表现为满屏「未声明常量」误报）。
+const looksLikeOperandEnd = (ch) => /[\w$)\]}'"`]/.test(ch || '');
+const strip = (src) => {
+  let out = '';
+  let last = '';   // out 里最后一个非空白字符（随 push 更新，不逐字符回溯全串）
+  const put = (t) => { out += t; const tr = t.replace(/\s+$/, ''); if (tr) last = tr.slice(-1); };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], n = src[i + 1];
+    if (c === '/' && n === '*') { i = src.indexOf('*/', i + 2); if (i < 0) break; put(' '); continue; }
+    if (c === '/' && n === '/') { i = src.indexOf('\n', i); if (i < 0) break; put(' '); continue; }
+    if (c === '/' && !looksLikeOperandEnd(last) && /[^=\s]/.test(n || '')) {
+      // 正则字面量：跳到未转义的收尾 /（标志位一并吞掉）；没找到收尾就按除号处理
+      let j = i + 1, cls = false;
+      for (; j < src.length; j++) {
+        const d = src[j];
+        if (d === '\\') { j++; continue; }
+        if (d === '[') cls = true;
+        else if (d === ']') cls = false;
+        else if (d === '/' && !cls) break;
+        else if (d === '\n') break;
+      }
+      if (src[j] === '/') { put('RE'); while (/[a-z]/.test(src[j + 1] || '')) j++; i = j; continue; }
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      for (; j < src.length; j++) {
+        const d = src[j];
+        if (d === '\\') { j++; continue; }
+        if (d === c) break;
+        if (c !== '`' && d === '\n') break;
+      }
+      put(c === '`' ? '``' : "''");
+      i = j;
+      continue;
+    }
+    put(c);
+  }
+  return out;
+};
+
+// ---------- 2. 模块级 SCREAMING_CASE 常量必须有声明 ----------
+{
+  // 允许的「看起来像常量其实是别的东西」：CSS 关键字、协议名、日志级别、
+  // 字符串字面量里的缩写（先剔除注释与字符串再扫）。
+  // 逐字符扫描：先剔注释，再把各类字符串 / 模板整体换成空壳。
+  // 这一步必须足够稳——字符串里出现的 ERR / BEGIN CERTIFICATE / APN
+  // 会被当成「未声明常量」误报（模板串里还嵌着 ${…}，正则很难一次切干净）。
+  const problems = [];
+  for (const [f, raw] of sources) {
+    const src = strip(raw);
+    const declared = new Set();
+    const add = (n) => { if (n) declared.add(n); };
+    for (const m of src.matchAll(/\b(?:const|let|var)\s+([^;\n]*)/g)) {
+      // 一行多个声明（const A = 1, B = 2;）都要收进 declared，否则 B 会被判成未声明
+      let depth = 0, cur = '';
+      const parts = [];
+      for (const ch of m[1]) {
+        if ('([{'.includes(ch)) depth++;
+        else if (')]}'.includes(ch)) depth--;
+        if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; continue; }
+        cur += ch;
+      }
+      parts.push(cur);
+      for (const part of parts) {
+        const mm = part.trim().match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of src.matchAll(/\b(?:function|class)\s+([A-Za-z_$][\w$]*)/g)) add(m[1]);
+    for (const m of src.matchAll(/import\s*\{([\s\S]*?)\}\s*from/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(/\s+as\s+/).pop().trim());
+    }
+    for (const m of src.matchAll(/import\s+([\w$]+)\s*(?:,|from)/g)) add(m[1]);
+    for (const m of src.matchAll(/(?:export\s+)?(?:const|let)\s*\{([^}]*)\}/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    for (const m of src.matchAll(/\bfunction\s+\w+\s*\(([^)]*)\)/g)) {
+      for (const a of m[1].split(',')) add(a.trim().split('=')[0].trim());
+    }
+    for (const m of src.matchAll(/(?:const|let|var)\s*\[([^\]]*)\]/g)) {
+      for (const a of m[1].split(',')) add(a.trim());
+    }
+    for (const m of src.matchAll(/for\s*\(\s*(?:const|let|var)\s+([\w$]+)\s+of/g)) add(m[1]);
+    // 函数参数 / 解构参数里出现的名字
+    for (const m of src.matchAll(/\{([^{}]*)\}\s*=\s*[A-Za-z_$]/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    const builtin = new Set(['JSON', 'CSS', 'URL', 'URLSearchParams', 'Uint8Array', 'ArrayBuffer',
+      'TextDecoder', 'TextEncoder', 'Number', 'Math', 'Object', 'Array', 'Symbol', 'Date', 'Intl',
+      'Infinity', 'NaN', 'MAX_SAFE_INTEGER', 'MIN_SAFE_INTEGER', 'DOM', 'SVG']);
+    for (const m of src.matchAll(/\b([A-Z][A-Z0-9_]{2,})\b/g)) {
+      const name = m[1];
+      if (declared.has(name) || builtin.has(name)) continue;
+      // 属性访问 / 对象键（a.b、{ B: 1 }）不算全局引用
+      const at = m.index;
+      if (src[at - 1] === '.' || src[at - 1] === '#') continue;
+      const tail = src.slice(at + name.length, at + name.length + 3);
+      if (/^\s*:/.test(tail)) continue;
+      problems.push(`${f} → ${name}`);
+    }
+  }
+  ok(problems.length === 0, `未声明的模块级常量：${[...new Set(problems)].join('、')}`);
+}
+
+// ---------- 3. 相对 import 可解析、导出名存在 ----------
+{
+  const problems = [];
+  for (const [f, src] of sources) {
+    for (const m of src.matchAll(/import\s*(?:\{([\s\S]*?)\}|\*\s*as\s+([\w$]+)|([\w$]+))?\s*(?:from\s*)?['"](\.[^'"]+)['"]/g)) {
+      const [, named, , dflt, rel] = m;
+      const target = path.resolve(JS, rel);
+      if (!fs.existsSync(target)) { problems.push(`${f} → ${rel} 不存在`); continue; }
+      const tsrc = read(target);
+      if (dflt) {
+        if (!new RegExp(`export\\s+(?:default\\s+)?(?:async\\s+)?(?:function|class|const|let|var)\\s+${dflt}\\b`).test(tsrc)
+            && !/export\s+default/.test(tsrc)) problems.push(`${f} → ${rel} 未导出 ${dflt}`);
+      }
+      for (const part of (named || '').split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].trim();
+        if (!name) continue;
+        const defined = new RegExp(
+          `export\\s+(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`).test(tsrc)
+          || new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`).test(tsrc)
+          || /export\s*\*\s*from/.test(tsrc);
+        if (!defined) problems.push(`${f} → ${rel} 未导出 ${name}`);
+      }
+    }
+  }
+  ok(problems.length === 0, problems.join('；'));
+}
+
+// ---------- 3b. 兄弟模块导出的函数，在本模块被调用就必须先 import ----------
+// app.js 曾经调用 core.js 的 segSync 却忘了 import：语法检查、静态 grep 全都
+// 过，只有真机跑到 renderDashboard 的 rAF 回调时才炸（「segSync is not defined」）。
+// 只查「名字在本仓库某个模块里确实被 export」的那些——本地小helper、回调参数、
+// 对象方法简写都不会命中，误报面很小。
+{
+  const exportedBy = new Map();   // 导出名 → 定义它的模块
+  for (const [f, raw] of sources) {
+    const code = strip(raw);
+    for (const m of code.matchAll(/export\s+(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
+      exportedBy.set(m[1], f);
+    }
+    for (const m of code.matchAll(/export\s*\{([^}]*)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/).pop().trim();
+        if (name) exportedBy.set(name, f);
+      }
+    }
+  }
+  const problems = [];
+  for (const [f, raw] of sources) {
+    const code = strip(raw);
+    const local = new Set();
+    const add = (n) => { if (n) local.add(n); };
+    for (const m of code.matchAll(/\b(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g)) add(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var)\s+([^;\n]*)/g)) {
+      for (const part of m[1].split(',')) {
+        const mm = part.trim().match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of code.matchAll(/(?:import|export)\s*\{([\s\S]*?)\}/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(/\s+as\s+/).pop().trim());
+    }
+    for (const m of code.matchAll(/import\s+([\w$]+)\s*(?:,|from)/g)) add(m[1]);
+    // 函数参数 / 箭头函数参数 / 解构参数 / catch / getter / setter：
+    // 这些名字在函数体内是局部绑定，与同名导出无关（例如 bindCollapsibleCard(card, …)）
+    for (const m of code.matchAll(/\(([^()]*)\)\s*(?:=>|\{)/g)) {
+      for (const part of m[1].split(',')) {
+        const sub = part.trim().replace(/^\{\s*|\s*\}$/g, '').split(/[:=]/).pop().trim();
+        const mm = sub.match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of code.matchAll(/(?:get|set)\s+([A-Za-z_$][\w$]*)\s*\(/g)) add(m[1]);
+    for (const m of code.matchAll(/\b([A-Za-z_$][\w$]*)\s*=>/g)) add(m[1]);
+    // 动态导入解构：const { reloadConfigs } = await import('./mihomo-api.js')
+    for (const m of code.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*await\s+import\(/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    for (const name of Object.keys(Object.fromEntries(exportedBy))) {
+      if (local.has(name)) continue;
+      if (exportedBy.get(name) === f) continue;
+      // 本模块里以「裸引用」形式出现（调用 `name(`、或当值传给别的函数
+      // 如 forEach(segSync)）。前面不能是 . / $ / 标识符字符（排除属性访问
+      // 与更长的名字），后面不能是标识符字符或冒号（排除对象键 name:）。
+      // 排除 get/set 访问器声明（`get transport()` 不是对 get 的引用）
+      if (new RegExp(`(?:get|set)\\s+${name}\\s*\\(`).test(code)) continue;
+      // get/set 与内置集合的同名方法冲突：core.js 导出的 get(key) 与 Map#get 同名，
+      // 只看名字分不清，跳过（这条检查本来要防的是 segSync 那种独有名字）。
+      if (/^(get|set|has|add|delete|clear|keys|values|entries|push|pop|shift|map|filter|forEach|then|catch|finally)$/.test(name)) continue;
+      if (!new RegExp(`(^|[^\\w$.])${name}(?![\\w$:])\\s*[^\\w$]`, 'm').test(code)) continue;
+      problems.push(`${f} → ${name}()（定义在 ${exportedBy.get(name)}）`);
+    }
+  }
+  ok(problems.length === 0, `调用了兄弟模块的函数却没 import：${[...new Set(problems)].join('、')}`);
+}
+
+// ---------- 4. 关键 class 必须被 CSS 定义 ----------// ---------- 4. 关键 class 必须被 CSS 定义 ----------
+{
+  const wanted = [
+    // 入口栅格（配置页 / 工具页共用）
+    '.cg', '.cg > .c', '.cg > .c.s2', '.cg > .c.s6',
+    // 主页
+    '.hero-stream', '.st-pill', '.bds', '.chip', '.lead', '.li', '.tag', '.ms',
+    '.rf', '.spd', '.qa', '.blob-sw',
+    // 代理页
+    '#proxies-overview', '.po-head', '.po-bar', '.po-bar-seg', '.po-legend', '.po-dot',
+    '.proxy-groups', '.proxy-group-card', '.proxy-group-head', '.proxy-node',
+    // 配置页
+    '.cg.config-grid',
+  ];
+  const missing = wanted.filter((sel) => {
+    // 选择器在样式表里出现即可（可能与其他选择器共用一行）
+    return !css.includes(sel + ' ') && !css.includes(sel + ',') && !css.includes(sel + '{')
+      && !css.includes(sel + ':') && !css.includes(sel + '.') && !new RegExp(
+        sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + '\\s*[,{]').test(css);
+  });
+  ok(missing.length === 0, `CSS 缺少样式：${missing.join('、')}`);
+
+  // class 名必须是「被 CSS 定义过的」，防止改 HTML 时两边走散
+  const pairs = [
+    ['pages-config.js', 'cg config-grid', 'cg config-grid'],
+  ];
+  for (const [file, cls, label] of pairs) {
+    const src = sources.get(file) || '';
+    ok(src.includes(cls), `${file} 里应该出现 class「${label}」`);
+  }
+}
+
+// ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
+{
+  const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
+  okEq(order.join(','), 'hero,egress,traffic,mode,actions,logs', '主页骨架的卡片顺序');
+  const app = sources.get('app.js');
+  const line = (app.match(/el\.append\(hero, exitIpCard, trafficCard, modeCard\);/) || [])[0];
+  ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
+  const qa = app.indexOf("class: 'qa'");
+  ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
+}
+
+// ---------- 6. 顶栏主题按钮必须是双图标（日 / 月交叉淡入） ----------
+{
+  const m = html.match(/<button class="icon-btn" id="themeBtn"[\s\S]*?<\/button>/);
+  ok(!!m, 'index.html 里应有 #themeBtn');
+  if (m) {
+    ok(/class="i-sun"/.test(m[0]), '#themeBtn 应有 .i-sun');
+    ok(/class="i-moon"/.test(m[0]), '#themeBtn 应有 .i-moon（深色态显示月亮）');
+  }
+  ok(css.includes('html[data-theme="dark"] #themeBtn .i-moon')
+     && css.includes('html[data-theme="dark"] #themeBtn .i-sun'), 'CSS 应按 data-theme 交叉切换日/月图标');
+}
+
+// ---------- 7. 内核入口卡挂在工具页最前 ----------
+{
+  const app = sources.get('app.js');
+  ok(/function coreEntryCard\(\)/.test(app), '应有 coreEntryCard()');
+  const idxCard = app.indexOf('function coreEntryCard()');
+  const idxUse = app.indexOf('el.append(coreEntryCard());');
+  ok(idxUse > idxCard, 'renderTools 里应调用 coreEntryCard()');
+  const idxAnchor = app.indexOf("groupTitle('锚点可视化");
+  ok(idxAnchor > idxUse, '内核入口卡应排在锚点卡之前（工具页最上面）');
+  ok(/navTo\('page-core'\)/.test(app.slice(idxCard, idxCard + 1200)), '内核入口卡应导航到 page-core');
+}
+
+// ---------- 8. WAVE_PATH 常量有实际路径数据 ----------
+{
+  const app = sources.get('app.js');
+  const m = app.match(/const WAVE_PATH = '([^']+)'/);
+  ok(!!m, 'app.js 应定义 WAVE_PATH');
+  if (m) {
+    ok(/^M[\d.]+,[\d.]+/.test(m[1]), 'WAVE_PATH 应是 SVG path（以 M 开头）');
+    ok((m[1].match(/C/g) || []).length >= 16, 'WAVE_PATH 应包含 18 段三次贝塞尔曲线');
+    ok(m[1].trim().endsWith('Z'), 'WAVE_PATH 应闭合（以 Z 结尾）');
+    ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
+  }
+}
+
+// ---------- 汇总 ----------
+if (fails.length) {
+  console.error('ui-wiring regression: FAIL');
+  fails.forEach((f) => console.error('  FAIL - ' + f));
+  process.exit(1);
+}
+console.log(`ui-wiring regression: PASS (${pass} checks)`);

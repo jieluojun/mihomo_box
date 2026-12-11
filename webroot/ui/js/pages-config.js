@@ -102,11 +102,12 @@ function renderConfigHubCore(el) {
     ['流量隧道', 'NTP', '实验性配置'],
   ];
 
-  // 6 列栅格：独占整行 → 6 列；两列并排 → 各 3 列；三列并排 → 各 2 列
-  const spanClass = (n) => n === 1 ? 'span-6' : n === 2 ? 'span-3' : 'span-2';
+  // 6 列栅格：独占整行 → s6（6 列）；两列并排 → 默认 3 列；三列并排 → s2（2 列）。
+  // 与代理页 / 工具页共用同一套 .cg > .c 卡片（边框、圆角、按压回弹都一致）。
+  const spanClass = (n) => n === 1 ? 's6' : n === 2 ? '' : 's2';
   const tiles = new Map(rows.map(r => [r.title, r]));
   // 不再用外层卡片包住所有格子：每格自己就是一张卡片（与代理页代理组卡片同款）
-  const list = h('ul', { class: 'rows config-grid' });
+  const list = h('div', { class: 'cg config-grid' });
   // 页面要重建：先断开上一轮的长文本观察，别让被替换掉的格子继续被持有
   stopMarqueeObservation();
   // 缺行的兜底：按 title 取不到就跳过（宁可少一格，也不留空位错位）
@@ -119,12 +120,14 @@ function renderConfigHubCore(el) {
       // 而不是截断成「3 个端口 · TUN 关 · 12 个…」。
       const titleText = h('span', { class: 'marquee-text' }, r.title);
       if (r.tagPrefix) { titleText.append(' '); titleText.append(badge('liuran001 专属', 'p')); }
-      const li = h('li', { class: spanClass(group.length) },
-        h('div', { class: 'li-main' },
-          h('div', { class: 'li-title marquee' }, titleText),
-          marqueeText(r.sub, 'li-sub')));
-      li.onclick = () => window.navTo(r.page);
-      list.append(li);
+      // 用 <button> 当格子：键盘与读屏可直接识别为可操作项，省掉手工转发 keydown。
+      // 视觉外观完全由 .cg > .c 提供，与用 div 时一致。
+      list.append(h('button', {
+        type: 'button', class: `c ${spanClass(group.length)}`.trim(),
+        onclick: () => window.navTo(r.page),
+      },
+      h('div', { class: 'tt marquee' }, titleText),
+      marqueeText(r.sub, 'ss')));
     });
   });
   el.append(note('所有字段与 <a href="https://wiki.metacubex.one/" target="_blank">mihomo 官方文档</a> 1:1 对应。修改后点击底部「保存」生效。'), list);

@@ -12272,6 +12272,125 @@ MH_HTTP_CLIENT_DIAGNOSTICS
   # 复用 fetch_one_stdout 的客户端回退链（curl → wget → toybox → busybox），
   # 超时口径与它一致（≤12s），收在执行桥 15s 上限内。
   # GitHub 地址先走镜像候选（国内直连常不通），其余直连；末尾恒留直连保底。
+  net-speed)
+    # 全机网速采样（主页「实时流量」卡用）：读 /proc/net/dev 各网卡累计字节，
+    # 与上一次采样对比得速率。**必须避开内核自己的连接**——内核与订阅/provider 的
+    # 流量不进 /proc/net/dev（那是网卡层，不是 socket 层），所以这里量的是「设备
+    # 实际进出流量」，正是用户想看的那个数。
+    #
+    # 为什么不用控制器 /traffic：那条流只在 zashboard 这类面板里有用，且要另开
+    # WebSocket；这里是「每 2 秒一次 HTTP 请求」的轮询模型，直接读 /proc 更省
+    # （一次内建 read + 一次算术，零 fork）。
+    #
+    # 采样状态存 run/net.sample：`<epoch_ms> <rx> <tx>`。手机上 /proc/net/dev 的
+    # 第 2 列就是 rx、第 10 列 tx（wlan0 / rmnet_data* / tun 都适用）；跳过 lo
+    # 与会话私有网卡不算——内核本机与自己的 loopback 流量不该混进「网速」。
+    # 时间戳用 /proc/uptime（毫秒分辨率、零 fork、所有设备都有）：网速在一次
+    # 2 秒轮询里要算差分，秒级精度会让 dt 落在 1999/2001 这种抖动上，速率跟着跳。
+    # 兜底顺序：/proc/uptime（毫秒）→ EPOCHREALTIME（bash/mksh）→ date +%s（秒）。
+    _ns_ms=""
+    if [ -r /proc/uptime ]; then
+      read -r _ns_ut _ 2>/dev/null < /proc/uptime
+      case "$_ns_ut" in
+        [0-9]*.[0-9][0-9])
+          _ns_s=${_ns_ut%%.*}; _ns_f=${_ns_ut#*.}
+          case "$_ns_f" in 0*) _ns_f=${_ns_f#0} ;; esac
+          [ -n "$_ns_f" ] || _ns_f=0
+          _ns_ms=$(( _ns_s * 1000 + _ns_f * 10 )) ;;
+      esac
+    fi
+    if [ -z "$_ns_ms" ]; then
+      case "${EPOCHREALTIME:-}" in
+        [0-9]*) _ns_ms=$(( ${EPOCHREALTIME%%.*} * 1000 )) ; ;;
+      esac
+    fi
+    [ -n "$_ns_ms" ] || _ns_ms=$(( $(date +%s 2>/dev/null || echo 0) * 1000 ))
+    _ns_rx=0; _ns_tx=0
+    while read -r _ns_line; do
+      case "$_ns_line" in
+        *:*) : ;;
+        *) continue ;;
+      esac
+      _ns_if=${_ns_line%%:*}
+      _ns_if=$(printf '%s' "$_ns_if" | tr -d ' \t')
+      case "$_ns_if" in
+        lo|sit0|ip6tnl0|dummy0) continue ;;   # 纯本地/隧道占位网卡：不是真实吞吐
+      esac
+      _ns_rest=${_ns_line#*:}
+      _ns_i=0; _ns_r=""; _ns_t=""
+      for _ns_tok in $_ns_rest; do
+        _ns_i=$((_ns_i + 1))
+        [ "$_ns_i" -eq 1 ] && _ns_r=$_ns_tok
+        [ "$_ns_i" -eq 9 ] && { _ns_t=$_ns_tok; break; }
+      done
+      case "$_ns_r" in ''|*[!0-9]*) continue ;; esac
+      case "$_ns_t" in ''|*[!0-9]*) _ns_t=0 ;; esac
+      _ns_rx=$((_ns_rx + _ns_r))
+      _ns_tx=$((_ns_tx + _ns_t))
+    done < /proc/net/dev 2>/dev/null
+    _ns_prx=""; _ns_ptx=""; _ns_pms=""
+    [ -f "$RUNDIR/net.sample" ] && read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
+    case "$_ns_pms" in ''|*[!0-9]*) _ns_pms="" ;; esac
+    case "$_ns_prx" in ''|*[!0-9]*) _ns_prx="" ;; esac
+    case "$_ns_ptx" in ''|*[!0-9]*) _ns_ptx="" ;; esac
+    # 写回本次采样（先写临时文件再 mv：并发请求不会读到半行）
+    { printf '%s %s %s\n' "$_ns_ms" "$_ns_rx" "$_ns_tx" > "$RUNDIR/net.sample.$$" 2>/dev/null \
+        && mv -f "$RUNDIR/net.sample.$$" "$RUNDIR/net.sample" 2>/dev/null ; }
+    # 速率：bytes/s（整数）。首次采样没有基线 → 0，由前端显示「—」而不是 0.00
+    _ns_dl=0; _ns_ul=0; _ns_ok=0
+    if [ -n "$_ns_pms" ] && [ -n "$_ns_prx" ] && [ "$_ns_ms" -gt "$_ns_pms" ] 2>/dev/null; then
+      _ns_dt=$(( _ns_ms - _ns_pms ))
+      if [ "$_ns_dt" -ge 200 ] 2>/dev/null; then
+        _ns_drx=$(( _ns_rx - _ns_prx ))
+        _ns_dtx=$(( _ns_tx - _ns_ptx ))
+        # 计数器回绕/网卡热插拔会让差值变负：按 0 处理，别在界面上显示负数速度
+        [ "$_ns_drx" -lt 0 ] 2>/dev/null && _ns_drx=0
+        [ "$_ns_dtx" -lt 0 ] 2>/dev/null && _ns_dtx=0
+        _ns_dl=$(( _ns_drx * 1000 / _ns_dt ))
+        _ns_ul=$(( _ns_dtx * 1000 / _ns_dt ))
+        _ns_ok=1
+      fi
+    fi
+    printf '{"ready":%s,"rx_bps":%s,"tx_bps":%s,"rx_total":%s,"tx_total":%s,"dt_ms":%s}\n' \
+      "$_ns_ok" "$_ns_dl" "$_ns_ul" "$_ns_rx" "$_ns_tx" "$(( _ns_ms - ${_ns_pms:-$_ns_ms} ))"
+    exit 0 ;;
+  egress-ip)
+    # 出口 IP 与归属地（主页「出口 IP」卡）：从设备侧发一次请求，所以拿到的是
+    # **内核接管之后**的出口地址（而不是手机蜂窝/Wi-Fi 的地址）——这正是这块卡
+    # 存在的意义：确认分流真的把流量送出去了。
+    #
+    # 走 api 的同一个 curl（带 UA）打 ip-api（无需 key，返回 json 含 query /
+    # country / regionName / city / isp / as）。失败时退到 ipify 只取地址，
+    # 再退到 myip.ipip.net 的纯文本。三条都不通就明确报错，不编数据。
+    # 结果缓存 60 秒：这块卡不该每次心跳都发外网请求（耗流量、也可能被限流）。
+    _ei_cache="$RUNDIR/egress.cache"
+    _ei_ttl=60
+    if [ "$1" != "refresh" ] && [ -f "$_ei_cache" ]; then
+      _ei_age=$(($(date +%s 2>/dev/null || echo 0) - $(date -r "$_ei_cache" +%s 2>/dev/null || echo 0)))
+      if [ "$_ei_age" -ge 0 ] && [ "$_ei_age" -lt "$_ei_ttl" ] 2>/dev/null; then
+        cat "$_ei_cache" 2>/dev/null; exit 0
+      fi
+    fi
+    detect_http >/dev/null 2>&1 || { echo "ERR: 无可用 HTTP 客户端" >&2; exit 1; }
+    _ei_body=""
+    _ei_body=$(fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' 2>/dev/null)
+    case "$_ei_body" in
+      *'"query"'*)
+        printf '{"ok":1,"ip":"%s","region":"%s","isp":"%s","src":"ip-api"}\n' \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"query"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"country"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"regionName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"city"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"isp"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          > "$_ei_cache" 2>/dev/null
+        cat "$_ei_cache" 2>/dev/null; exit 0 ;;
+    esac
+    _ei_ip=$(fetch_one_stdout 'https://api.ipify.org' 2>/dev/null | tr -d ' \t\r\n')
+    case "$_ei_ip" in
+      [0-9a-fA-F]*)
+        printf '{"ok":1,"ip":"%s","region":"","isp":"","src":"ipify"}\n' "$_ei_ip" > "$_ei_cache" 2>/dev/null
+        cat "$_ei_cache" 2>/dev/null; exit 0 ;;
+    esac
+    echo "ERR: 出口 IP 获取失败（外网不可达或接口限流）" >&2
+    exit 1 ;;
   fetch-url)
     # dispatch 顶部已 cmd="$1"; shift —— 这里 URL 在 $1
     _fu_url="$1"

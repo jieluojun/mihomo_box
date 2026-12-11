@@ -5,7 +5,7 @@ import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
 // Mihomo Box WebUI — 主程序
 // ============================================================
-import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave } from './core.js';
+import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave } from './core.js';
 import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnEscape } from './core.js';
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
 import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules } from './pages-flow.js';
@@ -201,7 +201,17 @@ function histTrim(depth) {
   if (depth > 0) { try { history.go(-depth); } catch (e) { popSuppress = 0; } }
 }
 function syncTabActive(id) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === id));
+  // 底栏高亮用 .active（旧类名）与 .on（新 UI 的类名）双写：CSS 两条都认，
+  // 现有测试与手势返回路径都不必知道皮肤换过。
+  document.querySelectorAll('.tab').forEach(t => {
+    const on = t.dataset.page === id;
+    t.classList.toggle('active', on);
+    t.classList.toggle('on', on);
+  });
+  // 底栏滑块跟着走：手势返回、屏上返回、程序内 navTo 都不经过 tab 的 pointer 流程，
+  // 不在这里同步的话滑块会停在上一格（视觉上「高亮已换、药丸没动」）。
+  const i = tabIdx[id];
+  if (i !== undefined && typeof window.__tabIndSnap === 'function') window.__tabIndSnap(i);
 }
 histPin(current);   // 钉底：首个条目永远携带页 id，重载/回退后状态可复原
 window.addEventListener('popstate', (e) => {
@@ -254,11 +264,93 @@ document.getElementById('backBtn').onclick = () => {
     showPage(back);   // 兜底：无历史可弹（异常态）就地回父页
   }
 };
-// 正常点击切换：只挂 click。少掉 pointerdown 抢先触发，横向滑动掠过标签栏时不再误切页；
-// click 在滑动结束抬起手指且未产生横向位移时才会派发，天然防误触。
-document.querySelectorAll('.tab').forEach(t => {
+// ================= 底栏：流体滑块 + 按压充气 =================
+// 两段式反馈（新 UI 的触感来源）：
+//   按下 → 滑块在当前格「充气」（随时间做缓入放大，最长 13%/16%），底栏整体放大 2.4%/3.6%，
+//          被按的 tab 图标跟着微缩放大 + 上浮 1.2px；
+//   松手 → 若换了格，滑块带着残余的充气量滑到新格（位移 62ms 起手、落位带过冲），
+//          移动结束（240ms 后）再收回 1:1。没换格就直接收回。
+// 为什么用 rAF 而不是 CSS transition：充气量是「按住时长」的连续函数（1-e^(-t/260)），
+// 停在不同位置放大倍数不同，CSS 只能给固定目标值，按得久和刚按一下看起来没区别。
+const tabbarEl = document.getElementById('tabbar');
+const tabInd = document.getElementById('ind');
+const tabEls = [...document.querySelectorAll('#tabbar .tab')];
+let indIdx = 0;                 // 滑块当前停在第几格
+let inflateRaf = 0, pressingIdx = -1, pressT0 = 0;
+let curScaleX = 1, curScaleY = 1;
+let settleTimer = 0;
+
+function indMoveTo(i, sx, sy) {
+  if (!tabInd) return;
+  tabInd.style.transform = `translateX(${i * 100}%) scale(${(sx || 1).toFixed(4)},${(sy || 1).toFixed(4)})`;
+}
+function stopInflate() {
+  if (inflateRaf) { cancelAnimationFrame(inflateRaf); inflateRaf = 0; }
+}
+function tickInflate(now) {
+  if (pressingIdx < 0) return;
+  const p = 1 - Math.exp(-(now - pressT0) / 260);
+  curScaleX = 1 + 0.13 * p;
+  curScaleY = 1 + 0.16 * p;
+  indMoveTo(indIdx, curScaleX, curScaleY);
+  const ct = tabEls[pressingIdx] && tabEls[pressingIdx].querySelector('.ct');
+  if (ct) {
+    const ic = pressingIdx === indIdx ? (1 + 0.07 * p) : (0.95 + 0.11 * p);
+    ct.style.transform = `scale(${ic.toFixed(4)}) translateY(${(-1.2 * p).toFixed(2)}px)`;
+  }
+  inflateRaf = requestAnimationFrame(tickInflate);
+}
+// 滑块跳到某格时不播放「从左端滑过来」：切换前先把 transform 无过渡地设到目标位置。
+// .ind 的过渡只在换格时才有意义，这里靠一个瞬时 class 关掉它。
+function indSnap(i) {
+  indIdx = i;
+  if (!tabInd) return;
+  tabInd.classList.add('inflating');
+  indMoveTo(i);
+  // 下一帧再恢复过渡属性（不然关掉过渡会被延续到未来的位移上）
+  requestAnimationFrame(() => tabInd.classList.remove('inflating'));
+}
+
+tabEls.forEach((t, i) => {
+  t.addEventListener('pointerdown', () => {
+    clearTimeout(settleTimer);
+    stopInflate();
+    pressingIdx = i;
+    pressT0 = performance.now();
+    t.classList.add('press');
+    if (tabbarEl) tabbarEl.classList.add('dock-press');
+    if (tabInd) tabInd.classList.add('inflating');
+    inflateRaf = requestAnimationFrame(tickInflate);
+  });
+  const release = (isClick) => {
+    if (pressingIdx !== i) return;
+    stopInflate();
+    pressingIdx = -1;
+    t.classList.remove('press');
+    if (tabbarEl) tabbarEl.classList.remove('dock-press');
+    if (tabInd) tabInd.classList.remove('inflating');
+    const ct = t.querySelector('.ct');
+    if (ct) ct.style.transform = 'scale(1)';
+    if (isClick && i !== indIdx) {
+      // 换格：带着残余充气量滑过去，240ms 后收回（这段过冲就是「跟手」的观感）
+      const d = Math.abs(i - indIdx);
+      indIdx = i;
+      indMoveTo(i, Math.max(curScaleX, 1 + 0.04 * d), Math.max(curScaleY * 0.97, 1));
+      settleTimer = setTimeout(() => { indMoveTo(indIdx); curScaleX = curScaleY = 1; }, 240);
+    } else {
+      indMoveTo(indIdx);
+      curScaleX = curScaleY = 1;
+    }
+  };
+  t.addEventListener('pointerup', () => release(true));
+  t.addEventListener('pointerleave', () => release(false));
+  t.addEventListener('pointercancel', () => release(false));
+  // 正常点击切换：只挂 click。少掉 pointerdown 抢先触发，横向滑动掠过标签栏时不再误切页；
+  // click 在滑动结束抬起手指且未产生横向位移时才会派发，天然防误触。
   t.addEventListener('click', () => navTo(t.dataset.page));
 });
+if (tabInd) { tabInd.style.transform = 'translateX(0)'; }
+window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不经点击的切页）
 
 // ================= 主题 =================
 const themeBtn = document.getElementById('themeBtn');
@@ -888,6 +980,151 @@ let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
+
+// ============================================================
+// 主页新增数据源：出口 IP / 实时网速
+// ------------------------------------------------------------
+// 两块新卡片（示范站的「出口 IP」「实时流量」）都要真实数据：
+//   · 出口 IP  ← mihomo.sh egress-ip（设备侧发请求，取内核接管后的出口；60s 缓存）
+//   · 实时网速 ← mihomo.sh net-speed（/proc/net/dev 差分，量的是设备实际吞吐）
+// 两者都是「轻量读数」，与 res（CPU/内存）同一口径：单飞、作废旧 epoch、不整页重绘，
+// 只定点写文本。缓存放在模块级，整页重绘后能立刻画出旧值，不闪空态。
+// ============================================================
+
+let lastEgress = null;          // { ip, region, isp, src, ms }：最近一次成功读数
+let egressBusy = false;
+
+// 取一次出口 IP。force=true 时让后端跳 60s 缓存（用于手动刷新）。
+async function readEgressIp(force = false) {
+  if (DEMO || egressBusy) return null;
+  egressBusy = true;
+  try {
+    const r = await cmdline('egress-ip' + (force ? ' refresh' : ''), { timeout: 12000 });
+    const j = parseJsonLoose(r && r.stdout);
+    if (!j || !j.ok || !j.ip) {
+      uiLog('warn', '出口 IP 读取失败', execBrief('egress-ip', r, 300));
+      return null;
+    }
+    return { ip: String(j.ip), region: String(j.region || ''), isp: String(j.isp || ''), src: String(j.src || '') };
+  } catch (e) {
+    uiLog('warn', '出口 IP 读取异常', String(e && e.message || e));
+    return null;
+  } finally { egressBusy = false; }
+}
+
+// 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
+const netSamples = [];
+let lastNet = null;             // { rx_bps, tx_bps, rx_total, tx_total, at }
+let netBusy = false;
+let netFails = 0;
+let netTimer = null;
+
+// 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
+function fmtBps(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1024 * 1024) return { num: (v / 1024 / 1024).toFixed(2), unit: 'MB/s' };
+  if (v >= 1024) return { num: (v / 1024).toFixed(1), unit: 'KB/s' };
+  return { num: v.toFixed(0), unit: 'B/s' };
+}
+
+// 累计字节 → 人类可读（GB / MB / KB）
+function fmtBytes(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1024 ** 3) return (v / 1024 ** 3).toFixed(2) + ' GB';
+  if (v >= 1024 ** 2) return (v / 1024 ** 2).toFixed(1) + ' MB';
+  if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+  return v.toFixed(0) + ' B';
+}
+
+// 把流量卡的元素填上最新读数（传 null 表示「保持当前 DOM 不动」，重绘后首帧用）
+function paintTrafficCard(refs) {
+  if (!refs || !refs.dnEl || !refs.dnEl.isConnected) return;
+  const n = lastNet;
+  if (n) {
+    const dn = fmtBps(n.rx_bps), up = fmtBps(n.tx_bps);
+    // 数字与单位分两个文本节点：只改数字，单位跟着量级切（B/s → KB/s → MB/s）
+    refs.dnEl.textContent = dn.num;
+    if (refs.dnEl.nextSibling) refs.dnEl.nextSibling.nodeValue = dn.unit;
+    refs.upEl.textContent = up.num;
+    if (refs.upEl.nextSibling) refs.upEl.nextSibling.nodeValue = up.unit;
+    if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
+    if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
+    if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
+  }
+  // sparkline：rx 序列 → 面积 + 折线。采样点不足时只画已有点，不会画出假波形。
+  if (refs.svg) {
+    const pts = netSamples.slice(-24);
+    const ln = refs.svg.querySelector('.spark-line');
+    const ar = refs.svg.querySelector('.spark-area');
+    if (ln && ar && pts.length >= 2) {
+      const max = Math.max(1, ...pts);
+      const xy = pts.map((v, i) => [ (i / (pts.length - 1)) * 100, 34 - (v / max) * 30 ]);
+      const d = 'M' + xy.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' L');
+      ln.setAttribute('d', d);
+      ar.setAttribute('d', d + ' L100,36 L0,36 Z');
+    }
+  }
+}
+
+// 当前页上的流量卡引用（每次重绘更新；null = 页面上没有这张卡）
+let trafficRefs = null;
+
+// 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
+// 但只在控制器可用时取，失败就不写（显示「—」而不是 0）。
+async function fetchNetSpeedOnce() {
+  if (DEMO || netBusy) return null;
+  netBusy = true;
+  try {
+    const r = await cmdline('net-speed', { timeout: 8000 });
+    const j = parseJsonLoose(r && r.stdout);
+    if (!j) { netFails++; return null; }
+    netFails = 0;
+    const rx = Number(j.rx_bps) || 0;
+    const tx = Number(j.tx_bps) || 0;
+    // 只有真正拿到基线（ready=1）才入序列：首帧没有基线时入 0 会把曲线拽出一个坑
+    if (Number(j.ready) === 1) {
+      netSamples.push(rx);
+      if (netSamples.length > 24) netSamples.shift();
+    }
+    lastNet = { rx_bps: rx, tx_bps: tx, rx_total: Number(j.rx_total) || 0,
+      tx_total: Number(j.tx_total) || 0, conns: lastNet ? lastNet.conns : null, at: Date.now() };
+    return lastNet;
+  } catch (e) {
+    netFails++;
+    return null;
+  } finally { netBusy = false; }
+}
+
+// 网速轮询（2 秒一拍）：与 CPU/内存的资源轮询同一套让路条件——非主页 / 页面不可见 /
+// 面板前台 / 正在滑动或切页，一律跳过本轮（不烧桥、不抢帧）。连续失败 3 次自动停摆，
+// 等下一次整页重绘重新拉起（老脚本没有 net-speed 命令时不该无限空转）。
+const NET_POLL_MS = 2000;
+function startNetLoop() {
+  if (netTimer || DEMO) return;
+  const tick = async () => {
+    if (panelForeground || current !== 'page-dashboard'
+      || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
+    if (netFails >= 3) return;
+    const n = await fetchNetSpeedOnce();
+    // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
+    // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
+    if (current === 'page-dashboard' && Number(state.status?.running)) {
+      getConnections().then(d => {
+        const list = d && Array.isArray(d.connections) ? d.connections : null;
+        if (list && lastNet) lastNet.conns = list.length;
+        paintTrafficCard(trafficRefs);
+      }).catch(() => {});
+    } else {
+      paintTrafficCard(trafficRefs);
+    }
+  };
+  netTimer = setInterval(tick, NET_POLL_MS);
+  void tick();
+}
+function stopNetLoop() {
+  if (netTimer) { clearInterval(netTimer); netTimer = null; }
+}
+
 let modeRequestId = 0;
 
 const connectionModeTracker = createConnectionModeTracker({
@@ -1547,7 +1784,11 @@ let configTestBusy = false;
 function syncConfigTestButtons() {
   document.querySelectorAll('[data-config-test]').forEach(button => {
     button.disabled = configTestBusy;
-    button.textContent = configTestBusy ? '校验中…' : '校验配置';
+    // .qa 的按钮是「图标 + 文字」两段结构：不能整颗 textContent 覆盖（会把图标吃掉）。
+    // 有 .lbl 就只改那一段；老式纯文字按钮仍走整颗替换。
+    const lbl = button.querySelector('.lbl');
+    if (lbl) lbl.textContent = configTestBusy ? '校验中' : '校验';
+    else button.textContent = configTestBusy ? '校验中…' : '校验配置';
     button.setAttribute('aria-busy', String(configTestBusy));
   });
 }
@@ -1613,7 +1854,10 @@ let lastLivePid = '';              // 最近一次非空 pid：二次 cue 时 st
 function syncServiceRestartButtons() {
   document.querySelectorAll('[data-service-restart]').forEach(button => {
     button.disabled = serviceRestartBusy;
-    button.textContent = serviceRestartBusy ? '重启中…' : '重启服务';
+    // 同上：.qa 按钮保留图标，只换文字节点
+    const lbl = button.querySelector('.lbl');
+    if (lbl) lbl.textContent = serviceRestartBusy ? '重启中' : '重启';
+    else button.textContent = serviceRestartBusy ? '重启中…' : '重启服务';
     button.setAttribute('aria-busy', String(serviceRestartBusy));
   });
 }
@@ -2166,6 +2410,86 @@ function dashboardProxyModeCard(st) {
   return box;
 }
 
+// 内核总开关：启停 mihomo 内核（无守护进程，不会自动拉起或停止）。
+// 主页的圆形总开关（blob-sw）与旧版 switchCtl 共用这一段：一个动作两处入口，
+// 逻辑（在途保护、乐观渲染、快照补位、静默窗、收尾校正）一个字都不分叉——
+// 否则「圆钮和列表开关行为不一致」这种事迟早出现。
+// 调用方负责在调用前做护栏检查与回弹（圆钮不需要回弹，它没有勾选态可回弹）。
+async function doToggleCore(v, el) {
+  if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { uiToast('操作正在进行，请稍候', 2200); return; }   // 在途再点：直接挡掉，不排队
+  if (v && !state.status?.[(state.status?.core === 'official' || state.status?.core === 'jueluojun' ? state.status.core : 'liuran001') + '_exists']) {
+    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboard(el); return;
+  }
+  // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
+  // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
+  uiToast(v ? '正在启动内核…' : '正在停止内核…', 1800);
+  beginOpToast();
+  svcBusy = true;
+  // ★启停在途保护（与重启 cue 同一套）：作废在途旧回包 + 开静默窗 + 记乐观
+  //   目标态。空窗里旧状态/未起核回包与目标矛盾一律不收（gapReject），状态
+  //   卡片稳定停在目标面不再横跳；只有 start-json/stop-json 带回的权威结果
+  //   （action_rc）才翻面校正。
+  statusEpoch++;
+  opTargetRunning = v ? 1 : 0;
+  restartQuietUntil = Date.now() + 20000;
+  try {
+    // ★即时渲染：按下的瞬间就把服务状态翻到目标值并整卡重绘——运行状态、
+    //   说明文案、徽章同步响应，不再干等启停命令返回（实机启停 1~2 秒里界面
+    //   一直挂着旧状态，看起来像「面板慢」，其实动作早就完成了）。命令返回后
+    //   再用带回的权威状态校正；失败会自动翻回并 toast 原因（refreshStatus 内）。
+    if (state.status) {
+      state.status.running = v ? 1 : 0;
+      if (!v) {
+        state.status.pid = '';   // 停止：pid/时长立即回空态
+        state.status.uptime = '';
+        state.status.uptime_sec = 0;
+        upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
+      }
+      renderDashboard(el);
+    }
+    // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
+    // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
+    // 失效，把新内核的代理组立即拉上屏。
+    if (v) markCoreStarting();   // 启动宽限：代理页在控制器就绪前静默等待，不弹红字
+    invalidateProxyData();
+    // ★快照补位（仅启动）：并发一路轻量 res 探测，内核一活就把 pid/运行时长/
+    //  资源徽标立即上屏（详见 quickResPaint），不干等 start-json 整条返回。
+    const quick = v ? quickResPaint(el) : Promise.resolve();
+    const configToken = v ? captureServiceConfigToken() : null;
+    const actionStarted = performance.now();
+    const r = await cmdline(v ? 'start-json' : 'stop-json', { timeout: 75000 });
+    const ack = parseJsonLoose(r && r.stdout);
+    if (v) applyServiceConfigSnapshot(ack, configToken);
+    uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
+    await refreshStatus(false, false, r);
+    quick.catch(() => {});   // 补位循环自行退出；异常不外抛
+    // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
+    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
+    if (!failed && !!state.status?.running === !!v) {
+      toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
+    }
+    // 启动成功：内核刚就绪，补拉一次最新数据（延迟历史/选中项/可用性）。
+    // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
+    // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
+    if (!failed && v) refreshProxyDataSoft();
+  } catch (e) {
+    // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
+    // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
+    // 乐观面多挂 2.5 秒静默窗。
+    opTargetRunning = null;
+    restartQuietUntil = 0;
+    uiToast((v ? '启动失败：' : '停止失败：') + (e?.message || String(e)), 5000);
+    refreshStatus(false, false).catch(() => {});
+  } finally {
+    svcBusy = false;
+    // 权威结果已经 refreshStatus 落面：清目标、静默窗收短到 2.5s，让心跳把
+    // 延迟/资源照常对齐；失败翻回也走同一条收尾。
+    opTargetRunning = null;
+    restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
+    renderDashboard(el);
+  }
+}
+
 // Dashboard shows only the build identifier; full diagnostics remain available on tap.
 function compactCoreVersion(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim()
@@ -2183,6 +2507,10 @@ function showFullCoreVersion(source, version) {
   }));
   setSheetFooter(h('button', { class: 'btn block', text: '关闭', onclick: close }));
 }
+
+// 运行态波浪圆路径（18 个采样点 + Catmull-Rom 转三次贝塞尔）。
+// 放在模块级常量里，避免每次重绘主页都重算 18 段曲线。
+const WAVE_PATH = 'M50,3.4C55.16,3.06 61.33,4.05 65.86,6.41C70.4,8.78 74.01,13.68 77.21,17.58C80.4,21.47 82.44,25.63 85.03,29.78C87.62,33.92 91.03,37.76 92.75,42.46C94.46,47.16 95.84,52.93 95.31,57.99C94.77,63.05 92.27,68.42 89.53,72.82C86.79,77.23 82.97,81.36 78.88,84.41C74.78,87.47 69.79,89.98 64.97,91.14C60.16,92.31 54.87,91.74 50,91.4C45.13,91.06 40.66,90.18 35.77,89.11C30.87,88.04 25.13,87.55 20.64,84.99C16.15,82.43 11.24,78.32 8.82,73.78C6.39,69.24 6.11,62.92 6.08,57.74C6.06,52.57 7.44,47.53 8.65,42.71C9.85,37.89 11.04,33.11 13.32,28.82C15.6,24.54 18.72,20.4 22.31,17C25.9,13.61 30.26,10.72 34.88,8.45C39.49,6.18 44.84,3.74 50,3.4Z';
 
 function renderDashboard(el) {
   el.innerHTML = '';
@@ -2232,116 +2560,214 @@ function renderDashboard(el) {
   // Inner（内核自身连接）与 Mixed/Socks/HTTP（lo 或局域网回注）都不算接管。
   const modeStatVal = h('div', { class: 'v', text: connectionModeTracker.getLabel(), dataset: { connectionProxyMode: '1' } });
 
-  // ------- 状态卡 -------
-  const hero = h('div', { class: 'card hero' });
-  hero.append(
-    h('div', { class: 'hero-heading' },
-      h('div', { class: 'hero-status-line' },
-        h('span', { class: 'hero-status-label', text: starting ? '启动中' : (running ? '运行中' : '已停止') }),
-        h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
-        running && st.pid ? badge('PID ' + st.pid, 'g') : null,
-        running && st.pid ? resBadge('cpu', st) : null,
-        running && st.pid ? resBadge('mem', st) : null),
-      h('button', {
-        type: 'button', class: 'hsub hero-version',
-        text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
-        title: curVer ? coreName + ' · ' + curVer : '',
-        disabled: !curVer,
-        'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
-        onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
-      })),
+  // ======== 状态卡（#hero）：波浪流背景 + 状态胶囊 + 圆形总开关 + 三枚 chips ========
+  // 与旧版差异（版式来源见示范站）：状态从「20px 粗体 + 三格统计」改成
+  //   「小胶囊（状态）+ 资源徽章行 + 三枚 chips」，把最大的视觉面积让给圆形总开关；
+  // 三格统计（代理模式/运行时长/混合端口）改为底部 chips，运行时长多分一点宽度。
+  const hero = h('div', { class: `card hero${running ? '' : ' stopped'}`, id: 'hero' });
 
-    h('div', { class: 'stats' },
-      h('div', { class: 'stat' }, h('div', { class: 'k', text: '代理模式' }), modeStatVal),
-      h('div', { class: 'stat stat-uptime' }, h('div', { class: 'k', text: '运行时长' }), h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
-      h('div', { class: 'stat' }, h('div', { class: 'k', text: '混合端口' }), h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') }))),
+  // 背景波浪流：两圈错速的竖向渐变条带，右侧 34% 宽 + 左侧遮罩淡出。
+  // 纯装饰，aria-hidden；内核停止时由 .stopped 降到 35% 透明度（不消失，保留质感）。
+  hero.append(h('div', { class: 'hero-stream', 'aria-hidden': 'true', html: `
+    <svg viewBox="0 0 240 200" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="stGrad1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0A7CFF" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#0A7CFF" stop-opacity="0.09"/>
+          <stop offset="100%" stop-color="#0A7CFF" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="stGrad2" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0A7CFF" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#0A7CFF" stop-opacity="0.065"/>
+          <stop offset="100%" stop-color="#0A7CFF" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g class="stream-track">
+        <path fill="url(#stGrad1)" d="M0,26 Q30,14 60,26 T120,26 T180,26 T240,26 T300,26 T360,26 L360,54 Q330,66 300,54 T240,54 T180,54 T120,54 T60,54 T0,54 Z"/>
+        <path fill="url(#stGrad1)" d="M0,114 Q30,102 60,114 T120,114 T180,114 T240,114 T300,114 T360,114 L360,144 Q330,156 300,144 T240,144 T180,144 T120,144 T60,144 T0,144 Z"/>
+      </g>
+      <g class="stream-track slow">
+        <path fill="url(#stGrad2)" d="M0,68 Q30,80 60,68 T120,68 T180,68 T240,68 T300,68 T360,68 L360,98 Q330,86 300,98 T240,98 T180,98 T120,98 T60,98 T0,98 Z"/>
+        <path fill="url(#stGrad2)" d="M0,158 Q30,170 60,158 T120,158 T180,158 T240,158 T300,158 T360,158 L360,186 Q330,174 300,186 T240,186 T180,186 T120,186 T60,186 T0,186 Z"/>
+      </g>
+    </svg>` }));
 
-    // 主开关：直接启停 mihomo 内核（无守护进程，不会自动拉起或停止）
-    h('div', { class: 'big-toggle' },
-      h('div', { class: 'lbl' }, '总开关', h('div', { style: 'font-size:12px;color:var(--text-3);font-weight:400', text: running ? '关闭停止代理与接管' : '开启启动 mihomo 内核' })),
-      (() => {
-        let sw;
-        sw = switchCtl(running, async (v) => {
-          if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { sw.querySelector('input').checked = !v; return; }   // 在途再点：弹回，不排队
-          if (v && !coreInstalled) { uiToast('请先到「内核」页下载内核', 3000); renderDashboard(el); return; }
-          // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
-          // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
-          uiToast(v ? '正在启动内核…' : '正在停止内核…', 1800);
-          beginOpToast();
-          svcBusy = true;
-          // ★启停在途保护（与重启 cue 同一套）：作废在途旧回包 + 开静默窗 + 记乐观
-          //   目标态。空窗里旧状态/未起核回包与目标矛盾一律不收（gapReject），状态
-          //   卡片稳定停在目标面不再横跳；只有 start-json/stop-json 带回的权威结果
-          //   （action_rc）才翻面校正。
-          statusEpoch++;
-          opTargetRunning = v ? 1 : 0;
-          restartQuietUntil = Date.now() + 20000;
-          try {
-            // ★即时渲染：按下的瞬间就把服务状态翻到目标值并整卡重绘——运行状态、
-            //   说明文案、徽章同步响应，不再干等启停命令返回（实机启停 1~2 秒里界面
-            //   一直挂着旧状态，看起来像「面板慢」，其实动作早就完成了）。命令返回后
-            //   再用带回的权威状态校正；失败会自动翻回并 toast 原因（refreshStatus 内）。
-            if (state.status) {
-              state.status.running = v ? 1 : 0;
-              if (!v) {
-                state.status.pid = '';   // 停止：pid/时长立即回空态
-                state.status.uptime = '';
-                state.status.uptime_sec = 0;
-                upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
-              }
-              renderDashboard(el);
-            }
-            // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
-            // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
-            // 失效，把新内核的代理组立即拉上屏。
-            if (v) markCoreStarting();   // 启动宽限：代理页在控制器就绪前静默等待，不弹红字
-            invalidateProxyData();
-            // ★快照补位（仅启动）：并发一路轻量 res 探测，内核一活就把 pid/运行时长/
-            //  资源徽标立即上屏（详见 quickResPaint），不干等 start-json 整条返回。
-            const quick = v ? quickResPaint(el) : Promise.resolve();
-            const configToken = v ? captureServiceConfigToken() : null;
-            const actionStarted = performance.now();
-            const r = await cmdline(v ? 'start-json' : 'stop-json', { timeout: 75000 });
-            const ack = parseJsonLoose(r && r.stdout);
-            if (v) applyServiceConfigSnapshot(ack, configToken);
-            uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
-            await refreshStatus(false, false, r);
-            quick.catch(() => {});   // 补位循环自行退出；异常不外抛
-            // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
-            const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
-            if (!failed && !!state.status?.running === !!v) {
-              toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
-            }
-            // 启动成功：内核刚就绪，补拉一次最新数据（延迟历史/选中项/可用性）。
-            // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
-            // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
-            if (!failed && v) refreshProxyDataSoft();
-          } catch (e) {
-            // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
-            // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
-            // 乐观面多挂 2.5 秒静默窗。
-            opTargetRunning = null;
-            restartQuietUntil = 0;
-            uiToast((v ? '启动失败：' : '停止失败：') + (e?.message || String(e)), 5000);
-            refreshStatus(false, false).catch(() => {});
-          } finally {
-            svcBusy = false;
-            // 权威结果已经 refreshStatus 落面：清目标、静默窗收短到 2.5s，让心跳把
-            // 延迟/资源照常对齐；失败翻回也走同一条收尾。
-            opTargetRunning = null;
-            restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
-            renderDashboard(el);
-          }
-        });
-        return sw;
-      })()),
-  );
+  // 状态胶囊：运行中（绿）/ 启动中 / 已停止（灰）。含一个会呼吸的小圆点。
+  const stPill = h('span', { class: `st-pill${running ? '' : ' off'}` },
+    h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
+    h('b', { text: starting ? '启动中' : (running ? '运行中' : '已停止') }));
+  // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
+  const bds = h('div', { class: 'bds' },
+    running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
+    running && st.pid ? resBadge('cpu', st) : null,
+    running && st.pid ? resBadge('mem', st) : null);
+  // 内核版本：胶囊行下方一行小字，点开看完整版本（原版式在状态行右侧，现在单独成行）
+  const verBtn = h('button', {
+    type: 'button', class: 'hsub hero-version',
+    text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
+    title: curVer ? coreName + ' · ' + curVer : '',
+    disabled: !curVer,
+    'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
+    onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
+  });
+
+  // 圆形总开关（液体波）：静止时是实心圆，开启时换成波浪圆并持续慢转。
+  // 开关与「总开关」语义一致：直接启停 mihomo 内核（无守护进程，不会自动拉起/停止）。
+  // 关闭态仍然可点（灰圆），点即启动——不再需要先找到别处的开关。
+  const blobBtn = h('button', {
+    type: 'button', class: `blob-sw${running ? ' on' : ' off'}`,
+    'aria-label': running ? '关闭内核' : '启动内核',
+    'aria-pressed': String(running),
+  },
+    h('div', { class: 'shape-box', 'aria-hidden': 'true', html: `
+      <svg class="bg-svg" viewBox="0 0 100 100">
+        <circle class="circle-path" cx="50" cy="50" r="44"/>
+        <path class="wave-path" d="__WAVE__"/>
+      </svg>` }),
+    h('span', { class: 'ic', 'aria-hidden': 'true', html: running
+      // 运行中：双竖线（暂停语义）；停止：播放三角
+      ? '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1.6"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.6"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M8.5 5.6a1.4 1.4 0 0 1 2.1-1.2l8.2 5.4a1.4 1.4 0 0 1 0 2.4l-8.2 5.4a1.4 1.4 0 0 1-2.1-1.2z"/></svg>' }));
+  blobBtn.querySelector('.wave-path').setAttribute('d', WAVE_PATH);
+
+  // 点击 = 走与旧版总开关完全相同的启停流程（把 checked 语义换成目标值 v）。
+  // 这里只接管「按下」：真正启停成功后 renderDashboard 会重建整卡，按钮状态随之刷新。
+  blobBtn.addEventListener('click', () => {
+    if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) {
+      uiToast(dashboardProxyModeGuardMessage() || '操作正在进行，请稍候', 2600); return;
+    }
+    const v = !running;
+    if (v && !coreInstalled) { uiToast('请先到「工具 → 内核」下载内核', 3000); return; }
+    void doToggleCore(v, el);
+  });
+
+  hero.append(h('div', { class: 'hero-top' },
+    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds, verBtn),
+    blobBtn,
+  ));
+
+  // ======== 出口 IP 卡（.lead 版式）========
+  // 数据来自设备侧 `egress-ip`：请求从设备发出，所以显示的是**内核接管之后**的
+  // 出口地址。切芯/切节点/换出口都会变，所以给一枚刷新按钮（强制绕过 60s 缓存）。
+  const exitIpCard = h('div', { class: 'card std-h' });
+  {
+    // 抖动来源：整页重绘会重建这张卡，缓存值放在模块级，避免重绘后闪回「正在获取…」
+    const cached = lastEgress;
+    const ipEl = h('div', { class: 'ip' + (cached && cached.ip ? '' : ' pending'),
+      text: cached && cached.ip ? cached.ip : (running ? '正在获取…' : '内核未运行') });
+    const msTag = h('span', { class: 'ms', text: cached && cached.ms ? cached.ms + ' ms' : '', hidden: !(cached && cached.ms) });
+    const tags = h('div', { class: 'tags' });
+    const paintTags = (j) => {
+      tags.innerHTML = '';
+      if (!j) return;
+      if (j.region) tags.append(h('span', { class: 'tag', text: String(j.region).trim() }));
+      if (j.isp) tags.append(h('span', { class: 'tag', text: String(j.isp) }));
+      if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
+    };
+    if (cached) paintTags(cached);
+    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新出口 IP', title: '刷新出口 IP',
+      html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
+    // 刷新：转一圈 + 强制取新值。DEMO 下没有执行桥，直接提示（不假装成功）。
+    rf.addEventListener('click', async () => {
+      rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin');
+      if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
+      rf.disabled = true;
+      const t0 = performance.now();
+      try {
+        const j = await readEgressIp(true);
+        const ms = Math.round(performance.now() - t0);
+        if (!j || !j.ip) { uiToast('获取出口 IP 失败', 3000); return; }
+        j.ms = ms;
+        lastEgress = j;
+        ipEl.textContent = j.ip;
+        ipEl.classList.remove('pending');
+        msTag.textContent = ms + ' ms';
+        msTag.hidden = false;
+        paintTags(j);
+        uiToast('出口 IP 已刷新', 1800);
+      } finally { rf.disabled = false; }
+    });
+    exitIpCard.append(h('div', { class: 'lead' },
+      h('div', { class: 'li red', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>' }),
+      h('div', { class: 'm' },
+        h('div', { class: 'k' }, h('span', { text: '出口 IP' }), msTag),
+        ipEl, tags),
+      rf));
+    // 首次进入（无缓存）自动取一次：不阻塞渲染，回来后就地填。
+    if (!cached && running && !DEMO) {
+      readEgressIp(false).then(j => {
+        if (!j || !j.ip || !ipEl.isConnected) return;
+        lastEgress = j;
+        ipEl.textContent = j.ip;
+        ipEl.classList.remove('pending');
+        paintTags(j);
+      }).catch(() => { if (ipEl.isConnected && !lastEgress) ipEl.textContent = '获取失败'; });
+    }
+  }
+
+  // ======== 实时流量卡（.lead 版式 + sparkline）========
+  // 数值来自设备侧 `net-speed`（/proc/net/dev 差分），与主页心跳同频刷新（见 paintNetSpeed）。
+  // sparkline 保留最近 24 个采样点，画成面积 + 折线（与示范站同款）。内核未运行时
+  // 不给假波形：数字与曲线一起停住，并在标签上说明。
+  const trafficCard = h('div', { class: 'card std-h' });
+  {
+    const dnEl = h('b', { text: '0.00' });
+    const upEl = h('b', { text: '0.0' });
+    // 标签值直接建成元素引用（不用 index 去猜）：三个 tag 的文本各自由 paint 写入。
+    const tagTotal = h('span', { class: 'tag', text: '累计 —' });
+    const tagDown = h('span', { class: 'tag', text: '下载 —' });
+    const tagConns = h('span', { class: 'tag', text: '连接 —' });
+    const tags = h('div', { class: 'tags' }, tagTotal, tagDown, tagConns);
+    const svg = h('div', { class: 'sv', 'aria-hidden': 'true', html:
+      '<svg viewBox="0 0 100 36" preserveAspectRatio="none">'
+      + '<defs><linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">'
+      + '<stop offset="0" stop-color="#0A7CFF" stop-opacity=".35"/>'
+      + '<stop offset="1" stop-color="#0A7CFF" stop-opacity="0"/>'
+      + '</linearGradient></defs>'
+      + '<path class="spark-area" fill="url(#sparkGrad)"/>'
+      + '<path class="spark-line" fill="none" stroke="#0A7CFF" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+      + '</svg>' });
+    trafficCard.append(h('div', { class: 'lead' },
+      h('div', { class: 'li orange', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' }),
+      h('div', { class: 'm' },
+        h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }),
+        h('div', { class: 'spd' },
+          h('span', { class: 'dn' }, dnEl, 'B/s'),
+          h('span', {}, upEl, 'B/s'),
+          svg),
+        tags)));
+    // 把最新读数画上去（初始用缓存值，避免重绘后曲线闪空）。
+    // trafficRefs 是模块级的「当前页引用」，重绘时整体换掉：旧卡的 DOM 已被替换，
+    // 定时器下一拍自然写新卡，不需要做解绑（isConnected 兜底）。
+    trafficRefs = { dnEl, upEl, tagTotal, tagDown, tagConns, svg };
+    paintTrafficCard(trafficRefs);
+    // 不进主页也先把采样环挂起来（内部按 current/可见性自行让路）；内核未运行时不采样。
+    if (running) startNetLoop(); else stopNetLoop();
+  }
+
+  // 三枚 chips：运行时长 / 混合端口 / 代理模式（原「三格统计」的字段，一个不少）
+  hero.append(h('div', { class: 'chips' },
+    h('div', { class: 'chip chip-uptime' },
+      h('div', { class: 'k', text: '运行时长' }),
+      h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
+    h('div', { class: 'chip' },
+      h('div', { class: 'k', text: '混合端口' }),
+      h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') })),
+    h('div', { class: 'chip' },
+      h('div', { class: 'k', text: '代理模式' }),
+      modeStatVal),
+  ));
+
+  // 统计卡渲染完立即填一次运行时长与 CPU/内存（后续由 1 秒心跳 + 5 秒状态心跳接管）
+  requestAnimationFrame(() => { paintUptime(); paintResources(); });
   // 统计卡渲染完立即填一次运行时长与 CPU/内存（后续由 1 秒心跳 + 5 秒状态心跳接管）
   requestAnimationFrame(() => { paintUptime(); paintResources(); });
 
-  // ------- 模式切换（仅通过外部面板控制 API，不写配置、不重载内核）-------
+  // ------- 模式卡：一行运行模式 + 一行接管方式（同一张卡，.mr 行版式）-------
+  // 旧版是两张独立卡片，各自带卡头标题；新 UI 把「同一类开关」并到一张卡的 .mr 行里，
+  // 标签在左（58px 定宽）、分段控件占满剩余宽度。字段与交互逻辑完全沿用旧版：
+  // 运行模式走控制器 API（PATCH /configs），接管方式走配置草稿 + 重启。
   const modeCard = card();
-  modeCard.append(h('div', { class: 'card-head' }, h('h3', { text: '运行模式' })));
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
   let curMode = st.mode || state.cfg.mode || 'rule';
@@ -2411,39 +2837,57 @@ function renderDashboard(el) {
     b.addEventListener('click', () => doSwitchMode(v, b));
     return b;
   });
-  modeCard.append(h('div', { class: 'seg', style: 'width:100%;display:flex' }, modeBtns));
-  // 运行模式卡置顶：这是主页上最常按的控件（改模式），放在最上面不用滚；
-  // 状态卡（运行态/版本/端口/总开关）退到第二张。两者都建好后一起挂载，
-  // paintUptime 的 requestAnimationFrame 在挂载之后才跑，取不到元素的问题不存在。
-  el.append(modeCard, hero, dashboardProxyModeCard(st));
+  const modeSeg = h('div', { class: 'seg has-ind' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
+  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
+  // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
+  // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
+  const pmCard = dashboardProxyModeCard(st);
+  const pmSeg = pmCard.querySelector('.seg');
+  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
+  // 分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块（单帧在部分 WebView 里还没重排完）
+  const syncSegs = () => { [modeSeg, pmSeg].forEach(segSync); };
+  requestAnimationFrame(() => requestAnimationFrame(syncSegs));
+  // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
+  // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
+  // 取不到元素的问题不存在。
+  el.append(hero, exitIpCard, trafficCard, modeCard);
   void connectionModeTracker.refresh();
 
   // ------- 快捷操作 -------
   el.append(groupTitle('快捷操作'));
   const act = card();
-  const btn = (text, cls, fn) => h('button', { class: `btn ${cls || ''}`, text, onclick: fn });
-  // keep2：窄屏下也保持两列（普通 btn-grid 在 <520px 会被降级为单列）。
-  // 排列顺序即 DOM 顺序：重启+校验 一行，更新订阅+外部面板 一行。
-  act.append(h('div', { class: 'btn-grid keep2' },
-    h('button', {
-      class: 'btn', 'data-service-restart': '1',
-      text: serviceRestartBusy ? '重启中…' : '重启服务',
-      disabled: serviceRestartBusy, 'aria-busy': String(serviceRestartBusy),
-      onclick: restartDashboardService,
+  // 四键等分（.qa）：图标 + 两字短标签。比原来的两列大按钮省一半高度，
+  // 也把「这一页最常用的四个动作」压在一眼里（示范站的排法）。
+  // 文案保持两字是有意的：四列在 360px 窄屏上每格只有 ~76px，三字会被压断行。
+  const qaBtn = (label, iconSvg, fn, opts = {}) => h('button', {
+    type: 'button', class: opts.cls || '', title: opts.title || label,
+    'aria-label': opts.title || label,
+    disabled: !!opts.disabled, 'aria-busy': opts.busy ? 'true' : null,
+    dataset: opts.dataset || {},
+    onclick: fn,
+  }, h('span', { html: iconSvg, 'aria-hidden': 'true' }), h('span', { class: 'lbl', text: label }));
+  const icon = {
+    restart: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+    update: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+    panel: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  };
+  act.append(h('div', { class: 'qa' },
+    qaBtn(serviceRestartBusy ? '重启中' : '重启', icon.restart, restartDashboardService, {
+      disabled: serviceRestartBusy, busy: serviceRestartBusy,
+      title: serviceRestartBusy ? '重启中…' : '重启模块服务', dataset: { serviceRestart: '1' },
     }),
-    h('button', {
-      class: 'btn', 'data-config-test': '1',
-      text: configTestBusy ? '校验中…' : '校验配置',
-      disabled: configTestBusy, 'aria-busy': String(configTestBusy),
-      onclick: checkDashboardConfig,
+    qaBtn(configTestBusy ? '校验中' : '校验', icon.check, checkDashboardConfig, {
+      disabled: configTestBusy, busy: configTestBusy,
+      title: configTestBusy ? '校验中…' : '校验配置', dataset: { configTest: '1' },
     }),
-    btn('更新订阅', '', async () => {
+    qaBtn('订阅', icon.update, async () => {
       if (!running) { uiToast('内核未运行'); return; }
       showUpdateAllProviders();
-    }),
+    }, { title: '更新所有订阅' }),
     // 内嵌打开：WebUI 不导航，返回时主页原地还在（不再整页重载）。
     // 内核运行时外部面板会自动下载（metacubexd），层内另有「新窗口」可开真标签页。
-    btn('外部面板', '', () => openExternalPanel(st)),
+    qaBtn('面板', icon.panel, () => openExternalPanel(st), { title: '打开外部面板' }),
   ));
   el.append(act);
 
@@ -3010,6 +3454,26 @@ function cardToggle(isOpen, onToggle) {
 const syncToggleBtn = (btn, isOpen) => syncCollapseButton(btn, isOpen);
 
 PAGE_RENDER['page-tools'] = renderTools;
+
+// 工具页顶部的「内核管理」入口卡：一行摘要 + 进入子页。
+// 摘要取 state.status（与主页同源，不额外发请求）：当前内核名 / 版本 / 已安装数量。
+function coreEntryCard() {
+  const st = state.status || {};
+  const coreKey = st.core === 'official' || st.core === 'jueluojun' ? st.core : 'liuran001';
+  const coreName = { official: 'MetaCubeX 官方', jueluojun: 'jieluojun', liuran001: 'liuran001' }[coreKey];
+  const ver = compactCoreVersion(st.current_ver || st[coreKey + '_ver'] || '') || (st[coreKey + '_exists'] ? '已安装' : '未安装');
+  // 已安装数量：三个 *_exists 位
+  const installed = ['liuran001', 'jieluojun', 'official'].filter(k => Number(st[k + '_exists'])).length;
+  const installedText = installed ? `已安装 ${installed} 个本地版本` : '尚未下载内核';
+  // 用 <button> 而不是带 role 的 div：键盘/读屏能直接识别成可操作项，
+  // 也免掉手工转发 keydown（.card 的外观由 class 提供，与元素类型无关）。
+  return h('button', { type: 'button', class: 'card xp top', style: 'text-align:left;cursor:pointer;width:100%',
+    onclick: () => navTo('page-core') },
+    h('div', {},
+      h('div', { class: 'tt', text: '内核' }),
+      h('div', { class: 'ss', text: `${coreName} · ${ver} · ${installedText}` })),
+    h('span', { class: 'chev', html: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' }));
+}
 
 function renderTools(el) {
   // 工具页缓存：首次构建后秒开，后续切回不再重建长列表/编辑器/二维码
@@ -3828,6 +4292,10 @@ function renderTools(el) {
     syncSrcEditor();                                          // 源码弹层（全局单例）跟草稿对齐
     if (toolsAnchorOpen) renderKeepScroll(renderAnchorBody);   // 收起时不白扫锚点
   };
+  // ---- 内核管理入口（原来是底栏的一格，新 UI 收进工具页最上面）---
+  // 内核页本体（renderCore）一个字没改，只是从「底栏第四格」变成工具页的第一张卡
+  // → 子页（返回键/手势返回回到工具页）。放在最上面是因为下载/切换内核是这页最高频的动作。
+  el.append(coreEntryCard());
   el.append(groupTitle('锚点可视化（YAML &定义 / *引用）'), anchorCard);
   el._toolsUnsub = onConfigDraftChange(syncToolsDraft);
   syncToolsDraft();
