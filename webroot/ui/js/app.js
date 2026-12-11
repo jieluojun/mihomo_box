@@ -975,6 +975,7 @@ let modeOverride = null;
 let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
+let runModeDuringTakeoverRestart = null; // 只用于避免接管方式重启期间运行模式高亮被旧状态来回覆盖
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
 
 // ============================================================
@@ -2525,6 +2526,10 @@ async function switchDashboardProxyMode(mode) {
     uiToast('当前已是 ' + ({ tun: 'TUN', ebpf: 'eBPF', tproxy: 'Tproxy' }[mode]) + ' 模式', 1600); return;
   }
   if (DEMO) { uiToast('演示模式无法切换设备代理方式'); return; }
+  const selectedRunMode = document.querySelector('#page-dashboard .mode-seg button.on')?.dataset.runMode;
+  runModeDuringTakeoverRestart = ['rule', 'global', 'direct'].includes(selectedRunMode)
+    ? selectedRunMode
+    : (['rule', 'global', 'direct'].includes(state.status?.mode) ? state.status.mode : (state.cfg?.mode || 'rule'));
   proxyModeTarget = mode;
   proxyModeBusy = true;
   serviceRestartChain = true;
@@ -2556,6 +2561,7 @@ async function switchDashboardProxyMode(mode) {
   } finally {
     proxyModeBusy = false;
     proxyModeTarget = null;
+    runModeDuringTakeoverRestart = null;
     serviceRestartChain = false;
     setSaveBarSuppressed(false);
     syncServiceRestartButtons();
@@ -2973,8 +2979,11 @@ function renderDashboard(el) {
   const modeCard = card();
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
-  let curMode = st.mode || state.cfg.mode || 'rule';
-  if (running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
+  const preservingRunMode = serviceRestartChain && !!runModeDuringTakeoverRestart;
+  let curMode = preservingRunMode
+    ? runModeDuringTakeoverRestart
+    : (st.mode || state.cfg.mode || 'rule');
+  if (!preservingRunMode && running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
   const doSwitchMode = async (v, b) => {
     // v === curMode 是「点当前模式」：无动作也不提示。其余在途状态必须给一句原因，
     // 否则用户只感到「点不动」——与代理模式卡同一个坑。
@@ -3036,7 +3045,7 @@ function renderDashboard(el) {
     }
   };
   const modeBtns = modes.map(([v, l]) => {
-    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1' });
+    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1', dataset: { runMode: v } });
     if (!running) { b.disabled = true; b.style.opacity = '.45'; return b; }
     // 正常点击切换：只挂 click，不再用 pointerdown 抢发——横向滑动扫过分段按钮时
     // pointerdown 会在手指落下的那一刻就触发切换，扫一眼就误改运行模式。

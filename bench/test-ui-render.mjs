@@ -319,6 +319,10 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
     '第二行 .appbar-sub 不应再包含代理页三键');
   // 图标尺寸统一由 CSS 决定（svg width 属性只是降级）
   const css = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(UI, 'js/app.js'), 'utf8');
+  ok(/runModeDuringTakeoverRestart/.test(appSrc)
+    && /const preservingRunMode = serviceRestartChain && !!runModeDuringTakeoverRestart/.test(appSrc),
+    '接管方式重启期间运行模式高亮应保持用户原选择，避免状态轮询造成回弹');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(/#page-dashboard \.mode-seg > i\s*\{[^}]*box-shadow:/.test(css),
