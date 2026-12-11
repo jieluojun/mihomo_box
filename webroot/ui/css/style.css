@@ -523,6 +523,21 @@ select { padding-right: 26px; appearance: none;
 .hero-top { display: flex; align-items: center; gap: 12px; }
 .hero-info { flex: 1; min-width: 0; }
 
+/* 内核版本行（.hero-version）：做成一行可点的纯文字，不能带按钮默认底色。
+   它是 <button>（点开看完整版本），而 WebView 的默认按钮底色是灰的 ——
+   #hero 里那条「压着深色卡片的灰色横杠」就是这么来的。这里显式清掉背景/
+   边框/内边距，只留一行浅灰小字；放不下就单行省略（完整版本点开看）。 */
+.hero .hsub.hero-version {
+  display: block; width: 100%; max-width: 100%;
+  margin: 6px 0 0; padding: 0; border: none; background: none;
+  font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1.35;
+  color: var(--text-3); text-align: left; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  -webkit-appearance: none; appearance: none;
+}
+.hero .hsub.hero-version:active { color: var(--text-2); }
+.hero .hsub.hero-version:disabled { cursor: default; color: var(--text-3); }
+
 /* 状态胶囊：运行中=绿底，已停止/启动中=灰底（由 .off 切换）。
    小圆点 + 文字，比原来「20px 粗体状态字」轻一档，把视觉重心让给圆形总开关。 */
 .st-pill {
@@ -582,24 +597,59 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .blob-sw .ic svg { width: 18px; height: 18px; fill: currentColor; }
 
 /* chips：三枚等宽小卡（运行时长 / 混合端口 / 代理模式） */
-.chips {
-  display: flex; gap: 8px; margin-top: 11px;
-  flex-wrap: nowrap; padding: 0;
+/* 主页状态卡的统计行：三格等分，每格「小号标签 + 大号数值」。
+   早期写成 flex:1 1 0 + 固定 padding，三格平分后内宽只剩 ~69px，
+   .k 是中文两字一行放不下就折成两行、「混合端口」竖着断开，.v 里的
+   00:00:00 / 7890 又被省略号截成 00:00:… / 78…（真机截图里就是这么糊的）。
+
+   ★ 必须带 #hero 前缀：.chips / .chip 这两个类名同时被「列表编辑器」
+   （配置页的 DNS 服务器、规则项等）使用，那套规则定义在后面且语义完全不同
+   （inline-flex 自动换行、胶囊形、字号 13.5）。不加作用域时后面的规则会整个
+   盖掉这里，主页统计格又被压成一行——这正是真机上重现的原因。
+
+   排版：等分栅格 + 紧凑内边距 + 不折行。
+     360px 屏 → 每格外宽 93.3、内宽 75.3；
+     00:00:00 用 15px/750 等宽数字实测约 72px，余量稳当。
+   保留 ellipsis 作最后兜底：极端窄屏下宁可省略也不撑破卡片。 */
+
+   早期写成 flex:1 1 0 + 固定 padding，三格平分后内宽只剩 ~69px，
+   .k 是中文两字一行放不下就折成两行、「混合端口」竖着断开，.v 里的
+   00:00:00 / 7890 又被省略号截成 00:00:… / 78…（真机截图里就是这么糊的）。
+
+   现在是「等分栅格 + 紧凑内边距 + 不折行」：
+     360px 屏 → 每格外宽 93.3、内宽 73.3；
+     而 00:00:00 用 15.5px/750 的等宽数字实测约 73.4px —— 只差零点几个像素，
+     真机字体稍有差异就会再次截断。所以数值再放宽到 15px、字距 -.2px，
+     留出稳当的余量；标签尺寸不变（11px 三字约 45px，绰绰有余）。
+   仍保留 ellipsis 作最后兜底：极端窄屏（<300px）下宁可省略也不撑破卡片。 */
+#hero .chips {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin-top: 11px; padding: 0;
 }
-.chip {
-  flex: 1 1 0; min-width: 0;
-  background: var(--fill); border-radius: 17px; padding: 7px 12px;
+#hero .chip {
+  min-width: 0; overflow: hidden;
+  background: var(--fill); border-radius: 17px; padding: 7px 9px;
   display: block; font-weight: inherit; font-size: inherit;
-  white-space: normal; gap: 0;
+  white-space: nowrap;
 }
-.chip .k { font-size: 11px; color: var(--text-3); font-weight: 600; }
-.chip .v {
-  font-size: 15.5px; font-weight: 750; font-variant-numeric: tabular-nums;
+#hero .chip .k {
+  font-size: 11px; color: var(--text-3); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#hero .chip .v {
+  font-size: 15px; font-weight: 750; letter-spacing: -.2px;
+  font-variant-numeric: tabular-nums;
   margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* 运行时长那一格按内容多分一点宽度（01:16:06 比 7890 长） */
-.chip.chip-uptime { flex-grow: 1.35; }
-.chip .v:empty::after { content: '—'; color: var(--text-3); }
+#hero .chip .v:empty::after { content: '—'; color: var(--text-3); }
+/* 表单里的 .chip 把内层 span 设成可换行（DNS 长地址要完整显示），
+   主页统计格里没有 span、也不该受这条影响——这里显式收回，只作用在 #hero 内。 */
+#hero .chip span { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+/* 极窄屏（小屏手机横屏/分屏）：三格挤在一行必然截断，改成两行排布，
+   每格仍有 ~140px 内宽，数值完整可读。 */
+@media (max-width: 320px) {
+  #hero .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* ---------- .lead：出口 IP / 实时流量 卡的通用版式 ----------
    左侧 44px 圆角色块图标 + 中间主数据 + 右侧圆形动作钮。 */
@@ -740,12 +790,39 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .xp .top > div { flex: 1; min-width: 0; }
 .xp .tt { font-size: 15.5px; font-weight: 750; }
 .xp .ss { font-size: 12px; color: var(--text-2); margin-top: 3px; }
-.xp .chev {
-  width: 18px; height: 18px; flex: none;
-  stroke: var(--text-3); fill: none; stroke-width: 2.2;
-  stroke-linecap: round; stroke-linejoin: round;
-  transition: transform .45s var(--spring);
+
+/* 入口卡（工具页的「内核」）：整张卡是一行「标题 + 摘要 + 右箭头」。
+   卡本身不带 .xp 的折叠体，所以 .top 的 flex 布局要单独给一份，
+   否则标题块与箭头会各占一行、箭头被挤到下面（真机上箭头一度还撑满整卡）。 */
+.card.xp.top {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
 }
+.card.xp.top > div { flex: 1; min-width: 0; }
+.card.xp.top .tt { font-size: 16px; font-weight: 750; }
+.card.xp.top .ss {
+  font-size: 12.5px; font-weight: 500; color: var(--text-2);
+  margin-top: 3px; line-height: 1.4;
+  /* 摘要里含内核名 + 版本 + 已安装数，长版本号允许换行，不撑破卡片 */
+  white-space: normal; overflow-wrap: anywhere;
+}
+/* 卡片右下角/右侧的「进入」箭头。必须给出确定尺寸并管住内嵌 svg：
+   早先只有 .rows .chev 与 .xp .chev 两处局部定义，别的卡片（工具页的内核入口卡）
+   里 <span class="chev"> 等于毫无样式，里面的 svg 直接按 viewBox 撑满整张卡 ——
+   真机上就是一张卡里出现一个占满宽高的巨型箭头。 */
+.chev {
+  width: 18px; height: 18px; flex: none;
+  display: grid; place-items: center;
+  color: var(--text-3);
+}
+.chev svg {
+  width: 100%; height: 100%; display: block;
+  fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+/* 折叠卡的箭头只额外负责「展开时转 90°」的过渡；尺寸/描边一律由上面的
+   .chev / .chev svg 提供，免得两处各写一份几何、改一处漏一处。 */
+.xp .chev { transition: transform .45s var(--spring); }
 .xp.open .chev { transform: rotate(90deg); }
 .xb { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1); }
 .xp.open .xb { grid-template-rows: 1fr; }

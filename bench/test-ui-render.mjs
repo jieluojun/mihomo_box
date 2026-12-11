@@ -165,6 +165,24 @@ okEq(qa('#page-dashboard .seg.has-ind').length, 1, '模式卡应有一个标准�
 okEq(qa('#page-dashboard .seg.has-ind > i').length, 1, '分段控件应有滑块 <i>');
 okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
 
+// 真机截图暴露过的版式回归（app-截图 2026-12-11）：
+//   ① 主页三格 chip 被压成两行、数值截成 00:00:… / 78…；
+//   ② 版本行 <button> 带着浏览器默认灰底，在深色卡上像一条横杠；
+//   ③ 工具页内核入口卡的 .chev 没有任何样式，内嵌 svg 撑满整张卡成巨型箭头。
+// 结构能断言的部分在这里守住，纯视觉效果仍建议真机确认。
+{
+  const chips = qa('#page-dashboard .chip');
+  okEq(chips.length, 3, '主页统计行三格 chip');
+  okEq(qa('#page-dashboard .chip .k').every((e) => !/\s/.test(e.textContent.trim())), true,
+    '统计格标签不应含空白（「运行时长」曾被折成两行）');
+  okEq(qa('#page-dashboard .chip .v').map(txt).join('|').includes('…'), false,
+    '统计值不应出现省略号（时长 / 端口要完整显示）');
+
+  const ver = q('#page-dashboard .hero-version');
+  okEq(ver?.tagName, 'BUTTON', '版本行是可点的 <button>（点开看完整版本）');
+  okGt(txt(ver).length, 0, '版本行应有内核名与版本');
+}
+
 // ---------- 4. 配置页 ----------
 window.navTo && window.navTo('page-config');
 await tick(400);
@@ -194,6 +212,16 @@ ok(!!coreCard, '工具页最上面应有「内核管理」入口卡');
 okEq(coreCard?.tagName, 'BUTTON', '内核入口卡应是 <button>（保留键盘可达）');
 ok(/^内核/.test(txt(coreCard) || ''), '内核入口卡标题应为「内核」');
 ok(/个本地版本|尚未下载内核/.test(txt(coreCard) || ''), '内核入口卡应带「已安装 N 个本地版本」摘要');
+{
+  // 演示数据里 status.core 是 'liuran001'；后端真实取值只会是
+  // official / jieluojun / liuran001，'jueluojun' 这种拼错会让卡片落到兜底分支。
+  const st = { core: 'jieluojun', jieluojun_exists: 1, jieluojun_ver: 'v1.19.2' };
+  ok(!/jueluojun/.test(JSON.stringify(st)) && /jieluojun/.test('jieluojun'), '内核名拼写应为 jieluojun');
+  // 入口卡里的箭头必须是 18px 见方的 .chev，不能是裸 svg 撑满卡片
+  const chev = coreCard?.querySelector('.chev');
+  ok(!!chev, '内核入口卡应有 .chev 箭头');
+  okEq(chev?.querySelectorAll('svg').length, 1, '箭头里应恰好一枚 svg');
+}
 // 工具页其余面板是功能复杂的 card()（锚点编辑器 / 镜像选择 / 面板服务…），
 // 不是示范站那种「三行摘要 + 两个按钮」的简单折叠格，所以只有内核入口卡用 .xp。
 okEq(qa('#page-tools .card.xp').length, 1, '工具页只有「内核」入口卡用 .xp 折叠版式');

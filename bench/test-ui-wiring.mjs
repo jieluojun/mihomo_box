@@ -272,6 +272,13 @@ const strip = (src) => {
     '.proxy-groups', '.proxy-group-card', '.proxy-group-head', '.proxy-node',
     // 配置页
     '.cg.config-grid',
+    // 卡片右箭头：必须有全局基础规则，否则裸 svg 会撑满整张卡
+    // （工具页内核入口卡在真机上出过这个 bug）
+    '.chev',
+    '.chev svg',
+    // 入口卡（工具页内核）与主页版本行
+    '.card.xp.top',
+    '.hero .hsub.hero-version',
   ];
   const missing = wanted.filter((sel) => {
     // 选择器在样式表里出现即可（可能与其他选择器共用一行）
@@ -289,6 +296,31 @@ const strip = (src) => {
     const src = sources.get(file) || '';
     ok(src.includes(cls), `${file} 里应该出现 class「${label}」`);
   }
+}
+
+// ---------- 4b. 同名 class 的两套语义不能互相覆盖 ----------
+// .chips / .chip 同时被「主页统计行」与「列表编辑器（DNS 服务器 / 规则项）」使用，
+// 两套语义完全不同：主页是等分栅格 + 不折行，编辑器是自动换行的胶囊。
+// 主页那套若不带 #hero 前缀，后面的编辑器规则会整个盖掉它 ——
+// 真机上表现为统计格又被压成一行、数值截断成 00:00:…（截图复现过）。
+{
+  // 从样式表里抽出所有以 .chips / .chip 结尾的顶层选择器（忽略媒体查询内的缩进差别）
+  const sels = [...css.matchAll(/^\s*([^{}@/][^{}]*)\s*\{/gm)]
+    .flatMap((m) => m[1].split(','))
+    .map((x) => x.trim())
+    .filter((x) => /(^|[\s>+~])\.chip(s)?(?![-\w])/.test(x));
+  const heroScoped = sels.filter((x) => x.includes('#hero'));
+  ok(heroScoped.length > 0, '主页统计行的 .chips/.chip 规则必须带 #hero 作用域');
+  // 主页那几条必须真的把布局定下来（grid + 三列）
+  // 同名规则可能出现多次（#hero .chips 既有排版也有一条 position），全部取出后合并看
+  const declsOf = (re) => [...css.matchAll(re)].map((m) => m[1]).join(';');
+  const chipsDecl = declsOf(/#hero \.chips \{([\s\S]*?)\}/g);
+  ok(!!chipsDecl, '应有 #hero .chips 规则');
+  ok(/display:\s*grid/.test(chipsDecl), '#hero .chips 应为 grid 布局');
+  ok(/repeat\(3/.test(chipsDecl), '#hero .chips 应为三列等分');
+  // 主页的值不折行（折行 = 中文标签竖着断开）
+  const chipDecl = declsOf(/#hero \.chip \{([\s\S]*?)\}/g);
+  ok(/white-space:\s*nowrap/.test(chipDecl), '#hero .chip 应不折行');
 }
 
 // ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------

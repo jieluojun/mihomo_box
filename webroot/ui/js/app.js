@@ -2417,7 +2417,7 @@ function dashboardProxyModeCard(st) {
 // 调用方负责在调用前做护栏检查与回弹（圆钮不需要回弹，它没有勾选态可回弹）。
 async function doToggleCore(v, el) {
   if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { uiToast('操作正在进行，请稍候', 2200); return; }   // 在途再点：直接挡掉，不排队
-  if (v && !state.status?.[(state.status?.core === 'official' || state.status?.core === 'jueluojun' ? state.status.core : 'liuran001') + '_exists']) {
+  if (v && !state.status?.[currentCoreKey() + '_exists']) {
     uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboard(el); return;
   }
   // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
@@ -2512,6 +2512,20 @@ function showFullCoreVersion(source, version) {
 // 放在模块级常量里，避免每次重绘主页都重算 18 段曲线。
 const WAVE_PATH = 'M50,3.4C55.16,3.06 61.33,4.05 65.86,6.41C70.4,8.78 74.01,13.68 77.21,17.58C80.4,21.47 82.44,25.63 85.03,29.78C87.62,33.92 91.03,37.76 92.75,42.46C94.46,47.16 95.84,52.93 95.31,57.99C94.77,63.05 92.27,68.42 89.53,72.82C86.79,77.23 82.97,81.36 78.88,84.41C74.78,87.47 69.79,89.98 64.97,91.14C60.16,92.31 54.87,91.74 50,91.4C45.13,91.06 40.66,90.18 35.77,89.11C30.87,88.04 25.13,87.55 20.64,84.99C16.15,82.43 11.24,78.32 8.82,73.78C6.39,69.24 6.11,62.92 6.08,57.74C6.06,52.57 7.44,47.53 8.65,42.71C9.85,37.89 11.04,33.11 13.32,28.82C15.6,24.54 18.72,20.4 22.31,17C25.9,13.61 30.26,10.72 34.88,8.45C39.49,6.18 44.84,3.74 50,3.4Z';
 
+// 当前内核的键与显示名。后端 status.core 只会是 official / jieluojun / liuran001
+// （空值兜底为 liuran001，与脚本 core_path 的选择逻辑一致）。
+// 早先工具页入口卡把键拼成了 'jueluojun'（少个 i），于是永远落到 liuran001 分支：
+// 真机上跑着 jieluojun 内核，卡片却写「liuran001 · 已安装 1 个本地版本」。
+// 抽成一处，主页状态卡与工具页入口卡共用，避免再各写一份字符串表。
+const CORE_LABELS = { official: 'MetaCubeX 官方', jieluojun: 'jieluojun', liuran001: 'liuran001' };
+function currentCoreKey(st) {
+  const c = (st || state.status || {}).core;
+  return c === 'official' || c === 'jieluojun' ? c : 'liuran001';
+}
+function currentCoreName(st) {
+  return CORE_LABELS[currentCoreKey(st)];
+}
+
 function renderDashboard(el) {
   el.innerHTML = '';
   const st = state.status;
@@ -2548,8 +2562,8 @@ function renderDashboard(el) {
   const starting = !live && !!st.running;
   const running = live || starting;
   // 与脚本 core_path 同一套选择：official / jieluojun 之外（含空值）一律按 liuran001
-  const coreKey = st.core === 'official' || st.core === 'jieluojun' ? st.core : 'liuran001';
-  const coreName = { official: 'MetaCubeX 官方', jieluojun: 'jieluojun', liuran001: 'liuran001' }[coreKey];
+  const coreKey = currentCoreKey(st);
+  const coreName = currentCoreName(st);
   const curVer = st.current_ver || st[coreKey + '_ver'] || '';
   const coreInstalled = st[coreKey + '_exists'];
 
@@ -3459,8 +3473,8 @@ PAGE_RENDER['page-tools'] = renderTools;
 // 摘要取 state.status（与主页同源，不额外发请求）：当前内核名 / 版本 / 已安装数量。
 function coreEntryCard() {
   const st = state.status || {};
-  const coreKey = st.core === 'official' || st.core === 'jueluojun' ? st.core : 'liuran001';
-  const coreName = { official: 'MetaCubeX 官方', jueluojun: 'jieluojun', liuran001: 'liuran001' }[coreKey];
+  const coreKey = currentCoreKey(st);
+  const coreName = currentCoreName(st);
   const ver = compactCoreVersion(st.current_ver || st[coreKey + '_ver'] || '') || (st[coreKey + '_exists'] ? '已安装' : '未安装');
   // 已安装数量：三个 *_exists 位
   const installed = ['liuran001', 'jieluojun', 'official'].filter(k => Number(st[k + '_exists'])).length;
