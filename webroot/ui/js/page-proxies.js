@@ -694,21 +694,23 @@ function renderShell(el) {
   deadCountEl = h('span', { class: 'badge proxy-filter-count', text: '0', hidden: true });
   const menuWrap = h('div', { class: 'proxy-menu-wrap' });
   const menu = h('div', { class: 'proxy-menu', role: 'menu', hidden: true });
+  // 三枚按钮统一用 icon-btn 外观：与全局三键（源码/设置/主题）同尺寸同底色，
+  // 它们在导航栏第一行紧挨着排，尺寸不一致会一眼看出高矮不齐。
   const menuBtn = h('button', {
-    class: 'proxy-menu-btn', type: 'button', title: '显示选项',
-    'aria-haspopup': 'true', 'aria-expanded': 'false',
+    class: 'icon-btn proxy-menu-btn', type: 'button', title: '显示选项',
+    'aria-label': '显示选项', 'aria-haspopup': 'true', 'aria-expanded': 'false',
     html: '<svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.65"/><circle cx="8" cy="8" r="1.65"/><circle cx="13" cy="8" r="1.65"/></svg>',
   });
   // 诊断按钮与配置源码弹窗里的一致（btn sm circle + 脉搏图标）：代理页的
   // 诊断内容仍是节点匹配诊断（showMetaDiag），只是入口从「点统计行」换成
   // 这个明摆着的按钮，放在 ⋯ 菜单按钮左边。
   const testAllBtn = h('button', {
-    type: 'button', class: 'btn sm circle proxy-test-all-btn',
+    type: 'button', class: 'icon-btn proxy-test-all-btn',
     title: '测速所有节点', 'aria-label': '测速所有节点',
     html: ALL_LATENCY_ICON, onclick: () => testAllNodes(),
   });
   const diagBtn = h('button', {
-    class: 'btn sm circle', title: '节点匹配诊断', 'aria-label': '节点匹配诊断',
+    class: 'icon-btn proxy-diag-btn', title: '节点匹配诊断', 'aria-label': '节点匹配诊断',
     html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2 7 4-14 2 7h6"/></svg>',
     onclick: () => showMetaDiag(),
   });

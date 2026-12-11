@@ -288,6 +288,42 @@ okEq(qa('#page-proxies .po-legend span').length, 4, '概览卡图例应有四档
 okEq(qa('#page-proxies .po-bar-seg').length, 0,
   '演示数据的节点全都没有测速结果时，横条不应画分段（分母为 0）');
 
+// 代理页导航栏三键：必须和全局三键（源码/设置/主题）排在同一行的**左侧**，
+// 且尺寸一致。真机截图里它们原来单独占第二行、还是 30px 的灰底小圆钮，
+// 比全局键小一圈，把代理页导航栏撑得比别页高一截（切页时大标题上下跳）。
+{
+  const slot = q('#appbarProxyActions');
+  ok(!!slot, '代理页专用操作区应存在');
+  const row = slot && slot.parentElement;
+  ok(!!row && row.classList.contains('appbar-row'),
+    '代理页三键应在第一行 .appbar-row 里（不是第二行 .appbar-sub）');
+  // 位置：紧挨在全局三键之前——slot 之后的下一个兄弟应是配置源码按钮
+  ok(!!slot && !!slot.nextElementSibling
+    && slot.nextElementSibling.id === 'srcBtn',
+    '三键应排在全局三键左侧（其后紧跟 srcBtn）');
+  // 三枚按钮都换成 .icon-btn（38px 白卡 + 阴影），与全局键同款。
+  // 注意：只取「直接子按钮」——⋯ 按钮的菜单里还有 6 个勾选项（也是 button），
+  // 用 querySelectorAll('button') 会连它们一起数进来（9 枚），断言就假红了。
+  const btns = slot
+    ? [...slot.querySelectorAll(':scope > button, :scope > .proxy-menu-wrap > button')]
+    : [];
+  okEq(btns.length, 3, '代理页三键应恰好三枚（测速 / 诊断 / 选项）');
+  ok(btns.every((b) => b.classList.contains('icon-btn')),
+    '三键都应使用 .icon-btn 外观（与全局键同尺寸同底色）');
+  ok(!btns.some((b) => b.classList.contains('btn') || b.classList.contains('circle')),
+    '三键不应再带 .btn.circle（那是 30px 灰底小圆钮）');
+  // 第二行只留副标题：让所有页面导航栏高度一致
+  const sub = q('.appbar-sub');
+  ok(!!sub && !sub.querySelector('#appbarProxyActions'),
+    '第二行 .appbar-sub 不应再包含代理页三键');
+  // 图标尺寸统一由 CSS 决定（svg width 属性只是降级）
+  const css = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
+  ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
+    '图标尺寸应由 .icon-btn svg 统一为 19px');
+  ok(!/\.proxy-menu-btn\s*\{[^}]*width:\s*30px/.test(css),
+    '.proxy-menu-btn 不应再写死 30px（会盖住 .icon-btn 的 38px）');
+}
+
 // ---------- 汇总 ----------
 console.error = realError;
 clearTimeout(watchdog);

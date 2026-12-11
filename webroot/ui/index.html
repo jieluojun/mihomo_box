@@ -59,6 +59,12 @@
     <div class="titles">
       <h1 id="pageTitle">主页</h1>
     </div>
+    <!-- 代理页专用操作区：⚡测速所有节点 / 〰节点匹配诊断 / ⋯显示选项菜单。
+         按钮由 page-proxies.js 的 renderShell 挂进来；显隐由 app.js showPage 按
+         当前页切换——仅停留在「代理」页时显示。
+         位置：排在全局三键（源码 / 设置 / 主题）**左侧**，与它们同一行、同样尺寸。
+         这样代理页的导航栏和别的页高度完全一致（切页时大标题不会上下跳）。 -->
+    <div class="appbar-slot" id="appbarProxyActions" hidden></div>
     <!-- 配置源码：紧靠设置按钮左侧。原来在「工具」页里当一张折叠卡，现在整张搬进
          这个按钮打开的弹层（任何页面都能一键改源码/传配置）。 -->
     <button class="icon-btn" id="srcBtn" aria-label="配置源码" title="配置源码">
@@ -73,14 +79,11 @@
       <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11z"/></svg>
     </button>
     </div>
-    <!-- 第二行：副标题横贯整条导航栏（不再挤在标题窄列里折行）；代理页那三个
-         专用按钮排在副标题右侧——即第一行全局按钮的正下方，与副标题同一行对齐。 -->
+    <!-- 第二行：只有副标题一行。代理页那三个专用按钮已挪进第一行（见上方
+         #appbarProxyActions）——它们原来单独占一行，把代理页的导航栏撑得比别的
+         页面高一截，切页时大标题会跟着跳。 -->
     <div class="appbar-sub">
       <div class="subtitle" id="pageSubtitle">内核运行状态</div>
-      <!-- 代理页专用操作区：⚡测速所有节点 / 〰节点匹配诊断 / ⋯显示选项菜单。
-           按钮由 page-proxies.js 的 renderShell 挂进来；显隐由 app.js showPage 按
-           当前页切换——仅停留在「代理」页时显示这三个功能按钮。 -->
-      <div class="appbar-slot" id="appbarProxyActions" hidden></div>
     </div>
   </header>
 

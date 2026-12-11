@@ -138,7 +138,10 @@ body {
 }
 /* 副标题：紧贴标题下方的小字，读作同一块标题区（示范站的 <h1><small> 结构） */
 .appbar-sub { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 0; }
-.appbar-sub:has(> .subtitle:empty):not(:has(.appbar-slot:not([hidden]))) { display: none; }
+/* 代理页三键已挪进第一行，第二行现在只有副标题：副标题为空就整行收起，
+   所有页面的导航栏因此都是「一行大标题（+副标题）」的同一种高度。
+   （:has 的旧条件里那个 .appbar-slot 已不在这一层，去掉以免误导。） */
+.appbar-sub:has(> .subtitle:empty) { display: none; }
 .appbar .subtitle { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-3); }
 .appbar .subtitle:empty { display: none; }
 /* 圆形悬浮按钮：白卡底 + 独立阴影（示范站 .ib）。按压缩到 86% 回弹，比原来的透明度变化更有触感。 */
@@ -162,8 +165,13 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 
 /* 页面专用操作区（代理页的 ⚡测速所有 / 〰诊断 / ⋯显示选项三枚按钮）：
    按钮由 page-proxies.js 挂载，showPage 按当前页控制 hidden；排在副标题右侧。 */
-.appbar-slot { display: flex; align-items: center; gap: 6px; flex: none; }
-.appbar-slot .btn.circle, .appbar-slot .proxy-menu-btn { flex: none; }
+/* 代理页三键（⚡测速 / 〰诊断 / ⋯选项）现在排在全局三键左侧、同一行，
+   统一用 .icon-btn（38px 白卡 + 阴影），尺寸与外观与旁边三枚完全一致。
+   原先这里是 30px 的 .btn.circle（灰底 --fill），比全局键小一圈、也没有阴影，
+   在导航栏里看着像「缩略版」，而且它们单独占第二行把导航栏撑高了。 */
+.appbar-slot { display: flex; align-items: center; gap: 8px; flex: none; }
+.appbar-slot > * { flex: none; }
+.appbar-slot:empty { display: none; }
 
 /* ---------- 页面 ---------- */
 /* 切页时不让「文档宽度」变宽：在 #pages 上横向裁剪。
@@ -2043,19 +2051,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 
 /* ---------- 代理页「显示选项」菜单：⋯ 按钮弹出可勾选列表（参考移动端面板样式） ---------- */
+/* ⋯ 菜单按钮本身用 .icon-btn（尺寸/底色/阴影都交给它），这里只管弹层定位。
+   早先 .proxy-menu-btn 自己写死了 30px 与灰底，会盖住 .icon-btn 的 38px 白卡，
+   于是这枚按钮与旁边的测速/诊断高矮不一 —— 三枚都在导航栏里并排，必须一致。 */
 .proxy-menu-wrap { position: relative; display: inline-flex; }
-.proxy-menu-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  /* 与旁边的圆形诊断按钮同尺寸（.btn.circle 为 30px） */
-  width: 30px; height: 30px; min-width: 30px; min-height: 30px;
-  max-width: 30px; max-height: 30px; padding: 0; border: 0; border-radius: 50%;
-  /* 与旁边的诊断等圆形按钮一致：普通填充底 + 主文字色，不因菜单选项开启而变蓝 */
-  background: var(--fill); color: var(--text); cursor: pointer;
-  transition: background .12s, color .12s, transform .12s, opacity .12s;
-}
-.proxy-menu-btn:hover { color: var(--text); }
-/* 按压反馈（与 .icon-btn 等圆形按钮一致）：以前只有 :hover，触屏点按毫无反应 */
-.proxy-menu-btn:active { transform: scale(.9); opacity: .85; color: var(--text); }
 .proxy-menu-btn:focus-visible { outline: 1px dashed var(--text-3); outline-offset: 2px; }
 .proxy-menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 70;
