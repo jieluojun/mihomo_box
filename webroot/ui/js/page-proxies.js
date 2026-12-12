@@ -4,7 +4,7 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
 // ============================================================
-import { h, state, cmdline, shell, parseJsonLoose, shq, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied } from './core.js';
+import { h, state, cmdline, shell, parseJsonLoose, shq, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -838,19 +838,34 @@ function renderShell(el) {
   proxyTabCountRefs = { groupsCount, providersCount, groupsTab, providersTab };
   views.append(groupsTab, providersTab);
   const actions = h('div', { class: 'proxy-control-actions' });
-  const mode = h('select', { class: 'proxy-mode-select', 'aria-label': '代理模式' });
   const availableModes = state.cfg && (state.cfg['mode-list'] || state.cfg.modes);
-  (Array.isArray(availableModes) && availableModes.length ? availableModes : ['rule', 'global', 'direct'])
-    .forEach(value => mode.append(h('option', { value: String(value).toLowerCase(), text: String(value).toUpperCase() })));
-  mode.value = String(state.config && state.config.mode || 'rule').toLowerCase();
-  mode.addEventListener('change', async () => {
-    try { await patchMode(mode.value); uiToast('代理模式已切换'); }
-    catch (e) { uiToast('切换模式失败：' + (e.message || e)); }
+  const rawModes = Array.isArray(availableModes) && availableModes.length ? availableModes : ['rule', 'global', 'direct'];
+  const modeNames = { rule: '规则', global: '全局', direct: '直连' };
+  const modeOptions = rawModes.map(value => {
+    const key = String(value).toLowerCase();
+    return [key, modeNames[key] || String(value)];
   });
-  const searchMode = h('button', { type: 'button', class: 'proxy-search-mode', title: '切换组/节点搜索', 'aria-label': '切换组/节点搜索' });
-  const search = h('input', { type: 'search', class: 'proxy-search', placeholder: '搜索代理组 | Regex', 'aria-label': '搜索代理组或节点' });
-  const regex = h('button', { type: 'button', class: 'proxy-search-regex', text: '.*', title: '切换正则表达式' });
-  regex.setAttribute('aria-pressed', 'false');
+  const mode = selectCtl(modeOptions, String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase(), { title: '代理模式' });
+  mode.classList.add('proxy-mode-select');
+  mode.setAttribute('aria-label', '代理模式');
+  mode.addEventListener('change', async () => {
+    const nextMode = mode.value.toLowerCase();
+    try {
+      await patchMode(nextMode);
+      if (state.status) state.status.mode = nextMode;
+      if (state.cfg) state.cfg.mode = nextMode;
+      window.dispatchEvent(new Event('mihomo-mode-changed'));
+      void refreshProxyDataSoft();
+      uiToast(`代理模式已切换为${modeNames[nextMode] || nextMode}`);
+    } catch (e) {
+      mode.value = String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase();
+      uiToast('切换模式失败：' + (e.message || e));
+    }
+  });
+  const searchMode = h('button', { type: 'button', class: 'zconn-search-icon proxy-search-mode', title: '切换组/节点搜索', 'aria-label': '切换组/节点搜索' });
+  const search = h('input', { type: 'search', class: 'proxy-search zconn-search', placeholder: '搜索代理组 | Regex', 'aria-label': '搜索代理组或节点' });
+  const clearSearch = h('button', { type: 'button', class: 'zconn-clear proxy-search-clear', text: '×', title: '清除搜索', 'aria-label': '清除搜索' });
+  const searchBox = h('div', { class: 'zconn-search-box proxy-search-box' }, searchMode, search, clearSearch);
   const syncSearchControls = () => {
     searchMode.innerHTML = proxySearchMode === 'groups'
       ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>'
@@ -885,7 +900,7 @@ function renderShell(el) {
     });
   };
   search.addEventListener('input', applySearch);
-  regex.addEventListener('click', () => { const on = regex.getAttribute('aria-pressed') !== 'true'; regex.setAttribute('aria-pressed', String(on)); regex.classList.toggle('is-active', on); applySearch(); });
+  clearSearch.addEventListener('click', () => { search.value = ''; search.setCustomValidity(''); applySearch(); search.focus(); });
   const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
   toggleAll.addEventListener('click', () => {
     const groups = liveGroups(liveData);
@@ -910,7 +925,7 @@ function renderShell(el) {
     finally { proxyProviderUpdating = false; updateAll.classList.remove('is-loading'); }
   });
   views.append(updateAll);
-  actions.append(mode, searchMode, search, menuWrap, toggleAll, testAllBtn);
+  actions.append(mode, searchBox, menuWrap, toggleAll, testAllBtn);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
   const switchTab = tab => {

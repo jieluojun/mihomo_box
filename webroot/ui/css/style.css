@@ -2504,3 +2504,11 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-control-actions .proxy-menu-wrap{flex:none}
 /* Connection pause / close-all buttons should keep neutral Zashboard styling after touch. */
 .zconn-icon-btn.no-highlight,.zconn-icon-btn.no-highlight:active,.zconn-icon-btn.no-highlight:focus,.zconn-icon-btn.no-highlight.selected{color:var(--text);background:var(--fill);-webkit-tap-highlight-color:transparent}
+/* Proxy mode/search controls reuse the module's selector and connection-filter search treatment. */
+.proxy-controls .proxy-mode-select{display:flex;align-items:center;justify-content:space-between;width:110px;min-width:110px;height:38px;padding:0 13px;border:0;border-radius:12px;background:var(--fill);color:var(--text);font:600 13.5px var(--font)}
+.proxy-controls .proxy-search-box{height:38px;min-width:0;flex:1 1 120px}
+.proxy-controls .proxy-search{height:100%;padding:0 30px 0 34px;border:0!important;background:transparent!important;box-shadow:none!important;font:inherit;font-size:13px}
+.proxy-controls .proxy-search-mode{z-index:2;left:9px;top:50%;width:18px;height:18px;padding:0;transform:translateY(-50%);border:0;background:transparent;color:var(--text-2);opacity:.7;pointer-events:auto}
+.proxy-controls .proxy-search-mode svg{width:15px;height:15px}
+.proxy-controls .proxy-search-clear{z-index:2}
+@media(max-width:700px){.proxy-controls .proxy-mode-select{width:84px;min-width:84px;height:38px;padding:0 10px}.proxy-controls .proxy-search-box{flex-basis:100px}}
