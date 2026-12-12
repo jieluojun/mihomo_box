@@ -16,6 +16,21 @@ if WORKDIR="$TMP" MODDIR="$TMP" sh "$SCRIPT" download-panel https://github.com/e
   echo 'FAIL: traversal path accepted'; exit 1
 fi
 
+# A previously installed panel with a matching remote HTTP fingerprint must short-circuit
+# before starting a downloader. Fake curl keeps the check deterministic and offline.
+mkdir -p "$TMP/bin" "$TMP/ui" "$TMP/run"
+cat > "$TMP/bin/curl" <<'EOF'
+#!/bin/sh
+printf 'HTTP/2 200\r\nETag: "v1"\r\nContent-Length: 42\r\n\r\n'
+EOF
+chmod +x "$TMP/bin/curl"
+printf 'index' > "$TMP/ui/index.html"
+printf '%s\n%s\n%s\n' 'https://example.test/panel.zip' 'ui' 'etag: "v1"||content-length: 42' > "$TMP/run/panel_download.meta"
+out=$(PATH="$TMP/bin:$PATH" WORKDIR="$TMP" MODDIR="$TMP" sh "$SCRIPT" download-panel https://example.test/panel.zip ui)
+case "$out" in *'PANEL_UPTODATE'*) : ;; *) echo "FAIL: matching panel fingerprint did not short-circuit: $out"; exit 1 ;; esac
+status=$(WORKDIR="$TMP" MODDIR="$TMP" sh "$SCRIPT" download-panel-status)
+case "$status" in *'"stage":"uptodate"'*) : ;; *) echo "FAIL: no uptodate status: $status"; exit 1 ;; esac
+
 # The frontend passes the saved config values; the shell endpoint accepts the URL/path,
 # applies configured mirror candidates to GitHub archives, validates the zip, then swaps
 # the extracted UI only after confirming its root index.html.

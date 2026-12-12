@@ -158,6 +158,7 @@ async function runTask(cmd, sheetOpts) {
   const r = await cmdline(cmd);
   const out = (r.stdout || '') + (r.stderr || '');
   if (out.includes('ALREADY_RUNNING')) { uiToast('下载已在进行中'); sheet.attachStatus(); return; }
+  if (out.includes('PANEL_UPTODATE')) { sheet.close(); uiToast('✅ 本地面板已是最新，无需下载'); return; }
   if (out.includes('started')) { sheet.attachStatus(); return; }
   // 命令未能启动下载 → 关掉进度弹窗，展示错误
   sheet.close();

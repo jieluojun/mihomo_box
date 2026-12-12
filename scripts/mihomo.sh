@@ -510,6 +510,7 @@ PANEL_STATUS=$RUNDIR/panel_download.status
 PANEL_LOG=$RUNDIR/panel_download.log
 PANEL_PID=$RUNDIR/panel_download.pid
 PANEL_FETCH_PID=$RUNDIR/panel_download.fetch.pid
+PANEL_META=$RUNDIR/panel_download.meta
 PANEL_STAGE=$RUNDIR/panel_download.stage
 US_PID=$RUNDIR/us.pid
 US_STATUS=$RUNDIR/update_subs.status
@@ -1956,6 +1957,18 @@ download_geo() {
   return 0
 }
 
+# ---- 面板远端版本指纹：利用 HTTP ETag / Last-Modified / Content-Length ----
+# 只有服务端提供稳定响应头且此前成功安装过同一 URL/路径时才跳过下载；
+# 无 curl 或服务端不提供这些头时安全回退为正常下载。
+panel_remote_fingerprint() {
+  _pr_url="$1"
+  command -v curl >/dev/null 2>&1 || return 1
+  _pr_headers=$(curl -fsSIL --connect-timeout 10 --max-time 30 -A 'mihomo-ksu' "$_pr_url" 2>/dev/null) || return 1
+  _pr_fp=$(printf '%s\n' "$_pr_headers" | tr -d '\r' | awk '{l=tolower($0)} l ~ /^etag:/{e=l} l ~ /^last-modified:/{m=l} l ~ /^content-length:/{c=l} END{if(e!="" || m!="" || c!="") print e "|" m "|" c}')
+  [ -n "$_pr_fp" ] || return 1
+  printf '%s' "$_pr_fp"
+}
+
 # ---- 本地外部面板下载入口（后台任务 + 进度） ----
 download_panel() {
   case "$1" in http://*|https://*) : ;; *) echo 'ERR: 无效的面板下载 URL'; return 1 ;; esac
@@ -1967,9 +1980,18 @@ download_panel() {
     echo 'ERR: 拒绝将面板解压到危险目录'; return 1 ;;
   esac
   if [ -f "$PANEL_PID" ] && kill -0 "$(panel_pid_of)" 2>/dev/null; then echo 'ALREADY_RUNNING'; return 1; fi
+  _dp_fp=$(panel_remote_fingerprint "$1" 2>/dev/null || true)
+  if [ -n "$_dp_fp" ] && [ -f "$_dp_target/index.html" ] \
+    && [ "$(sed -n '1p' "$PANEL_META" 2>/dev/null)" = "$1" ] \
+    && [ "$(sed -n '2p' "$PANEL_META" 2>/dev/null)" = "$2" ] \
+    && [ "$(sed -n '3p' "$PANEL_META" 2>/dev/null)" = "$_dp_fp" ]; then
+    panel_emit uptodate 100 0 0 '' ''
+    echo 'PANEL_UPTODATE'
+    return 0
+  fi
   rm -f "$PANEL_PID" "$PANEL_STATUS" "$PANEL_STAGE" "$RUNDIR"/panel_download.*.tmp
   : > "$PANEL_LOG"
-  nohup sh "$0" _panel-run "$1" "$2" >> "$PANEL_LOG" 2>&1 &
+  nohup sh "$0" _panel-run "$1" "$2" "$_dp_fp" >> "$PANEL_LOG" 2>&1 &
   echo $! > "$PANEL_PID"
   echo "started $(panel_pid_of)"
 }
@@ -1983,7 +2005,7 @@ panel_unzip() {
 }
 
 _panel_run() {
-  _pd_url="$1"; _pd_dir="$2"
+  _pd_url="$1"; _pd_dir="$2"; _pd_fp="$3"
   panel_emit downloading 0 0 0 '' ''
   if ! have_http; then panel_emit error 0 0 0 '' "$(http_missing_msg)"; rm -f "$PANEL_PID"; exit 1; fi
   case "$_pd_dir" in *'..'*) panel_emit error 0 0 0 '' 'external-ui 路径不能包含 ..'; rm -f "$PANEL_PID"; exit 1 ;; esac
@@ -2069,6 +2091,7 @@ _panel_run() {
   fi
   if mv "$_pd_source" "$_pd_target"; then
     rm -rf "$_pd_backup" "$_pd_stage"; rm -f "$_pd_tmp"
+    if [ -n "$_pd_fp" ]; then printf '%s\n%s\n%s\n' "$_pd_url" "$_pd_dir" "$_pd_fp" > "$PANEL_META.tmp" && mv "$PANEL_META.tmp" "$PANEL_META"; fi
     panel_emit done 100 0 0 "$_pd_name" ''
     echo 'OK: 本地面板下载并安装完成' >> "$PANEL_LOG"
     rm -f "$PANEL_PID"; exit 0

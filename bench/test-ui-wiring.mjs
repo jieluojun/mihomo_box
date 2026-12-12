@@ -380,6 +380,7 @@ const strip = (src) => {
   const corePage = sources.get('pages-core.js') || '';
   ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
   ok(corePage.includes("text: '下载 / 更新本地面板'") && corePage.includes("download-panel-status"), '资源管理内含后台进度式本地面板下载入口');
+  ok(corePage.includes("out.includes('PANEL_UPTODATE')") && corePage.includes('本地面板已是最新，无需下载'), '本地面板远端指纹未变化时前端直接提示最新');
   ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
   ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
   ok(corePage.includes("text: 'GEO'") && corePage.includes("text: '本地面板'"), 'GEO 与本地面板使用统一卡片标题');
