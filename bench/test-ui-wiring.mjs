@@ -333,6 +333,9 @@ const strip = (src) => {
   const qa = app.indexOf("class: 'qa'");
   ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
   ok(app.includes("values.indexOf(value) === index"), '活动连接进程名与路径相同时去重显示');
+  const uiCss = read(path.join(UI, 'css/style.css'));
+  ok(uiCss.includes('.dashboard-connection-item + .dashboard-connection-item { border-top: 1px solid var(--sep); }')
+    && uiCss.includes('background: transparent; color: var(--text-2);'), '活动连接列表使用 Zashboard 式扁平紧凑行与细分隔线');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }
