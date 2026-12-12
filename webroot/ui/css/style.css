@@ -269,7 +269,10 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
   overflow: hidden;
 }
 .card.tight { padding: 0; }
-#page-tools .core-management-card .card { border: 1px solid var(--hairline); }
+#page-tools .core-management-card .card {
+  border: 1px solid var(--hairline);
+  box-shadow: none;
+}
 #page-dashboard .card { box-shadow: var(--shadow-hero); }
 /* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
 .card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
