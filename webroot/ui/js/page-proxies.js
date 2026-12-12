@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -984,11 +984,95 @@ function moveCardToModal(card, pageEl) {
   refreshCardNowMarquee(card);
 }
 
+// 双列模式收起时，按 zashboard PanelReveal 思路将浮层卡片 FLIP 回原位占位框，
+// 背景暗层同步淡出；动画结束后才把真实卡片放回列中并解锁页面滚动。
+function animateDualCardReturn(card, modal) {
+  const marker = card && card._dualMarker;
+  if (!card || !modal || !marker?.isConnected) return false;
+  const reduce = card.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || typeof card.animate !== 'function') {
+    forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
+    marker.replaceWith(card); card._dualMarker = null;
+    refreshCardNowMarquee(card);
+    modal.hidden = true;
+    syncProxyModalLock(modal);
+    return true;
+  }
+  const from = card.getBoundingClientRect(), to = marker.getBoundingClientRect();
+  if (!from.width || !from.height || !to.width || !to.height) return false;
+  const saved = {};
+  for (const prop of ['position', 'top', 'left', 'width', 'height', 'margin', 'zIndex', 'transformOrigin', 'willChange']) saved[prop] = card.style[prop];
+  const rev = (modal._dualReturnRev || 0) + 1;
+  modal._dualReturnRev = rev;
+  modal._dualReturnCard = card;
+  card.style.position = 'fixed'; card.style.top = `${from.top}px`; card.style.left = `${from.left}px`;
+  card.style.width = `${from.width}px`; card.style.height = `${from.height}px`; card.style.margin = '0';
+  card.style.zIndex = '301'; card.style.transformOrigin = 'top left'; card.style.willChange = 'transform';
+  card._dualReturnSaved = saved;
+  const sx = to.width / from.width, sy = to.height / from.height;
+  let cardAnim, modalAnim;
+  const finish = () => {
+    if (modal._dualReturnRev !== rev) return;
+    try { cardAnim?.cancel(); modalAnim?.cancel(); } catch (_) {}
+    forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
+    for (const prop of Object.keys(saved)) card.style[prop] = saved[prop];
+    card._dualReturnSaved = null; card._dualReturnAnimation = null;
+    marker.replaceWith(card); card._dualMarker = null;
+    refreshCardNowMarquee(card);
+    modal._dualReturnCard = null; modal._dualReturnAnimation = null;
+    modal.hidden = true;
+    syncProxyModalLock(modal);
+  };
+  try {
+    cardAnim = card.animate([
+      { transform: 'translate3d(0,0,0) scale(1,1)', borderRadius: getComputedStyle(card).borderRadius },
+      { transform: `translate3d(${to.left - from.left}px,${to.top - from.top}px,0) scale(${sx},${sy})`, borderRadius: '18px' },
+    ], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    modalAnim = modal.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'both' });
+    card._dualReturnAnimation = cardAnim;
+    modal._dualReturnAnimation = modalAnim;
+    cardAnim.onfinish = finish;
+  } catch (_) { finish(); }
+  return true;
+}
+
+function cancelDualCardReturn(modal) {
+  const card = modal && modal._dualReturnCard;
+  if (!card) return;
+  modal._dualReturnRev = (modal._dualReturnRev || 0) + 1;
+  try { modal._dualReturnAnimation?.cancel(); } catch (_) {}
+  const saved = card._dualReturnSaved;
+  if (saved) for (const prop of Object.keys(saved)) card.style[prop] = saved[prop];
+  card._dualReturnSaved = null; card._dualReturnAnimation = null;
+  modal._dualReturnCard = null; modal._dualReturnAnimation = null;
+  const marker = card._dualMarker;
+  if (marker?.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
+  forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
+  modal.hidden = true;
+  syncProxyModalLock(modal);
+}
+
+function stopProxyNodeBodyAnimation(body) {
+  if (!body) return;
+  body._proxyFoldOpen = false;
+  body._proxyFoldRev = (body._proxyFoldRev || 0) + 1;
+  if (body._proxyFoldAnimation) {
+    try { body._proxyFoldAnimation.cancel(); } catch (_) {}
+    body._proxyFoldAnimation = null;
+  }
+}
+function forceHideProxyNodeBody(body) {
+  if (!body) return;
+  stopProxyNodeBodyAnimation(body);
+  body.hidden = true;
+}
+
 // 浮层里的卡全部原位放回；空了就把暗底收掉
 function dismissProxyModalCards() {
   const pageEl = document.getElementById('page-proxies');
   const modal = pageEl && pageEl.querySelector(':scope > .proxy-modal');
   if (!modal) return;
+  cancelDualCardReturn(modal);
   [...modal.querySelectorAll('.proxy-group-card')].forEach(card => {
     const marker = card._dualMarker;
     if (marker && marker.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
@@ -1006,6 +1090,7 @@ export function closeProxyModal() {
   const pageEl = document.getElementById('page-proxies');
   const modal = pageEl && pageEl.querySelector(':scope > .proxy-modal');
   if (!modal) return;
+  cancelDualCardReturn(modal);
   [...modal.querySelectorAll('.proxy-group-card')].forEach(card => {
     const marker = card._dualMarker;
     if (marker && marker.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
@@ -1497,34 +1582,47 @@ function groupCard(group, dict, pIndex) {
   const applyOpenGroups = () => {
     const page = document.getElementById('page-proxies');
     if (!page) return;
+    const groupsBody = page.querySelector('.proxy-groups');
+    const dualMode = !!(groupsBody && groupsBody.classList.contains('dual'));
     page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
       const btn = groupCardEl.querySelector('.proxy-group-toggle');
-      // 只动画当前切换的节点面板，避免遍历时对每张已收起卡片做样式/布局操作。
-      if (body) animateProxyNodeBody(body, isThis);
-      // 展开时再懒挂载节点；卡片淡入与节点分批创建并行，不等待整组 DOM 完成。
-      if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+      if (body) {
+        if (dualMode) {
+          if (!isThis && groupCardEl.closest('.proxy-modal-body')) {
+            // 收起中的浮层卡保留节点内容参与整卡缩放；动画结束后再强制隐藏。
+            stopProxyNodeBodyAnimation(body);
+          } else if (!isThis) forceHideProxyNodeBody(body);
+          else animateProxyNodeBody(body, true);
+        } else {
+          // 单列保留原位，以自然高度过渡呈现 zashboard 风格的垂直展开/收起。
+          animateCollapseBody(body, isThis, () => {
+            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+          });
+        }
+      }
+      if (dualMode && isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
-      // 双排布局里靠它显示/隐藏组测速按钮（仅展开的组显示）
       groupCardEl.classList.toggle('is-open', isThis);
     });
-    // 双排布局：展开的组整卡进居中浮层（zashboard 移动端 modal 同款），收起的原位放回；
-    // 单列布局保持列内原地展开，且确保没有卡滞留在浮层里。
-    const groupsBody = page.querySelector('.proxy-groups');
-    if (groupsBody && groupsBody.classList.contains('dual')) {
+    if (dualMode) {
+      const modal = page.querySelector(':scope > .proxy-modal');
+      const host = modal && modal.querySelector('.proxy-modal-body');
+      let returning = false;
       page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
         if (openGroups.has(groupCardEl.dataset.proxyGroup)) moveCardToModal(groupCardEl, page);
         else if (groupCardEl._dualMarker && groupCardEl._dualMarker.isConnected) {
-          groupCardEl._dualMarker.replaceWith(groupCardEl);   // 收起：原位放回所在列
-          groupCardEl._dualMarker = null;
-          refreshCardNowMarquee(groupCardEl);   // 宽度变窄了，跑马灯状态要跟着重新量
+          if (host && groupCardEl.parentElement === host && animateDualCardReturn(groupCardEl, modal)) returning = true;
+          else {
+            groupCardEl._dualMarker.replaceWith(groupCardEl);
+            groupCardEl._dualMarker = null;
+            refreshCardNowMarquee(groupCardEl);
+          }
         }
       });
-      const modal = page.querySelector(':scope > .proxy-modal');
-      const host = modal && modal.querySelector('.proxy-modal-body');
-      if (modal && host && !host.querySelector('.proxy-group-card')) modal.hidden = true;
-      syncProxyModalLock(modal);
+      if (!returning && modal && host && !host.querySelector('.proxy-group-card')) modal.hidden = true;
+      if (!returning) syncProxyModalLock(modal);
     } else {
       dismissProxyModalCards();
     }

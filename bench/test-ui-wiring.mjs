@@ -397,7 +397,9 @@ const strip = (src) => {
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
   const proxyPage = sources.get('page-proxies.js') || '';
   ok(proxyPage.includes('function animateProxyNodeBody(body, open)'), '代理组使用不触发高度测量的轻量动画');
-  ok(proxyPage.includes('animateProxyNodeBody(body, isThis)'), '代理组节点面板展开 / 收起播放轻量动画');
+  ok(proxyPage.includes('animateProxyNodeBody(body, true)'), '双列代理组展开时使用轻量内容动画');
+  ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
+  ok(proxyPage.includes('animateCollapseBody(body, isThis'), '单列代理组按高度动画展开 / 收起');
   ok(proxyPage.includes("typeof body.animate !== 'function'"), '代理组动画兼容不支持 Web Animations 的 WebView');
   ok(proxyPage.includes('body._proxyFoldOpen = false;') && proxyPage.includes('body.hidden = true;'), '关闭双列代理浮层时强制收起并同步节点面板状态');
 }
