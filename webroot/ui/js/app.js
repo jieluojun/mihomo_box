@@ -3771,7 +3771,7 @@ function coreManagementCard() {
   const body = h('div', {});
   body.hidden = !toolsCoreOpen;
   let toggleBtn;
-  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理（下载内核、GEO 文件、本地面板）' }),
+  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理' }),
     (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
   const setCoreOpen = open => {
     toolsCoreOpen = !!open;
@@ -3828,7 +3828,7 @@ function renderTools(el) {
   const anchorCount = h('h3', { class: 'anchor-count', text: '— 个锚点' });
   const anchorCreateBtn = h('button', { type: 'button', class: 'btn sm pri', text: '＋ 新建锚点', onclick: () => openCreateSheet() });
   const anchorToolbar = h('div', { class: 'card-head anchor-toolbar' }, anchorCount, anchorCreateBtn);
-  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理（YAML 定义 / *引用）' }), anchorToggleBtn);
+  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理' }), anchorToggleBtn);
   anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
   anchorCard.append(anchorHead, anchorBody);
   const setAnchorOpen = (v) => {
@@ -4620,12 +4620,8 @@ function renderTools(el) {
   // 浏览器 / 热点共享设备访问
   el.append(webAccessCard());
 
-  // 网络匹配
-  el.append(groupTitle('网络匹配'));
+  // 网络匹配与备份恢复卡片
   el.append(netMatchCard());
-
-  // 备份恢复
-  el.append(groupTitle('备份'));
   const bk = card();
   const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '正在加载备份列表…' });
   const isBackupName = name => /^(?:(?:自动|手动)备份|config)-\d{8}-\d{6}\.yaml$/.test(name);
@@ -4684,7 +4680,6 @@ function renderTools(el) {
   el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
   void loadBackupList();
 
-  el.append(groupTitle('服务操作耗时'));
   const actionTraceBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
   const actionTraceCard = card();
   const readActionTrace = async () => {
@@ -4697,7 +4692,6 @@ function renderTools(el) {
   el.append(actionTraceCard);
 
   // 界面日志（排障用）：磁盘 run/webui.log 与浏览器缓存两处，任取其一都能看
-  el.append(groupTitle('界面日志（普通信息 · 调试 · 警告 · 错误）'));
   const lg = card();
   const lgBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap;word-break:break-all',
     text: '点击「查看日志」加载。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
@@ -4733,7 +4727,6 @@ function renderTools(el) {
   el.append(lg);
 
   // 关于
-  el.append(groupTitle('关于'));
   const about = card();
   about.append(
     h('div', { class: 'card-head' }, h('h3', { text: 'Mihomo Box' }), badge(state.moduleVersion || '未知', 'b')),
@@ -5113,7 +5106,7 @@ function webAccessCard() {
   );
   webBody.hidden = !toolsWebOpen;
   let webToggleBtn = null;
-  const webHead = h('div', { class: 'card-head' }, h('h3', { text: '面板服务（本机 / 远程访问）' }),
+  const webHead = h('div', { class: 'card-head' }, h('h3', { text: '面板服务' }),
     h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end' }, st,
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {

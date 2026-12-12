@@ -274,12 +274,12 @@ ok(tunBody && !tunBody.hidden && tunBody.classList.contains('collapse-body-anima
 // ---------- 5. 工具页 ----------
 window.navTo && window.navTo('page-tools');
 await tick(600);
-const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim().startsWith('资源管理（'));
+const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '资源管理');
 ok(!!coreCard, '工具页应有「资源管理」折叠卡');
 const coreBody = coreCard?.querySelector('.card-head')?.nextElementSibling;
 ok(!!coreBody?.hidden, '资源管理卡初始应收起');
 okEq(qa('#page-tools .card.xp.top').length, 0, '资源管理不再使用跳转式入口卡');
-okEq(txt([...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim().startsWith('锚点管理（'))), '锚点管理（YAML 定义 / *引用）', '锚点卡片标题应承接原分组标题');
+okEq(txt([...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '锚点管理')), '锚点管理', '锚点卡片名恢复为锚点管理');
 if (coreCard) {
   const toggle = coreCard.querySelector('.card-head button');
   toggle?.click();
