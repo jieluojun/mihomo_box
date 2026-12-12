@@ -1,5 +1,68 @@
 // Shared fold controls: same .btn.sm.circle dimensions as latency-test buttons.
 let collapseSerial = 0;
+const COLLAPSE_MS = 360;
+
+// Material-style card reveal: animate measured height and fade/translate the body,
+// then return it to auto height so asynchronously refreshed content can grow freely.
+export function animateCollapseBody(body, open, beforeOpen) {
+  if (!body) return;
+  clearTimeout(body._collapseTimer);
+  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
+  body.classList.remove('collapse-body-animating');
+  body.style.removeProperty('height');
+  body.style.removeProperty('opacity');
+  body.style.removeProperty('transform');
+  body.style.removeProperty('overflow');
+  const reduce = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) {
+    body.hidden = !open;
+    if (open && beforeOpen) beforeOpen();
+    return;
+  }
+  const finish = () => {
+    clearTimeout(body._collapseTimer);
+    body._collapseTimer = 0;
+    body._collapseRaf = 0;
+    body.classList.remove('collapse-body-animating');
+    body.style.removeProperty('height');
+    body.style.removeProperty('opacity');
+    body.style.removeProperty('transform');
+    body.style.removeProperty('overflow');
+    if (!open) body.hidden = true;
+  };
+  body.classList.add('collapse-body-animating');
+  body.style.overflow = 'hidden';
+  if (open) {
+    body.hidden = false;
+    body.style.height = '0px';
+    body.style.opacity = '0';
+    body.style.transform = 'translateY(-8px)';
+    if (beforeOpen) beforeOpen();
+    void body.offsetHeight;
+    const target = body.scrollHeight;
+    body._collapseRaf = requestAnimationFrame(() => {
+      body._collapseRaf = 0;
+      if (body.hidden) return finish();
+      body.style.height = target + 'px';
+      body.style.opacity = '1';
+      body.style.transform = 'translateY(0)';
+      body._collapseTimer = setTimeout(finish, COLLAPSE_MS + 40);
+    });
+  } else {
+    if (body.hidden) { finish(); return; }
+    body.style.height = body.getBoundingClientRect().height + 'px';
+    body.style.opacity = '1';
+    body.style.transform = 'translateY(0)';
+    void body.offsetHeight;
+    body._collapseRaf = requestAnimationFrame(() => {
+      body._collapseRaf = 0;
+      body.style.height = '0px';
+      body.style.opacity = '0';
+      body.style.transform = 'translateY(-8px)';
+      body._collapseTimer = setTimeout(finish, COLLAPSE_MS + 40);
+    });
+  }
+}
 export function syncCollapseButton(button, open, label = '') {
   const action = open ? '收起' : '展开';
   button.type = 'button';

@@ -2341,5 +2341,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* Fold controls share the latency buttons' 30px circle, including nested value editors. */
 .collapse-card-head { cursor: pointer; }
 .collapse-card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.collapse-body-animating { will-change: height, opacity, transform; transition: height .36s cubic-bezier(.22, 1, .36, 1), opacity .24s ease, transform .36s cubic-bezier(.22, 1, .36, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .collapse-body-animating { transition: none !important; }
+}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }

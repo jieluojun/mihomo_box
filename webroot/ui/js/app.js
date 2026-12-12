@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
@@ -3771,14 +3771,15 @@ function coreManagementCard() {
   const body = h('div', {});
   body.hidden = !toolsCoreOpen;
   let toggleBtn;
-  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理' }),
+  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理（下载内核、GEO 文件、本地面板）' }),
     (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
   const setCoreOpen = open => {
     toolsCoreOpen = !!open;
-    body.hidden = !toolsCoreOpen;
     head.style.marginBottom = toolsCoreOpen ? '' : '0';
     syncToggleBtn(toggleBtn, toolsCoreOpen);
-    if (toolsCoreOpen && !body.childElementCount) renderCore(body);
+    animateCollapseBody(body, toolsCoreOpen, () => {
+      if (toolsCoreOpen && !body.childElementCount) renderCore(body);
+    });
   };
   head.style.marginBottom = toolsCoreOpen ? '' : '0';
   c.append(head, body);
@@ -3827,16 +3828,19 @@ function renderTools(el) {
   const anchorCount = h('h3', { class: 'anchor-count', text: '— 个锚点' });
   const anchorCreateBtn = h('button', { type: 'button', class: 'btn sm pri', text: '＋ 新建锚点', onclick: () => openCreateSheet() });
   const anchorToolbar = h('div', { class: 'card-head anchor-toolbar' }, anchorCount, anchorCreateBtn);
-  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理' }), anchorToggleBtn);
+  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理（YAML 定义 / *引用）' }), anchorToggleBtn);
   anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
   anchorCard.append(anchorHead, anchorBody);
   const setAnchorOpen = (v) => {
     toolsAnchorOpen = !!v;
     syncToggleBtn(anchorToggleBtn, toolsAnchorOpen);   // 文案/aria 立即翻
-    anchorBody.hidden = !toolsAnchorOpen;              // 卡体显隐瞬时生效，不碰按钮节点
     anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
-    // 锚点扫描是重活：延后两帧等按压动画画出来再跑；只渲卡体
-    if (toolsAnchorOpen) requestAnimationFrame(() => requestAnimationFrame(() => renderKeepScroll(renderAnchorBody)));
+    if (toolsAnchorOpen) {
+      // 先让按钮反馈落帧，再扫描 YAML 并从当前高度动画展开。
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (toolsAnchorOpen) animateCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
+      }));
+    } else animateCollapseBody(anchorBody, false);
   };
   bindCollapsibleCard(anchorCard, anchorHead, anchorBody, anchorToggleBtn, () => setAnchorOpen(!toolsAnchorOpen));
   const renderAnchorBody = () => {
@@ -4609,12 +4613,11 @@ function renderTools(el) {
   };
   // 内核管理展开后直接在本卡内显示完整管理页面，不再跳转子页。
   el.append(coreManagementCard());
-  el.append(groupTitle('锚点管理（YAML 定义 / *引用）'), anchorCard);
+  el.append(anchorCard);
   el._toolsUnsub = onConfigDraftChange(syncToolsDraft);
   syncToolsDraft();
 
   // 浏览器 / 热点共享设备访问
-  el.append(groupTitle('面板服务（本机 / 远程访问）'));
   el.append(webAccessCard());
 
   // 网络匹配
@@ -5110,12 +5113,13 @@ function webAccessCard() {
   );
   webBody.hidden = !toolsWebOpen;
   let webToggleBtn = null;
-  const webHead = h('div', { class: 'card-head' }, h('h3', { text: '面板服务' }),
+  const webHead = h('div', { class: 'card-head' }, h('h3', { text: '面板服务（本机 / 远程访问）' }),
     h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end' }, st,
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {
     toolsWebOpen = !!v;
-    webBody.hidden = !toolsWebOpen;                 // [hidden] 在 style.css 里是 !important
+    if (c.isConnected) animateCollapseBody(webBody, toolsWebOpen);
+    else webBody.hidden = !toolsWebOpen;
     webHead.style.marginBottom = toolsWebOpen ? '' : '0';
     if (webToggleBtn) syncToggleBtn(webToggleBtn, toolsWebOpen);
   };
@@ -5419,7 +5423,8 @@ function netMatchCard() {
       (toggleBtn = cardToggle(toolsNetMatchOpen, () => setOpen(!toolsNetMatchOpen)))));
   const setOpen = (v) => {
     toolsNetMatchOpen = !!v;
-    body.hidden = !toolsNetMatchOpen;
+    if (c.isConnected) animateCollapseBody(body, toolsNetMatchOpen);
+    else body.hidden = !toolsNetMatchOpen;
     head.style.marginBottom = toolsNetMatchOpen ? '' : '0';
     if (toggleBtn) syncToggleBtn(toggleBtn, toolsNetMatchOpen);
   };

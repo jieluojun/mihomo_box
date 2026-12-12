@@ -356,11 +356,18 @@ const strip = (src) => {
   const idxCard = app.indexOf('function coreManagementCard()');
   const idxUse = app.indexOf('el.append(coreManagementCard());');
   ok(idxUse > idxCard, 'renderTools 里应调用 coreManagementCard()');
-  const idxAnchor = app.indexOf("groupTitle('锚点管理");
-  ok(idxAnchor > idxUse, '内核管理卡应排在锚点管理卡之前');
-  ok(/if \(toolsCoreOpen && !body.childElementCount\) renderCore\(body\)/.test(app.slice(idxCard, idxCard + 1200)), '展开内核管理卡时在卡内渲染管理页面');
-  ok(app.includes("h3', { text: '锚点管理' })"), '锚点面板标题改为锚点管理');
-  ok(app.includes("h3', { text: '资源管理' })"), '内核卡片标题改为资源管理');
+  const idxAnchor = app.indexOf('el.append(anchorCard);');
+  ok(idxAnchor > idxUse, '资源管理卡应排在锚点管理卡之前');
+  ok(/animateCollapseBody\(body, toolsCoreOpen/.test(app.slice(idxCard, idxCard + 1500)), '资源管理卡以动画展开 / 收起');
+  ok(app.includes("h3', { text: '锚点管理（YAML 定义 / *引用）' })"), '锚点卡标题承接原分组标题');
+  ok(app.includes("h3', { text: '面板服务（本机 / 远程访问）' })"), '面板服务卡标题承接原分组标题');
+  ok(app.includes("h3', { text: '资源管理（下载内核、GEO 文件、本地面板）' })"), '资源管理卡标题列明管理内容');
+  ok(app.includes('animateCollapseBody'), '所有折叠卡共用展开动画');
+  for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
+    ok(app.includes(`animateCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入展开动画`);
+  }
+  ok(!app.includes("el.append(groupTitle('锚点管理"), '锚点卡前不再重复显示分组标题');
+  ok(!app.includes("el.append(groupTitle('面板服务"), '面板服务卡前不再重复显示分组标题');
   const corePage = sources.get('pages-core.js') || '';
   ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
   ok(corePage.includes("text: '下载 / 更新本地面板'") && corePage.includes("download-panel-status"), '资源管理内含后台进度式本地面板下载入口');
