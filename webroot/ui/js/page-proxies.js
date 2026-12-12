@@ -1,4 +1,4 @@
-import { animateCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1454,6 +1454,36 @@ function groupIcon(group) {
   return img;
 }
 
+// Proxy group lists can contain hundreds of nodes. Avoid the shared height-measurement
+// animation here: reading scrollHeight on these large lists forces a synchronous layout.
+// Fade/translate only, and skip work for bodies that are already in the requested state.
+function animateProxyNodeBody(body, open) {
+  if (!body) return;
+  const currentOpen = body._proxyFoldOpen == null ? !body.hidden : body._proxyFoldOpen;
+  if (currentOpen === open) return;
+  body._proxyFoldOpen = open;
+  const rev = (body._proxyFoldRev || 0) + 1;
+  body._proxyFoldRev = rev;
+  if (body._proxyFoldAnimation) {
+    try { body._proxyFoldAnimation.cancel(); } catch (_) {}
+    body._proxyFoldAnimation = null;
+  }
+  const reduce = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || typeof body.animate !== 'function') { body.hidden = !open; return; }
+  if (open) body.hidden = false;
+  const animation = body.animate(open
+    ? [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }]
+    : [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-6px)' }],
+  { duration: 180, easing: 'ease-out', fill: 'both' });
+  body._proxyFoldAnimation = animation;
+  animation.onfinish = () => {
+    if (body._proxyFoldRev !== rev) return;
+    body._proxyFoldAnimation = null;
+    animation.cancel();
+    if (!open) body.hidden = true;
+  };
+}
+
 function groupCard(group, dict, pIndex) {
   const isOpen = openGroups.has(group.name);
   const current = group.now || '';
@@ -1466,10 +1496,10 @@ function groupCard(group, dict, pIndex) {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
       const btn = groupCardEl.querySelector('.proxy-group-toggle');
-      // 展开时再懒挂载节点，并使用全局折叠卡统一的展开/收起动画。
-      if (body) animateCollapseBody(body, isThis, () => {
-        if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-      });
+      // 只动画当前切换的节点面板，避免遍历时对每张已收起卡片做样式/布局操作。
+      if (body) animateProxyNodeBody(body, isThis);
+      // 展开时再懒挂载节点；卡片淡入与节点分批创建并行，不等待整组 DOM 完成。
+      if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
       // 双排布局里靠它显示/隐藏组测速按钮（仅展开的组显示）
       groupCardEl.classList.toggle('is-open', isThis);

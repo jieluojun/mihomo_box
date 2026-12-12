@@ -388,8 +388,9 @@ const strip = (src) => {
   const configPage = sources.get('pages-config.js') || '';
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
   const proxyPage = sources.get('page-proxies.js') || '';
-  ok(proxyPage.includes("import { animateCollapseBody"), '代理页引入统一折叠动画');
-  ok(proxyPage.includes('animateCollapseBody(body, isThis'), '代理组节点展开 / 收起播放统一动画');
+  ok(proxyPage.includes('function animateProxyNodeBody(body, open)'), '代理组使用不触发高度测量的轻量动画');
+  ok(proxyPage.includes('animateProxyNodeBody(body, isThis)'), '代理组节点面板展开 / 收起播放轻量动画');
+  ok(proxyPage.includes("typeof body.animate !== 'function'"), '代理组动画兼容不支持 Web Animations 的 WebView');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------
