@@ -2498,3 +2498,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-provider-dot.is-unknown{background:var(--text-3)}
 .proxy-view-tabs .proxy-update-all{flex:none;width:40px;height:40px;margin-left:2px;border-radius:50%;background:var(--bg)}
 @media(max-width:700px){.proxy-provider-card{padding:14px}.proxy-provider-card-main{flex-direction:row}.proxy-view-tabs .proxy-update-all{width:38px;height:38px}}
+/* The moved proxy menu and all-latency controls now share the 30px group-test button size. */
+.proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,.proxy-control-actions .proxy-test-all-btn{width:30px;height:30px;min-height:30px;flex:none;padding:0;border-radius:50%;box-shadow:none}
+.proxy-control-actions .proxy-menu-btn svg,.proxy-control-actions .proxy-test-all-btn svg{width:16px;height:16px}
+.proxy-control-actions .proxy-menu-wrap{flex:none}

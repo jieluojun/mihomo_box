@@ -814,7 +814,8 @@ function renderShell(el) {
   const toolbar = h('div', { class: 'proxy-toolbar' }, h('div', { class: 'proxy-summary' }));
   if (slot) {
     slot.innerHTML = '';
-    slot.append(menuWrap, diagBtn, testAllBtn);
+    // ⋯ 功能菜单与全部测速按钮下移到代理控制栏红圈位置；顶栏只留诊断入口。
+    slot.append(diagBtn);
   } else {
     toolbar.append(h('div', { class: 'proxy-toolbar-right' }, menuWrap, diagBtn, testAllBtn));
   }
@@ -885,7 +886,6 @@ function renderShell(el) {
   };
   search.addEventListener('input', applySearch);
   regex.addEventListener('click', () => { const on = regex.getAttribute('aria-pressed') !== 'true'; regex.setAttribute('aria-pressed', String(on)); regex.classList.toggle('is-active', on); applySearch(); });
-  const settingsBtn = h('button', { type: 'button', class: 'proxy-control-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3-3a2.1 2.1 0 0 1 3 3l-3 3M13 8l3 3M4 20l8.5-8.5M3 21l4-.8L5 18z"/><path d="m14 4 6 6"/></svg>', title: '代理设置', 'aria-label': '代理设置', onclick: () => menuBtn.click() });
   const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
   toggleAll.addEventListener('click', () => {
     const groups = liveGroups(liveData);
@@ -895,7 +895,6 @@ function renderShell(el) {
     saveState('open-groups', [...openGroups]);
     renderProxyData(el);
   });
-  const testAll = h('button', { type: 'button', class: 'proxy-control-icon', html: ALL_LATENCY_ICON, title: '全部测速', 'aria-label': '全部测速', onclick: () => testAllNodes() });
   const updateAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-update-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: '更新全部代理提供商', 'aria-label': '更新全部代理提供商', hidden: true });
   updateAll.addEventListener('click', async () => {
     if (proxyProviderUpdating) return;
@@ -911,7 +910,7 @@ function renderShell(el) {
     finally { proxyProviderUpdating = false; updateAll.classList.remove('is-loading'); }
   });
   views.append(updateAll);
-  actions.append(mode, searchMode, search, settingsBtn, toggleAll, testAll);
+  actions.append(mode, searchMode, search, menuWrap, toggleAll, testAllBtn);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
   const switchTab = tab => {
@@ -919,14 +918,14 @@ function renderShell(el) {
     groupsTab.classList.toggle('is-active', tab === 'proxies');
     providersTab.classList.toggle('is-active', tab === 'providers');
     updateAll.hidden = tab !== 'providers';
-    testAll.hidden = tab === 'providers';
+    testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
   };
   groupsTab.addEventListener('click', () => switchTab('proxies'));
   providersTab.addEventListener('click', () => switchTab('providers'));
   updateAll.hidden = proxyTabMode !== 'providers';
-  testAll.hidden = proxyTabMode === 'providers';
+  testAllBtn.hidden = proxyTabMode === 'providers';
   toggleAll.hidden = proxyTabMode === 'providers';
   syncAllLatencyButtons();
 }
