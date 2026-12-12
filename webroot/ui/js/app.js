@@ -1002,8 +1002,14 @@ async function fetchEgressJson(url, timeoutMs = 5000) {
   } finally { clearTimeout(timer); }
 }
 
-// 与 Zashboard 网络信息相同：面板并发请求国内/国外 IP 服务，依照 Mihomo 域名规则
-// 分别走直连或代理；这两个检测结果是两条实际线路的出口，不用单个 IP 猜测。
+// 国内出口由 IPIP 页面接口检测；国外出口恢复到原设备侧 egress-ip 方法，
+// 该方法通过 ip-api lang=zh-CN 返回 IP、归属地和运营商，避免 ip.sb 的英文运营商名。
+async function readForeignEgress() {
+  const r = await cmdline('egress-ip refresh', { timeout: 12000 });
+  const j = parseJsonLoose(r && r.stdout);
+  if (!j || !j.ok || !j.ip) throw new Error('设备侧出口 IP 检测失败');
+  return { ip: String(j.ip), region: String(j.region || ''), isp: String(j.isp || '') };
+}
 async function readEgressPair() {
   if (DEMO || egressBusy) return null;
   egressBusy = true;
@@ -1014,10 +1020,7 @@ async function readEgressPair() {
         const location = (j.data.location || []).filter(Boolean);
         return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
       }).catch(e => ({ error: String(e?.message || e) })),
-      fetchEgressJson('https://api.ip.sb/geoip').then(j => {
-        if (!j.ip) throw new Error('ip.sb 数据无效');
-        return { ip: String(j.ip), region: [j.country, j.region, j.city].filter(Boolean).join(' '), isp: String(j.organization || j.asn_organization || '') };
-      }).catch(e => ({ error: String(e?.message || e) })),
+      readForeignEgress().catch(e => ({ error: String(e?.message || e) })),
     ]);
     return { domestic, foreign };
   } catch (e) {
@@ -2849,7 +2852,7 @@ function renderDashboard(el) {
       return h('div', { class: 'egress-row', dataset: { egress: key } },
         h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
           h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
-        h('div', { class: 'egress-provider-line' }, h('span', { class: 'egress-provider-label', text: '运营商' }),
+        h('div', { class: 'egress-provider-line' },
           h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' })),
         h('div', { class: 'egress-region', text: info?.region || '' }));
     };

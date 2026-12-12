@@ -238,12 +238,12 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
 
 // ---------- ⑩ 国内 / 国外出口信息卡 ----------
 {
-  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /https:\/\/api\.ip\.sb\/geoip/.test(src),
-    '国内与国外出口应分别请求 ipip.net / ip.sb');
+  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /cmdline\('egress-ip refresh'/.test(src),
+    '国内出口使用 IPIP，国外出口恢复设备侧 ip-api 检测');
   ok(/Promise\.all\(\[/.test(src), '国内与国外出口应并行检测');
   ok(/makeRow\('domestic', '国内出口'\)/.test(src) && /makeRow\('foreign', '国外出口'\)/.test(src),
     '卡片应按指定布局显示国内出口与国外出口');
-  ok(/text: '运营商'/.test(src), '每条出口信息应显示运营商字段');
+  ok(!/text: '运营商'/.test(src), '卡片应去掉「运营商」字段标签，只显示运营商名称');
   ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src),
     '刷新请求期间应启动旋转并在结束时清除状态');
   ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src),
