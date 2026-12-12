@@ -182,7 +182,8 @@ okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行
 okEq(qa('#page-dashboard .lead').length, 1, '实时流量卡应保留 .lead 版式');
 okEq(qa('#page-dashboard .egress-row').length, 2, '出口 IP 卡应按上下布局显示国内和国外两行');
 okEq(qa('#page-dashboard .egress-provider-label').length, 0, '出口行不应再显示「运营商」标签文字');
-okEq(qa('#page-dashboard .egress-ip-line > .egress-isp').length, 2, '运营商名称应与 IP 在同一行显示');
+okEq(qa('#page-dashboard .egress-detail-line > .egress-isp').length, 2, '运营商应与地区信息同在 IP 下方一行');
+okEq(qa('#page-dashboard .egress-row > div').length, 4, '国内/国外各为 IP 行和运营商地区行，共两行');
 okEq(qa('#page-dashboard .egress-provider-line').length, 0, '不应将运营商另起一行');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
 okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
@@ -332,6 +333,10 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
     && /\.egress-ip-card \.egress-ip\s*\{[^}]*font-size:\s*15px/.test(css),
     '国内/国外 IP 与中文出口标签应同为 15px');
   ok(/\.egress-ip-card \.egress-rows[^}]*gap:\s*0/.test(css), '国内出口与国外出口之间不留间距');
+  ok(/\.egress-ip-card \.egress-layout[^}]*min-height:\s*0/.test(css)
+    && qa('#page-dashboard .egress-ip-card.std-h').length === 1
+    && qa('#page-dashboard .card.std-h').length === 2,
+    '出口 IP 卡应收敛到与实时流量承载卡相同的标准高度');
   ok(/\.bd\s*\{[^}]*min-height:\s*19px/.test(css),
     'PID / CPU / MEM 胶囊应有统一最小高度');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),

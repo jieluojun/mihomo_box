@@ -2851,9 +2851,10 @@ function renderDashboard(el) {
       const info = cachedPair && cachedPair[key];
       return h('div', { class: 'egress-row', dataset: { egress: key } },
         h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
-          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' }),
-          h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' })),
-        h('div', { class: 'egress-region', text: info?.region || '' }));
+          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
+        h('div', { class: 'egress-detail-line' },
+          h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' }),
+          h('span', { class: 'egress-region', text: info?.region || '' })));
     };
     const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
