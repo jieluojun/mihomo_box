@@ -3233,6 +3233,7 @@ function syncSrcEditor() {
     area.scrollTop = top; area.scrollLeft = left;
   }
   checkValid(); syncGutter(true);
+  if (srcEditor.syncUndo) srcEditor.syncUndo();
 }
 
 // 配置文件诊断：三方对比「①面板内存 ②桥接实时读取 ③设备端磁盘」，
@@ -3356,7 +3357,7 @@ function ensureSrcEditor() {
   // 重挂后放回去 —— 关掉再打开仍停在刚才看的那一行。
   let lastTop = 0;
   // 全局草稿接口保留输入中的文本；160ms 合并校验，点别处/保存时同步完成校验。
-  area.addEventListener('input', () => { editConfigSource(area.value); syncGutter(true); });
+  area.addEventListener('input', () => { editConfigSource(area.value); syncGutter(true); if (srcEditor.syncUndo) srcEditor.syncUndo(); });
   area.addEventListener('change', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
@@ -3364,6 +3365,7 @@ function ensureSrcEditor() {
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
+  let undoBaseline = sourceAreaValue();
   syncGutter(true);
 
   // 整理字段顺序 / 上传配置文件
@@ -3402,6 +3404,21 @@ function ensureSrcEditor() {
       }
     }
   });
+
+  const undoBtn = h('button', {
+    class: 'btn sm circle', title: '回退本次修改', 'aria-label': '回退本次修改', hidden: true,
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M5.6 13a8 8 0 1 0 2.1-6L3 12"/></svg>',
+    onclick: () => {
+      if (area.value === undoBaseline) return;
+      area.value = undoBaseline;
+      editConfigSource(undoBaseline);
+      flushConfigSource();
+      syncGutter(true);
+      syncUndo();
+      uiToast('已回退配置修改');
+    }
+  });
+  const syncUndo = () => { undoBtn.hidden = area.value === undoBaseline; };
 
   const upBtn = h('button', {
     class: 'btn sm circle', title: '上传配置文件', 'aria-label': '上传配置文件',
@@ -3483,6 +3500,8 @@ function ensureSrcEditor() {
     const reload = async () => {
       await loadConfig();
       syncSrcEditor();
+      undoBaseline = sourceAreaValue();
+      syncUndo();
       // loadConfig 只更新配置模型；当前配置页的 DOM 需要就地重绘，否则仍显示旧值，
       // 直到用户切换页面触发重新渲染才会同步。
       rerenderCurrent();
@@ -3496,12 +3515,13 @@ function ensureSrcEditor() {
   const saveBtn = h('button', { class: 'btn pri', text: '💾 保存配置', onclick: async () => {
     flushSrcEditor(); flushConfigSource();
     await saveConfig();      // 与顶部保存共用：备份、写入失败保留草稿、热重载询问
+    if (!state.dirty) { undoBaseline = sourceAreaValue(); syncUndo(); }
     // 保存流程可能弹出「热重载」确认（别的弹层占着 sheet）；只有没被占时才把源码弹层放回去。
     if (!sheetBusy()) openSourceSheet();
   } });
 
   const tools = h('div', { class: 'src-tools' },
-    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -3558,7 +3578,7 @@ function ensureSrcEditor() {
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
-  srcEditor = { area, gutter, editorBox, tools, validBadge, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, jumpToLine, fit, savedTop: () => lastTop };
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
   // 源码弹层里改配置：弹层后面的配置子页（代理集合 / 代理组 / 规则…）也要跟着刷新。
