@@ -2314,11 +2314,9 @@ _geo_run() {
   _go_fail=""
   _go_found=0
   _go_cleaned=0
-  # 本地 sha256 指纹缓存：记录上一轮实际下载到的哈希（key=文件名），
-  # 下次下载前先与远程 hash 比对，一致则跳过下载。
-  GEO_CACHE="$WORKDIR/.geo_hash"
-  _go_cached=$(cat "$GEO_CACHE" 2>/dev/null)
-  _go_cache_lines=""
+  # 不使用持久化的 .geo_hash 缓存；每次均直接计算本地文件哈希，
+  # 避免文件被外部修改后仍因旧缓存而误判为最新版。
+  rm -f "$WORKDIR/.geo_hash"
   # 三个远程 hash 并行抓取（各自走镜像回退）：之前逐个文件顺序「探测→下载→探测→下载…」，
   # 三个 hash 串行要等三轮，这里一轮并行压成「只等最慢的那一次」。抓不到就放弃比对
   # 直接下载（不误报最新），宁可重下也不让「开始下载」干等。
@@ -2361,28 +2359,16 @@ _geo_run() {
       geoip.dat)    _go_hash=$_fh_h2 ;;
       geosite.dat)  _go_hash=$_fh_h3 ;;
     esac
-    # 本地 hash：只有拿到了远程 hash 才有可比对象；没有就直接下载，绝不白算 sha256。
+    # 每次从本地文件直接计算 sha256，不信任任何旧缓存。
     _go_local=""
     if [ -n "$_go_hash" ] && [ -f "$_go_final" ]; then
-      case "$_go_cached" in
-        *"sha256(${_go_name})="*)
-          _go_cv=${_go_cached##*"sha256(${_go_name})="}
-          _go_cv=${_go_cv%%[!0-9a-fA-F]*}
-          case "$_go_cv" in
-            '') ;;
-            *) [ "${#_go_cv}" = "64" ] && _go_local="$_go_cv" ;;
-          esac
-          ;;
-      esac
-      [ -n "$_go_local" ] || _go_local=$(sha256_of "$_go_final")
+      _go_local=$(sha256_of "$_go_final")
     fi
     # 最新判断（哈希比对，跳过则免下载）：本地文件与远程 sha256 一致即跳过。
     # 取不到远程 hash（非 GitHub 源 / 设备无 sha256 工具）就放弃比对，宁可重下，
-    # 也不误报「最新」。已下载那份 hash 会持久化，下次启动无需重复抓取。
+    # 也不误报「最新」。本地文件哈希每次现算，不依赖旁路缓存文件。
     if [ -n "$_go_hash" ] && [ -n "$_go_local" ] && [ "$_go_hash" = "$_go_local" ]; then
       _go_found=$((_go_found + 1))
-      _go_cache_lines="$_go_cache_lines
-sha256(${_go_name})=${_go_hash}"
       echo "最新: $_go_name（sha256=$_go_hash 与本地一致，跳过下载）" >> "$GEO_LOG"
       geo_emit "downloading" "$(($_go_idx * 100 / 3))" "$_go_base" 0 "$_go_name ($_go_idx/3) · 已是最新" ""
       continue
@@ -2404,8 +2390,6 @@ sha256(${_go_name})=${_go_hash}"
         _go_fail="$_go_fail $_go_name"
       else
         echo "OK: $_go_name" >> "$GEO_LOG"
-        _go_cache_lines="$_go_cache_lines
-sha256(${_go_name})=${_go_local}"
       fi
     else
       rm -f "$_go_tmp"
@@ -2414,8 +2398,6 @@ sha256(${_go_name})=${_go_local}"
     fi
     geo_emit "downloading" "$(($_go_idx * 100 / 3))" "$_go_base" 0 "" ""
   done
-  # 把本轮结果落盘为下次的本地指纹缓存（无空行、最多 3 行）
-  printf '%s\n' "$_go_cache_lines" | sed '/^$/d' > "$GEO_CACHE" 2>/dev/null
   # 三个文件全部「哈希一致跳 download」→ 界面显示「已是最新，无需更新」。
   # 必须先于 done 分支判断：全最新时 _go_fail 也必然为空，否则会误报成 done。
   if [ "$_go_found" = "3" ]; then

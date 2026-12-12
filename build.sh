@@ -155,6 +155,7 @@ if [ "${SKIP_TESTS:-0}" != "1" ]; then
   # 采样点够 2 个才画 sparkline。真机「一直 0B/s、没有心电图」就是这三条漏了。
   node bench/test-traffic-card.mjs || { echo "  ✗ 实时流量卡回归失败"; exit 1; }
   sh bench/test-panel-download.sh || { echo "  ✗ 本地面板下载回归失败"; exit 1; }
+  sh bench/test-geo-local-hash.sh || { echo "  ✗ Geo 本地哈希回归失败"; exit 1; }
   # 真渲染（jsdom + esbuild）：缺依赖时脚本自己 SKIP（exit 0），不会挡住出包
   node bench/test-ui-render.mjs || { echo "  ✗ WebUI 真渲染回归失败"; exit 1; }
 fi
