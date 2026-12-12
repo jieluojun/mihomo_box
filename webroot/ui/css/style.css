@@ -648,8 +648,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
   #hero .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ---------- .lead：出口 IP / 实时流量 卡的通用版式 ----------
-   左侧 44px 圆角色块图标 + 中间主数据 + 右侧圆形动作钮。 */
+/* ---------- .lead：出口 IP / 实时流量卡的内容布局 ---------- */
 .lead { display: flex; gap: 13px; align-items: center; width: 100%; }
 .li {
   width: 44px; height: 44px; border-radius: 15px;
@@ -712,8 +711,7 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .rf:active { color: var(--accent); }
 
 /* 国内 / 国外出口 IP：上下两行呈现 IP 与运营商，刷新钮垂直居中靠右 */
-.egress-ip-card .egress-layout { display: grid; grid-template-columns: 44px minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 0; }
-.egress-ip-card .egress-icon { width: 44px; height: 44px; }
+.egress-ip-card .egress-layout { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 0; }
 .egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 0; }
 .egress-ip-card .egress-row { min-width: 0; display: grid; gap: 3px; }
 .egress-ip-card .egress-ip-line,

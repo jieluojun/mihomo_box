@@ -2934,7 +2934,6 @@ function renderDashboard(el) {
       } finally { rf.disabled = false; rf.classList.remove('spin'); }
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
-      h('div', { class: 'li blue egress-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>' }),
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       rf));
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
@@ -2967,7 +2966,6 @@ function renderDashboard(el) {
       + '<path class="spark-line" fill="none" stroke="#0A7CFF" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
       + '</svg>' });
     trafficCard.append(h('div', { class: 'lead' },
-      h('div', { class: 'li orange', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' }),
       h('div', { class: 'm' },
         h('div', { class: 'traffic-title-row' },
           h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }), tagConns),
