@@ -384,6 +384,7 @@ const strip = (src) => {
   ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
   ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
   ok(corePage.includes("text: 'GEO'") && corePage.includes("text: '本地面板'"), 'GEO 与本地面板使用统一卡片标题');
+  ok(corePage.includes("font-size:13px;color:var(--text-2);line-height:1.55"), 'GEO 标题下方说明使用本地面板地址的暗色字体');
   ok(corePage.includes("text: '下载路径：'") && corePage.includes('panelPath, style:'), '本地面板路径单独成行并支持长路径换行');
   const configPage = sources.get('pages-config.js') || '';
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');

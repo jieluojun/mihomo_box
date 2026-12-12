@@ -519,7 +519,9 @@ export function renderCore(el) {
   const geoBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新 Geo 数据', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => runGeoDownload() });
   geo.append(
     h('div', { class: 'card-head' }, h('h3', { text: 'GEO' })),
-    h('div', { class: 'f-label' }, '预下载 geoip / geosite / mmdb', h('div', { class: 'f-desc', text: '启动时不会自动下载，需要 Geo 时在此手动获取；文件保存在工作目录' })),
+    h('div', { style: 'font-size:13px;color:var(--text-2);line-height:1.55' },
+      '预下载 geoip / geosite / mmdb',
+      h('div', { style: 'font:inherit;color:inherit', text: '启动时不会自动下载，需要 Geo 时在此手动获取；文件保存在工作目录' })),
     h('div', { style: 'margin-top:10px' }, geoBtn));
   el.append(geo);
 
