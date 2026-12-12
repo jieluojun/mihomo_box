@@ -689,7 +689,8 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-tab { min-width:76px; padding:6px 12px; border:0; border-radius:9px; background:transparent; color:var(--text-2); font:inherit; font-size:13px; }
 .zconn-tab.active { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.14); }
 .zconn-control-row { display:flex; align-items:center; gap:6px; min-width:0; }
-.zconn-select { height:38px; min-width:0; padding:0 30px 0 12px; border:1px solid var(--sep); border-radius:10px; background:var(--fill); color:var(--text); font:inherit; font-size:13px; }
+.zconn-select { height:38px; min-width:0; padding:0 10px 0 13px; border:0; border-radius:12px; background:var(--fill); color:var(--text); font:600 13.5px var(--font); }
+.zconn-select .sv { flex:1; min-width:0; text-align:left; }
 .zconn-control-row > .zconn-select:first-child { flex:1; }
 .zconn-select.zconn-inbound { flex:0 0 34%; }
 .zconn-icon-btn { width:38px; height:38px; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text); }

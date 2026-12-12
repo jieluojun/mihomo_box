@@ -1150,9 +1150,9 @@ async function openDashboardConnections() {
   const activeTab = h('button', { type: 'button', class: 'zconn-tab active', text: '活跃 0' });
   const allTab = h('button', { type: 'button', class: 'zconn-tab', text: '全部' });
   tabs.append(activeTab, allTab);
-  const sort = h('select', { class: 'zconn-select', 'aria-label': '排序字段' },
-    h('option', { value: 'host', text: '主机' }), h('option', { value: 'time', text: '连接时间' }),
-    h('option', { value: 'download', text: '下载量' }), h('option', { value: 'upload', text: '上传量' }));
+  const sort = selectCtl([['host', '主机'], ['time', '连接时间'], ['download', '下载量'], ['upload', '上传量']], 'host', { title: '排序字段' });
+  sort.classList.add('zconn-select');
+  sort.setAttribute('aria-label', '排序字段');
   let descending = true, paused = false, hideMatches = false, connections = [];
   const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
   const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
@@ -1161,7 +1161,9 @@ async function openDashboardConnections() {
   const pauseBtn = mkButton('', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
   const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
   const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, settingsBtn, filterBtn, pauseBtn, closeAllBtn);
-  const inbound = h('select', { class: 'zconn-select zconn-inbound', 'aria-label': '筛选入站' }, h('option', { value: '', text: '全部' }));
+  const inbound = selectCtl([['', '全部']], '', { title: '筛选入站' });
+  inbound.classList.add('zconn-select', 'zconn-inbound');
+  inbound.setAttribute('aria-label', '筛选入站');
   const search = h('input', { type: 'search', class: 'zconn-search', placeholder: '搜索 | Regex', 'aria-label': '搜索连接（支持正则）' });
   const clear = h('button', { type: 'button', class: 'zconn-clear', text: '×', title: '清除搜索' });
   const searchBox = h('div', { class: 'zconn-search-box' }, h('span', { class: 'zconn-search-icon', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>') }), search, clear);
@@ -1221,7 +1223,7 @@ async function openDashboardConnections() {
   const refresh = async () => {
     if (busy || paused || !close.isCurrent()) return;
     busy = true;
-    try { const result = await getConnections(); if (close.isCurrent()) { connections = Array.isArray(result?.connections) ? result.connections : []; activeTab.textContent = `活跃 ${connections.length}`; allTab.textContent = `全部 ${connections.length}`; const names = [...new Set(connections.map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort(); const old = inbound.value; inbound.replaceChildren(h('option', { value: '', text: '全部' }), ...names.map(n => h('option', { value: n, text: n }))); if (names.includes(old)) inbound.value = old; renderRows(); } }
+    try { const result = await getConnections(); if (close.isCurrent()) { connections = Array.isArray(result?.connections) ? result.connections : []; activeTab.textContent = `活跃 ${connections.length}`; allTab.textContent = `全部 ${connections.length}`; const names = [...new Set(connections.map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort(); const old = inbound.value; inbound.setOptions([['', '全部'], ...names.map(n => [n, n])]); inbound.value = names.includes(old) ? old : ''; renderRows(); } }
     catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
     finally { busy = false; }
   };
