@@ -3342,7 +3342,7 @@ function ensureSrcEditor() {
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
-    validBadge.textContent = state.cfgError ? 'YAML 错误' : 'YAML 合法';
+    validBadge.textContent = state.cfgError ? 'YAML 错误' : 'YAML 合规';
     validBadge.title = state.cfgError || '';
   };
   // 行号同步：行数只在内容变化时重算；滚动路径 O(1) 仅跟 scrollTop。
