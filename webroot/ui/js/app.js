@@ -3771,7 +3771,7 @@ function coreManagementCard() {
   const body = h('div', {});
   body.hidden = !toolsCoreOpen;
   let toggleBtn;
-  const head = h('div', { class: 'card-head' }, h('h3', { text: '内核管理' }),
+  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理' }),
     (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
   const setCoreOpen = open => {
     toolsCoreOpen = !!open;

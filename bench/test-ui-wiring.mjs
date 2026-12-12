@@ -349,7 +349,7 @@ const strip = (src) => {
      && css.includes('html[data-theme="dark"] #themeBtn .i-sun'), 'CSS 应按 data-theme 交叉切换日/月图标');
 }
 
-// ---------- 7. 内核管理作为工具页折叠卡内联显示 ----------
+// ---------- 7. 资源管理作为工具页折叠卡内联显示 ----------
 {
   const app = sources.get('app.js');
   ok(/function coreManagementCard\(\)/.test(app), '应有 coreManagementCard()');
@@ -360,6 +360,10 @@ const strip = (src) => {
   ok(idxAnchor > idxUse, '内核管理卡应排在锚点管理卡之前');
   ok(/if \(toolsCoreOpen && !body.childElementCount\) renderCore\(body\)/.test(app.slice(idxCard, idxCard + 1200)), '展开内核管理卡时在卡内渲染管理页面');
   ok(app.includes("h3', { text: '锚点管理' })"), '锚点面板标题改为锚点管理');
+  ok(app.includes("h3', { text: '资源管理' })"), '内核卡片标题改为资源管理');
+  const corePage = sources.get('pages-core.js') || '';
+  ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
+  ok(corePage.includes("text: '下载本地面板'"), '资源管理内含本地面板下载入口');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

@@ -11,7 +11,7 @@
 //   · 主页：hero + 波浪开关（WAVE_PATH 真的画出来）+ 出口 IP / 流量 / 模式卡
 //     + 快捷四键，且首屏骨架被真实内容替换干净；
 //   · 配置页：.cg.config-grid 的 13 个入口，且都是 <button>（键盘可达）；
-//   · 工具页：最上面的「内核管理」入口卡；
+//   · 工具页：顶部「资源管理」折叠卡；
 //   · 代理页：延迟分布概览卡（#proxies-overview 四色横条 + 图例）。
 //
 // 依赖 jsdom + esbuild，缺任何一个就打印提示并跳过（exit 0），
@@ -268,17 +268,20 @@ okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有�
 // ---------- 5. 工具页 ----------
 window.navTo && window.navTo('page-tools');
 await tick(600);
-const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '内核管理');
-ok(!!coreCard, '工具页应有「内核管理」折叠卡');
+const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '资源管理');
+ok(!!coreCard, '工具页应有「资源管理」折叠卡');
 const coreBody = coreCard?.querySelector('.card-head')?.nextElementSibling;
-ok(!!coreBody?.hidden, '内核管理卡初始应收起');
-okEq(qa('#page-tools .card.xp.top').length, 0, '内核管理不再使用跳转式入口卡');
+ok(!!coreBody?.hidden, '资源管理卡初始应收起');
+okEq(qa('#page-tools .card.xp.top').length, 0, '资源管理不再使用跳转式入口卡');
 okEq(txt([...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '锚点管理')), '锚点管理', '锚点卡片标题应为锚点管理');
 if (coreCard) {
   const toggle = coreCard.querySelector('.card-head button');
   toggle?.click();
-  ok(coreBody && !coreBody.hidden, '点击内核管理卡头后应展开');
-  ok(/内核三选一|下载加速/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
+  ok(coreBody && !coreBody.hidden, '点击资源管理卡头后应展开');
+  ok(/内核三选一/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
+  ok(txt(coreBody).includes('下载本地面板'), '资源管理底部提供本地面板下载');
+  ok(!txt(coreBody).includes('环境自检'), '内核管理页面不再显示环境自检');
+  ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '移除下载加速与 Geo 数据标题');
 }
 okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp 内核卡');
 

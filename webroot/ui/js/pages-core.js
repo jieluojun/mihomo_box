@@ -1,7 +1,8 @@
 // ============================================================
 // 内核管理：下载 / 切换 / 导入 / Geo 数据
 // ============================================================
-import { h, state, badge, note, groupTitle, card, ntoast, confirmSheet, openSheet, closeSheet, setSheetFooter, cmdline, switchCtl, shell, uiToast, parseJsonLoose, REMOTE } from './core.js';
+import { h, state, badge, note, groupTitle, card, ntoast, confirmSheet, openSheet, closeSheet, setSheetFooter, cmdline, switchCtl, shell, uiToast, parseJsonLoose, REMOTE, WORKDIR } from './core.js';
+import { restartService } from './mihomo-api.js';
 
 let busyFlag = false;
 function busy(v, msg) {
@@ -53,7 +54,6 @@ const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 
 function mirrorCard() {
   const c = card();
-  c.append(h('div', { class: 'card-head' }, h('h3', { text: '下载加速镜像' }), badge('内核下载用', 'b')));
 
   // 会话级缓存：重进内核页直接渲染，避免「加载中…」占位引起的跳动
   let currentKey = (mirrorCache && mirrorCache.key) || 'direct';
@@ -336,7 +336,6 @@ export function renderCore(el) {
   el.append(note('内核三选一：<b>liuran001/mihomo</b>（Smart 策略组 + eBPF 入站）、<b>jieluojun/mihomo</b>（liuran001 分支 + 钉钉直连参数支持）或 <b>MetaCubeX/mihomo 官方</b>。切换内核会自动重启运行中的服务。下载需要网络。'));
 
   // ---------- 下载加速镜像 ----------
-  el.append(groupTitle('下载加速'));
   el.append(mirrorCard());
 
   const coreChoices = [{
@@ -516,7 +515,6 @@ export function renderCore(el) {
   }
 
   // ---------- Geo 数据 ----------
-  el.append(groupTitle('Geo 数据'));
   const geo = card();
   const geoBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新 Geo 数据', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => runGeoDownload() });
   geo.append(
@@ -524,18 +522,37 @@ export function renderCore(el) {
     h('div', { style: 'margin-top:10px' }, geoBtn));
   el.append(geo);
 
-  // ---------- 自检 ----------
-  el.append(groupTitle('环境'));
-  const env = card();
-  const envBox = h('pre', { class: 'logbox', text: '点击「环境自检」查看设备内核与 cgroup 支持情况（用于 eBPF 入站判断）…' });
-  const envBtn = h('button', { class: 'btn sm', text: '环境自检', dataset: { busy: '1', busytemp: '检测中…' }, onclick: async () => {
-    busy(true);
-    const r = await cmdline('check-env');
-    envBox.textContent = (r.stdout || '').trim() || (r.stderr || '无输出');
-    busy(false);
+  // ---------- 本地面板下载 ----------
+  // Mihomo 会在启动时按 external-ui-url 下载面板；通过当前保存配置的重启来触发，
+  // 不额外实现一套不一致的下载器。草稿未保存时拒绝执行，避免使用旧 URL/目录。
+  const panelDownload = card();
+  const panelUrl = String(state.cfg['external-ui-url'] || '').trim();
+  const panelDir = String(state.cfg['external-ui'] || 'ui').trim();
+  const panelPath = panelDir.startsWith('/') ? panelDir : `${WORKDIR}/${panelDir || 'ui'}`;
+  panelDownload.append(
+    h('div', { class: 'f-label' }, '按当前 Mihomo 配置下载外部面板',
+      h('div', { class: 'f-desc', text: `保存目录：${panelPath}` })),
+    h('div', { class: 'f-desc', style: 'margin-top:6px;word-break:break-all', text: panelUrl || '未配置 external-ui-url' }));
+  const panelBtn = h('button', { class: 'btn pri sm', text: '下载本地面板', onclick: () => {
+    if (busyFlag || panelBtn.disabled) return;
+    if (state.dirty) { uiToast('配置有未保存的修改，请先保存后再下载本地面板'); return; }
+    if (!panelUrl || !panelDir) { uiToast('请先在配置中设置 external-ui-url 和 external-ui'); return; }
+    try { const u = new URL(panelUrl); if (!['http:', 'https:'].includes(u.protocol)) throw new Error(); }
+    catch (_) { uiToast('external-ui-url 不是有效的 HTTP(S) 地址'); return; }
+    confirmSheet('下载本地面板',
+      `将重启 Mihomo，并按当前配置从 external-ui-url 下载面板到 ${panelPath}。继续吗？`,
+      '重启并下载', async () => {
+        panelBtn.disabled = true;
+        try {
+          await restartService();
+          uiToast('已触发本地面板下载；Mihomo 重启后会按配置获取面板');
+          await refresh();
+        } catch (e) { uiToast('触发面板下载失败：' + (e?.message || String(e)), 4500); }
+        finally { panelBtn.disabled = false; }
+      });
   } });
-  env.append(envBox, h('div', { style: 'height:10px' }), envBtn);
-  el.append(env);
+  panelDownload.append(h('div', { style: 'margin-top:10px' }, panelBtn));
+  el.append(panelDownload);
 
   async function refresh() { if (window.refreshStatus) await window.refreshStatus(); renderCore(el); }
 
