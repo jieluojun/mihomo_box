@@ -347,7 +347,7 @@ export function renderCore(el) {
     features: [['Smart 策略组', 'p'], ['eBPF 入站', 'p'], ['钉钉直连', 'o']],
     exists: st.jieluojun_exists, ver: st.jieluojun_ver,
     current: cur === 'jieluojun',
-    downloads: [['下载 / 更新最新版', 'jieluojun'], ['自定义链接…', 'custom-jieluojun']],
+    downloads: [['下载 / 更新内核', 'jieluojun']],
   }, {
     key: 'liuran001',
     name: 'liuran001/mihomo 分支内核',
@@ -355,7 +355,7 @@ export function renderCore(el) {
     features: [['Smart 策略组', 'p'], ['eBPF 入站', 'p']],
     exists: st.liuran001_exists, ver: st.liuran001_ver,
     current: cur === 'liuran001',
-    downloads: [['下载 / 更新最新版', 'liuran001'], ['自定义链接…', 'custom-liuran001']],
+    downloads: [['下载 / 更新内核', 'liuran001']],
   }, {
     key: 'official',
     name: 'MetaCubeX 官方内核',
@@ -363,7 +363,7 @@ export function renderCore(el) {
     features: [['官方维护', 'b']],
     exists: st.official_exists, ver: st.official_ver,
     current: cur === 'official',
-    downloads: [['下载 / 更新最新版', 'official'], ['自定义链接…', 'custom-official']],
+    downloads: [['下载 / 更新内核', 'official']],
   }];
   el.append(coreCard(coreChoices.find(o => o.key === cur) || coreChoices[0]));
 
@@ -517,6 +517,7 @@ export function renderCore(el) {
   const geo = card();
   const geoBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新 Geo 数据', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => runGeoDownload() });
   geo.append(
+    h('div', { class: 'card-head' }, h('h3', { text: 'GEO' })),
     h('div', { class: 'f-label' }, '预下载 geoip / geosite / mmdb', h('div', { class: 'f-desc', text: '启动时不会自动下载，需要 Geo 时在此手动获取；文件保存在工作目录' })),
     h('div', { style: 'margin-top:10px' }, geoBtn));
   el.append(geo);
@@ -529,8 +530,9 @@ export function renderCore(el) {
   const panelDir = String(state.cfg['external-ui'] || 'ui').trim();
   const panelPath = panelDir.startsWith('/') ? panelDir : `${WORKDIR}/${panelDir || 'ui'}`;
   panelDownload.append(
-    h('div', { class: 'f-label' }, '本地面板',
-      h('div', { class: 'f-desc', text: `下载地址：${panelUrl || '未配置'}\n保存路径：${panelPath}` })));
+    h('div', { class: 'card-head' }, h('h3', { text: '本地面板' })),
+    h('div', { class: 'f-label' },
+      h('div', { class: 'f-desc', text: `下载地址：${panelUrl || '未配置'}\n下载路径：\n${panelPath}` })));
   const panelBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新本地面板', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => {
     if (state.dirty) { uiToast('配置有未保存的修改，请先保存后再下载本地面板'); return; }
     if (!panelUrl || !panelDir) { uiToast('请先在配置中设置 external-ui-url 和 external-ui'); return; }
@@ -565,16 +567,10 @@ export function renderCore(el) {
 
     const btnRow = h('div', { style: 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap' });
     o.downloads.forEach(([label, src]) => {
-      if (src.startsWith('custom')) {
-        const which = src.slice('custom-'.length);   // custom-liuran001 / custom-jieluojun / custom-official
-        const localRow = h('div', { class: 'core-import-actions', style: 'display:flex;gap:8px;flex-wrap:nowrap;max-width:100%' },
-          h('button', { class: 'btn sm', text: label, onclick: () => customDownload(which) }),
-          h('button', { class: 'btn sm', text: '本地导入', disabled: busyFlag, dataset: { busy: '1', localImport: which }, onclick: () => openKernelPicker(which) }));
-        btnRow.append(localRow);
-      } else {
-        btnRow.append(h('button', { class: 'btn sm ok', text: label, dataset: { busy: '1' }, onclick: () => runDownload(src) }));
-      }
+      btnRow.append(h('button', { class: 'btn pri sm', text: label, dataset: { busy: '1' }, onclick: () => runDownload(src) }));
     });
+    btnRow.append(h('button', { class: 'btn sm', text: '本地导入', disabled: busyFlag,
+      dataset: { busy: '1', localImport: o.key }, onclick: () => openKernelPicker(o.key) }));
     c.append(btnRow);
     return c;
   }
@@ -591,8 +587,7 @@ export function renderCore(el) {
     const close = openSheet('安装 · ' + o.name,
       note('此内核尚未安装。请先下载或本地导入，完成后再选择切换；当前内核保持不变。'),
       h('div', { class: 'btn-grid keep2' },
-        h('button', { class: 'btn pri', text: '下载 / 更新最新版', onclick: () => { close(); runDownload(o.key); } }),
-        h('button', { class: 'btn', text: '自定义链接…', onclick: () => { close(); customDownload(o.key); } }),
+        h('button', { class: 'btn pri', text: '下载 / 更新内核', onclick: () => { close(); runDownload(o.key); } }),
         h('button', { class: 'btn', text: '本地导入', dataset: { localImport: o.key }, onclick: () => { close(); openKernelPicker(o.key); } })));
     setSheetFooter(h('button', { class: 'btn', text: '取消', onclick: close }));
   }
@@ -615,6 +610,17 @@ export function renderCore(el) {
             h('div', { class: 'li-sub', text: `${o.key === cur ? '当前选择 · ' : ''}${o.exists ? '已安装' : '未安装'}${o.ver ? ' · ' + o.ver : ''}` })));
         list.append(row);
       });
+      const customRow = h('button', { type: 'button', class: `opt ${picked === 'custom' ? 'on' : ''}`, dataset: { coreChoice: 'custom' },
+        style: 'width:100%;text-align:left;color:inherit;background:transparent;border:0;font:inherit',
+        disabled: submitting, onclick: () => { if (!submitting) { picked = 'custom'; renderOptions(); } } },
+        h('span', { class: 'radio' }), h('div', { class: 'li-main' },
+          h('div', { class: 'li-title', text: '自定义内核' }), h('div', { class: 'li-sub', text: '输入内核下载链接并安装' })));
+      list.append(customRow);
+      if (picked === 'custom') {
+        apply.textContent = '输入链接并下载';
+        hint.textContent = '输入自定义内核下载链接，下载后安装到当前内核类型。';
+        return;
+      }
       const o = coreChoices.find(x => x.key === picked);
       apply.textContent = !o.exists ? '下载安装' : picked === cur ? '确定' : '确认切换';
       hint.textContent = !o.exists ? '此内核尚未安装，请先下载或本地导入。' : picked === cur ? '当前已选择此内核，不会重复重启。' :
@@ -624,6 +630,7 @@ export function renderCore(el) {
     };
     apply.onclick = async () => {
       if (submitting || busyFlag || !close.isCurrent()) return;
+      if (picked === 'custom') { close(); customDownload(cur); return; }
       const o = coreChoices.find(x => x.key === picked);
       if (picked === cur && o.exists) { close(); return; }
       if (!o.exists) { close(); showCoreInstall(o); return; }

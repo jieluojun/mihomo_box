@@ -287,7 +287,11 @@ if (coreCard) {
   ok(/内核三选一/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
   ok(txt(coreBody).includes('下载 / 更新本地面板'), '资源管理底部提供本地面板下载');
   ok(!txt(coreBody).includes('环境自检'), '内核管理页面不再显示环境自检');
-  ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '移除下载加速与 Geo 数据标题');
+  ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === 'GEO'), 'GEO 卡片显示统一粗体标题');
+  ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === '本地面板'), '本地面板卡片显示统一粗体标题');
+  ok(/下载路径：\s+\//.test(txt(coreBody)), '本地面板下载路径单独换行显示');
+  ok(!txt(coreBody).includes('保存路径：'), '本地面板不再使用保存路径标签');
+  ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '资源管理不显示镜像或 Geo 卡片标题');
 }
 okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp 内核卡');
 
