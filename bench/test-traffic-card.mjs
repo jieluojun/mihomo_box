@@ -28,6 +28,7 @@ const src = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/app.js'), 'utf8');
 let pass = 0;
 const fails = [];
 const ok = (cond, name) => { if (cond) pass++; else fails.push(name); };
+ok(src.includes("join(' ') || '—'") && src.includes("el.textContent = '—'"), '出口 IP 查询期间运营商/地区显示横线占位');
 
 // 按花括号配对抽出函数体（源码里函数之间没有同名定义）
 function pickFn(name) {
