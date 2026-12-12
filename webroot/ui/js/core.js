@@ -4672,7 +4672,7 @@ export async function saveConfig({ silent, restart = false, afterWrite, requireR
       // 备份与写盘合成一次执行桥往返（见 writeB64 的 prelude）：
       // 「代理模式」切换这类操作本来就要 3~4 趟桥往返，每趟慢设备 200~400ms，
       // 能并进同一趟就别串成一趟。
-      backupCmd = `mkdir -p "${WORKDIR}/backup"; cp "${CONFIG_PATH}" "${WORKDIR}/backup/config-${stamp}.yaml" 2>/dev/null; ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | tail -n +8 | xargs rm -f 2>/dev/null`;
+      backupCmd = `mkdir -p "${WORKDIR}/backup"; cp "${CONFIG_PATH}" "${WORKDIR}/backup/自动备份-${stamp}.yaml" 2>/dev/null`;
     }
     const writeStarted = performance.now();
     const r = await writeText(CONFIG_PATH, text, backupCmd ? { prelude: backupCmd } : {});

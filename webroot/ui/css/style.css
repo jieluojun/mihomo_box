@@ -901,6 +901,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .backup-list { display: flex; flex-direction: column; gap: 8px; white-space: normal; word-break: normal; }
 .backup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .backup-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .backup-row .btn { flex: none; }
 /* 每行日志独立成卡，仅作用于主页，不影响配置/诊断文本框。 */
 .dashboard-logbox > div {
