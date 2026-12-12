@@ -5,7 +5,7 @@ import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
 // Mihomo Box WebUI — 主程序
 // ============================================================
-import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave } from './core.js';
+import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave, marqueeText, observeMarqueeText } from './core.js';
 import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnEscape } from './core.js';
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
 import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules } from './pages-flow.js';
@@ -1041,8 +1041,10 @@ function paintDashboardEgress(pair) {
     const region = row.querySelector('.egress-region');
     ip.textContent = info && info.ip ? info.ip : '检测失败';
     ip.classList.toggle('pending', !(info && info.ip));
-    isp.textContent = info && info.isp ? info.isp : '—';
-    region.textContent = info && info.region ? info.region : '';
+    isp.querySelector('.marquee-text').textContent = info && info.isp ? info.isp : '—';
+    region.querySelector('.marquee-text').textContent = info && info.region ? info.region : '';
+    observeMarqueeText(isp);
+    observeMarqueeText(region);
   }
 }
 
@@ -2853,8 +2855,8 @@ function renderDashboard(el) {
         h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
           h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
         h('div', { class: 'egress-detail-line' },
-          h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' }),
-          h('span', { class: 'egress-region', text: info?.region || '' })));
+          marqueeText(info ? (info.isp || '—') : '', 'egress-isp'),
+          marqueeText(info?.region || '', 'egress-region')));
     };
     const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
@@ -2870,6 +2872,7 @@ function renderDashboard(el) {
       h('div', { class: 'li blue egress-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>' }),
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       rf));
+    exitIpCard.querySelectorAll('.egress-detail-line .marquee').forEach(observeMarqueeText);
     if (running && !DEMO) setTimeout(() => {
       if (exitIpCard.isConnected) void refreshDashboardEgress();
     }, 500);
