@@ -784,9 +784,9 @@ function renderShell(el) {
   const toolbar = h('div', { class: 'proxy-toolbar' }, h('div', { class: 'proxy-summary' }));
   if (slot) {
     slot.innerHTML = '';
-    slot.append(testAllBtn, diagBtn, menuWrap);
+    slot.append(menuWrap, diagBtn, testAllBtn);
   } else {
-    toolbar.append(h('div', { class: 'proxy-toolbar-right' }, testAllBtn, diagBtn, menuWrap));
+    toolbar.append(h('div', { class: 'proxy-toolbar-right' }, menuWrap, diagBtn, testAllBtn));
   }
   // 顶部概览卡（延迟分布）在组列表之前：先给一眼总体健康度，再逐组挑节点。
   const overview = h('div', { id: 'proxies-overview' },
