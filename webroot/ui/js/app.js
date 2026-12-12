@@ -3360,10 +3360,11 @@ function ensureSrcEditor() {
   let lastTop = 0;
   // 全局草稿接口保留输入中的文本；160ms 合并校验，点别处/保存时同步完成校验。
   area.addEventListener('input', () => {
-    if (!undoGroupTimer) recordUndo(lastUndoValue);
+    if (!undoGroupTimer) recordUndo(lastUndoValue, lastUndoSelection);
     clearTimeout(undoGroupTimer);
     undoGroupTimer = setTimeout(() => { undoGroupTimer = 0; }, 650);
     lastUndoValue = area.value;
+    rememberUndoSelection();
     editConfigSource(area.value); syncGutter(true); if (srcEditor.syncUndo) srcEditor.syncUndo();
   });
   area.addEventListener('change', () => { flushSrcEditor(); flushConfigSource(); });
@@ -3375,10 +3376,15 @@ function ensureSrcEditor() {
   area.value = state.raw || '';
   const undoHistory = [];
   let lastUndoValue = area.value, undoGroupTimer = 0;
-  const recordUndo = (previous) => {
-    if (!undoHistory.length || undoHistory[undoHistory.length - 1] !== previous) undoHistory.push(previous);
+  let lastUndoSelection = { start: area.selectionStart || 0, end: area.selectionEnd || 0, top: area.scrollTop, left: area.scrollLeft };
+  const currentUndoSelection = () => ({ start: area.selectionStart || 0, end: area.selectionEnd || 0, top: area.scrollTop, left: area.scrollLeft });
+  const rememberUndoSelection = () => { lastUndoSelection = currentUndoSelection(); };
+  const recordUndo = (previous, selection = currentUndoSelection()) => {
+    if (!undoHistory.length || undoHistory[undoHistory.length - 1].value !== previous)
+      undoHistory.push({ value: previous, ...selection });
     if (undoHistory.length > 100) undoHistory.shift();
   };
+  ['select', 'keyup', 'click', 'touchend'].forEach(type => area.addEventListener(type, rememberUndoSelection));
   syncGutter(true);
 
   // 整理字段顺序 / 上传配置文件
@@ -3425,9 +3431,15 @@ function ensureSrcEditor() {
     onclick: () => {
       clearTimeout(undoGroupTimer); undoGroupTimer = 0;
       const previous = undoHistory.pop();
-      if (previous == null) return;
-      area.value = previous; lastUndoValue = previous;
-      editConfigSource(previous); flushConfigSource();
+      if (!previous) return;
+      area.value = previous.value; lastUndoValue = previous.value;
+      editConfigSource(previous.value); flushConfigSource();
+      try { area.focus({ preventScroll: true }); } catch (_) { area.focus(); }
+      const start = Math.max(0, Math.min(previous.start, area.value.length));
+      const end = Math.max(start, Math.min(previous.end, area.value.length));
+      area.setSelectionRange(start, end);
+      area.scrollTop = previous.top; area.scrollLeft = previous.left;
+      rememberUndoSelection();
       syncGutter(true); syncUndo();
       uiToast('已回退上一步修改');
     }
