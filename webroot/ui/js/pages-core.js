@@ -65,9 +65,7 @@ function mirrorCard() {
       type: 'text', placeholder: 'https://gh.xxxx.com/（以 / 结尾）',
       value: currentCustom, style: 'width:100%',
     });
-    const customWrap = h('div', { style: 'margin-top:10px' },
-      h('div', { class: 'f-desc', style: 'margin-bottom:6px', text: '自定义加速前缀，留空则等同直连 GitHub' }),
-      customInput);
+    const customWrap = h('div', { style: 'margin-top:10px' }, customInput);
     const listBox = h('div', { class: 'optlist' });
 
     function renderList() {
