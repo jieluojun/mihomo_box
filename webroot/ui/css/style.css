@@ -701,13 +701,11 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .egress-ip-card .egress-layout { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 110px; }
 .egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 0; }
 .egress-ip-card .egress-row { min-width: 0; display: grid; gap: 3px; }
-.egress-ip-card .egress-ip-line,
-.egress-ip-card .egress-provider-line { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-.egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 15px; font-weight: 650; }
+.egress-ip-card .egress-ip-line { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 15px; font-weight: 650; white-space: nowrap; }
 .egress-ip-card .egress-ip { min-width: 0; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .egress-ip-card .egress-ip.pending { color: var(--text-3); font-size: 15px; font-weight: 500; }
-.egress-ip-card .egress-provider-label { flex: none; color: var(--text-3); font-size: 11px; }
-.egress-ip-card .egress-isp { min-width: 0; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
+.egress-ip-card .egress-isp { min-width: 0; color: var(--text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .egress-ip-card .egress-region { color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
 
 /* 实时流量：下载/上传两个数字 + 右侧 sparkline */

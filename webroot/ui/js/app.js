@@ -2851,8 +2851,7 @@ function renderDashboard(el) {
       const info = cachedPair && cachedPair[key];
       return h('div', { class: 'egress-row', dataset: { egress: key } },
         h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
-          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
-        h('div', { class: 'egress-provider-line' },
+          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' }),
           h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' })),
         h('div', { class: 'egress-region', text: info?.region || '' }));
     };
