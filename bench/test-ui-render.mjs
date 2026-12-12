@@ -303,6 +303,7 @@ await tick(700);
 okGt(qa('#page-proxies .proxy-controls').length, 0, '代理页应渲染控制栏');
 okEq(qa('#page-proxies .proxy-view-tabs > button:not(.proxy-update-all)').length, 2, '代理页控制栏应有代理组与代理提供商视图');
 ok(!!q('#page-proxies .proxy-mode-select.selctl'), '代理模式应使用模块面板自绘选择器');
+okEq(qa('#page-proxies .proxy-search-clear').length, 0, '代理搜索框不显示右侧清除叉号');
 okGt(qa('#page-proxies .proxy-search-box.zconn-search-box').length, 0, '代理搜索框应使用连接筛选同款搜索外观');
 okGt(qa('#page-proxies .proxy-search').length, 0, '代理页控制栏应提供搜索框');
 okGt(qa('#page-proxies .proxy-toggle-all').length, 0, '代理页控制栏应提供全部展开/收起切换操作');

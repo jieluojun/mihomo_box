@@ -2512,3 +2512,5 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-controls .proxy-search-mode svg{width:15px;height:15px}
 .proxy-controls .proxy-search-clear{z-index:2}
 @media(max-width:700px){.proxy-controls .proxy-mode-select{width:84px;min-width:84px;height:38px;padding:0 10px}.proxy-controls .proxy-search-box{flex-basis:100px}}
+.proxy-controls .proxy-search{padding-right:10px}
+.proxy-controls .proxy-mode-select:active{background:var(--fill-2)}

@@ -864,8 +864,7 @@ function renderShell(el) {
   });
   const searchMode = h('button', { type: 'button', class: 'zconn-search-icon proxy-search-mode', title: '切换组/节点搜索', 'aria-label': '切换组/节点搜索' });
   const search = h('input', { type: 'search', class: 'proxy-search zconn-search', placeholder: '搜索代理组 | Regex', 'aria-label': '搜索代理组或节点' });
-  const clearSearch = h('button', { type: 'button', class: 'zconn-clear proxy-search-clear', text: '×', title: '清除搜索', 'aria-label': '清除搜索' });
-  const searchBox = h('div', { class: 'zconn-search-box proxy-search-box' }, searchMode, search, clearSearch);
+  const searchBox = h('div', { class: 'zconn-search-box proxy-search-box' }, searchMode, search);
   const syncSearchControls = () => {
     searchMode.innerHTML = proxySearchMode === 'groups'
       ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>'
@@ -900,7 +899,6 @@ function renderShell(el) {
     });
   };
   search.addEventListener('input', applySearch);
-  clearSearch.addEventListener('click', () => { search.value = ''; search.setCustomValidity(''); applySearch(); search.focus(); });
   const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
   toggleAll.addEventListener('click', () => {
     const groups = liveGroups(liveData);
