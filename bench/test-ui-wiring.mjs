@@ -342,6 +342,8 @@ const strip = (src) => {
   ok(app.includes('已关闭连接') && app.includes('zconn-group')
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
+  ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
+    && app.includes("pauseBtn.classList.remove('selected')"), '暂停状态显示播放图标且保持 Zashboard 的中性按钮外观');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }

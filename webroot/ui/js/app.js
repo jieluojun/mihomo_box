@@ -1338,7 +1338,14 @@ async function openDashboardConnections() {
     renderRows();
   };
   linkBtn.onclick = () => { quickFilterEnabled = !quickFilterEnabled; linkBtn.classList.toggle('selected', quickFilterEnabled); linkBtn.title = quickFilterEnabled ? '显示被搜索条件匹配的连接' : '隐藏被搜索条件匹配的连接'; linkBtn.setAttribute('aria-label', linkBtn.title); renderRows(); };
-  pauseBtn.onclick = () => { paused = !paused; pauseBtn.classList.toggle('selected', paused); pauseBtn.title = paused ? '恢复自动刷新' : '暂停自动刷新'; if (!paused) void refresh(); };
+  pauseBtn.onclick = () => {
+    paused = !paused;
+    pauseBtn.innerHTML = icon(paused ? '<path d="M8 5v14l11-7z"/>' : '<path d="M8 5v14M16 5v14"/>');
+    pauseBtn.title = paused ? '恢复自动刷新' : '暂停自动刷新';
+    pauseBtn.setAttribute('aria-label', pauseBtn.title);
+    pauseBtn.classList.remove('selected');
+    if (!paused) void refresh();
+  };
   activeTab.onclick = () => { viewMode = 'active'; tabMenu.hidden = true; syncTabs(); renderRows(); };
   allTab.onclick = () => { tabMenu.hidden = !tabMenu.hidden; };
   document.addEventListener('pointerdown', closeTabMenuOutside, true);
