@@ -349,16 +349,17 @@ const strip = (src) => {
      && css.includes('html[data-theme="dark"] #themeBtn .i-sun'), 'CSS 应按 data-theme 交叉切换日/月图标');
 }
 
-// ---------- 7. 内核入口卡挂在工具页最前 ----------
+// ---------- 7. 内核管理作为工具页折叠卡内联显示 ----------
 {
   const app = sources.get('app.js');
-  ok(/function coreEntryCard\(\)/.test(app), '应有 coreEntryCard()');
-  const idxCard = app.indexOf('function coreEntryCard()');
-  const idxUse = app.indexOf('el.append(coreEntryCard());');
-  ok(idxUse > idxCard, 'renderTools 里应调用 coreEntryCard()');
-  const idxAnchor = app.indexOf("groupTitle('锚点可视化");
-  ok(idxAnchor > idxUse, '内核入口卡应排在锚点卡之前（工具页最上面）');
-  ok(/navTo\('page-core'\)/.test(app.slice(idxCard, idxCard + 1200)), '内核入口卡应导航到 page-core');
+  ok(/function coreManagementCard\(\)/.test(app), '应有 coreManagementCard()');
+  const idxCard = app.indexOf('function coreManagementCard()');
+  const idxUse = app.indexOf('el.append(coreManagementCard());');
+  ok(idxUse > idxCard, 'renderTools 里应调用 coreManagementCard()');
+  const idxAnchor = app.indexOf("groupTitle('锚点管理");
+  ok(idxAnchor > idxUse, '内核管理卡应排在锚点管理卡之前');
+  ok(/if \(toolsCoreOpen && !body.childElementCount\) renderCore\(body\)/.test(app.slice(idxCard, idxCard + 1200)), '展开内核管理卡时在卡内渲染管理页面');
+  ok(app.includes("h3', { text: '锚点管理' })"), '锚点面板标题改为锚点管理');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

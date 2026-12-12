@@ -3267,7 +3267,7 @@ function renderDashboard(el) {
 // 两张大卡的展开状态：默认收起 —— 锚点面板会按锚点数量摊很长、浏览器访问卡的地址列表 +
 // 二维码占地也不小，默认收起工具页才一眼扫得完。存模块级变量而不是 DOM 上：工具页仍有
 // 整页重建的路径（内容代数变化），状态挂 DOM 会被重建冲掉，用户展开一次就自己合上了。
-let toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
+let toolsCoreOpen = false, toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
 
 // ================= 配置源码弹层（顶栏「配置源码」按钮） =================
 // 源码编辑器从「工具页里的一张折叠卡」提为全局单例：DOM 只建一次，反复开关弹层不丢
@@ -3764,24 +3764,27 @@ const syncToggleBtn = (btn, isOpen) => syncCollapseButton(btn, isOpen);
 
 PAGE_RENDER['page-tools'] = renderTools;
 
-// 工具页顶部的「内核管理」入口卡：一行摘要 + 进入子页。
-// 摘要取 state.status（与主页同源，不额外发请求）：当前内核名 / 版本 / 已安装数量。
-function coreEntryCard() {
-  const st = state.status || {};
-  const coreKey = currentCoreKey(st);
-  const coreName = currentCoreName(st);
-  const ver = compactCoreVersion(st.current_ver || st[coreKey + '_ver'] || '') || (st[coreKey + '_exists'] ? '已安装' : '未安装');
-  // 已安装数量：三个 *_exists 位
-  const installed = ['liuran001', 'jieluojun', 'official'].filter(k => Number(st[k + '_exists'])).length;
-  const installedText = installed ? `已安装 ${installed} 个本地版本` : '尚未下载内核';
-  // 用 <button> 而不是带 role 的 div：键盘/读屏能直接识别成可操作项，
-  // 也免掉手工转发 keydown（.card 的外观由 class 提供，与元素类型无关）。
-  return h('button', { type: 'button', class: 'card xp top', style: 'text-align:left;cursor:pointer;width:100%',
-    onclick: () => navTo('page-core') },
-    h('div', {},
-      h('div', { class: 'tt', text: '内核' }),
-      h('div', { class: 'ss', text: `${coreName} · ${ver} · ${installedText}` })),
-    h('span', { class: 'chev', html: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' }));
+// 工具页「内核管理」折叠卡：与锚点管理、面板服务使用同一套卡头和展开交互。
+// 内核管理页只在展开时渲染，收起后保留内容，避免重复刷新时打断下载等进行中操作。
+function coreManagementCard() {
+  const c = card();
+  const body = h('div', {});
+  body.hidden = !toolsCoreOpen;
+  let toggleBtn;
+  const head = h('div', { class: 'card-head' }, h('h3', { text: '内核管理' }),
+    (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
+  const setCoreOpen = open => {
+    toolsCoreOpen = !!open;
+    body.hidden = !toolsCoreOpen;
+    head.style.marginBottom = toolsCoreOpen ? '' : '0';
+    syncToggleBtn(toggleBtn, toolsCoreOpen);
+    if (toolsCoreOpen && !body.childElementCount) renderCore(body);
+  };
+  head.style.marginBottom = toolsCoreOpen ? '' : '0';
+  c.append(head, body);
+  bindCollapsibleCard(c, head, body, toggleBtn, () => setCoreOpen(!toolsCoreOpen));
+  if (toolsCoreOpen) renderCore(body);
+  return c;
 }
 
 function renderTools(el) {
@@ -3824,7 +3827,7 @@ function renderTools(el) {
   const anchorCount = h('h3', { class: 'anchor-count', text: '— 个锚点' });
   const anchorCreateBtn = h('button', { type: 'button', class: 'btn sm pri', text: '＋ 新建锚点', onclick: () => openCreateSheet() });
   const anchorToolbar = h('div', { class: 'card-head anchor-toolbar' }, anchorCount, anchorCreateBtn);
-  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点面板' }), anchorToggleBtn);
+  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理' }), anchorToggleBtn);
   anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
   anchorCard.append(anchorHead, anchorBody);
   const setAnchorOpen = (v) => {
@@ -4604,11 +4607,9 @@ function renderTools(el) {
     syncSrcEditor();                                          // 源码弹层（全局单例）跟草稿对齐
     if (toolsAnchorOpen) renderKeepScroll(renderAnchorBody);   // 收起时不白扫锚点
   };
-  // ---- 内核管理入口（原来是底栏的一格，新 UI 收进工具页最上面）---
-  // 内核页本体（renderCore）一个字没改，只是从「底栏第四格」变成工具页的第一张卡
-  // → 子页（返回键/手势返回回到工具页）。放在最上面是因为下载/切换内核是这页最高频的动作。
-  el.append(coreEntryCard());
-  el.append(groupTitle('锚点可视化（YAML &定义 / *引用）'), anchorCard);
+  // 内核管理展开后直接在本卡内显示完整管理页面，不再跳转子页。
+  el.append(coreManagementCard());
+  el.append(groupTitle('锚点管理（YAML 定义 / *引用）'), anchorCard);
   el._toolsUnsub = onConfigDraftChange(syncToolsDraft);
   syncToolsDraft();
 
