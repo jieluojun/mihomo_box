@@ -4533,7 +4533,7 @@ function renderTools(el) {
   // 备份恢复
   el.append(groupTitle('备份'));
   const bk = card();
-  const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '点击「加载」查看自动与手动备份…' });
+  const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '正在加载备份列表…' });
   const isBackupName = name => /^(?:(?:自动|手动)备份|config)-\d{8}-\d{6}\.yaml$/.test(name);
   const restoreBackupFile = name => {
     if (!isBackupName(name)) { uiToast('备份文件名无效', 3000); return; }
@@ -4544,7 +4544,7 @@ function renderTools(el) {
         if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('备份已加入草稿，点顶部「保存」应用；服务运行中将重启');
       });
   };
-  const loadBkBtn = h('button', { class: 'btn sm', text: '加载', onclick: async () => {
+  const loadBackupList = async () => {
     const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null`);
     const files = String(r.stdout || '').split(/\r?\n/).map(x => x.trim()).filter(isBackupName);
     bkListBox.replaceChildren(...(files.length ? files.map(name => h('div', { class: 'backup-row' },
@@ -4554,16 +4554,16 @@ function renderTools(el) {
         h('button', { class: 'btn sm danger', text: '删除', title: `删除 ${name}`, onclick: () => confirmSheet('删除备份', `确定删除「${name}」？此操作不可撤销。`, '删除', async () => {
           const del = await shell(`rm -f ${shq(`${WORKDIR}/backup/${name}`)}`);
           if (del.errno !== 0) { uiToast('删除备份失败', 3000); return; }
-          uiToast('备份已删除'); loadBkBtn.click();
+          uiToast('备份已删除'); await loadBackupList();
         }, '取消', true) }))))
       : [h('span', { text: '暂无备份（首次保存配置时会自动创建）' })]));
-  } });
+  };
   const manualBackupBtn = h('button', { class: 'btn sm', text: '备份', onclick: async () => {
     manualBackupBtn.disabled = true;
     try {
       const r = await shell(`mkdir -p ${shq(`${WORKDIR}/backup`)} && stamp=$(date +%Y%m%d-%H%M%S) && cp ${shq(CONFIG_PATH)} ${shq(`${WORKDIR}/backup/手动备份-`)}"$stamp".yaml`);
       if (r.errno !== 0) { uiToast('手动备份失败：' + (r.stderr || '读取当前配置失败'), 3600); return; }
-      uiToast('手动备份已创建'); await loadBkBtn.onclick();
+      uiToast('手动备份已创建'); await loadBackupList();
     } finally { manualBackupBtn.disabled = false; }
   } });
   const bkRestore = h('button', { class: 'btn sm ok', text: '恢复最新备份', onclick: async () => {
@@ -4582,8 +4582,9 @@ function renderTools(el) {
       }
       if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('默认配置已加入草稿，点顶部「保存」应用；服务运行中将重启');
     }, '取消', true) });
-  bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, manualBackupBtn, loadBkBtn, bkRestore, bkDefault), bkListBox);
+  bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, manualBackupBtn, bkRestore, bkDefault), bkListBox);
   el.append(bk);
+  void loadBackupList();
 
   el.append(groupTitle('服务操作耗时'));
   const actionTraceBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
