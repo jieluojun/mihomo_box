@@ -35,6 +35,10 @@ export function closeProxyMenu() {
   if (typeof proxyMenuCloser === 'function') { try { proxyMenuCloser(); } catch (e) { /* 收起失败不阻断 */ } }
 }
 let providerData = null;
+let proxyTabMode = 'proxies';
+let proxySearchMode = 'groups';
+let proxyTabCountRefs = null;
+let proxyProviderUpdating = false;
 let providerIndexCache = new Map();
 // provider（订阅）元数据加载情况。订阅节点往往不在 /proxies 里，只靠
 // /providers/proxies 提供；它一失败，节点的协议类型就整片变「未知」。
@@ -82,7 +86,7 @@ const NOW_LEAF_ARROW_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill
 // showFinalOutbound：zashboard 同款「显示最终出站」——组头「当前：A」后面再跟
 // 「→ 叶子节点」，把 A→B→C 这种嵌套选择链末端真正出网的节点摊开显示。
 // 默认开启：这本来就是用户要的「一眼看到最终从哪个节点出去」。
-const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
+const proxyPrefs = Object.assign({ hideDead: false, showIcons: true, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
 function saveProxyPrefs() { saveState('proxy-prefs', proxyPrefs); }
 // 双排布局下「展开」弹的是一张悬浮在暗底之上的浮层卡，跟单列那种「列表内联
 // 展开」完全是两回事——单列展开值得记住（刷新后原样续上，见上面 openGroups
@@ -824,47 +828,105 @@ function renderShell(el) {
   // Zashboard 风格代理控制栏：分组/提供商视图、模式、即时搜索与批量操作。
   const controls = h('div', { class: 'proxy-controls' });
   const views = h('div', { class: 'proxy-view-tabs' });
-  const groupsTab = h('button', { type: 'button', class: 'is-active', text: '代理组' });
-  const providersTab = h('button', { type: 'button', text: '代理提供商' });
+  const groupsTab = h('button', { type: 'button', class: proxyTabMode === 'proxies' ? 'is-active' : '' });
+  const providersTab = h('button', { type: 'button', class: proxyTabMode === 'providers' ? 'is-active' : '' });
+  const groupsCount = h('span', { class: 'proxy-tab-count' });
+  const providersCount = h('span', { class: 'proxy-tab-count' });
+  groupsTab.append(document.createTextNode('代理 '), groupsCount);
+  providersTab.append(document.createTextNode('代理提供商 '), providersCount);
+  proxyTabCountRefs = { groupsCount, providersCount, groupsTab, providersTab };
   views.append(groupsTab, providersTab);
   const actions = h('div', { class: 'proxy-control-actions' });
   const mode = h('select', { class: 'proxy-mode-select', 'aria-label': '代理模式' });
-  ['rule', 'global', 'direct'].forEach(value => mode.append(h('option', { value, text: value.toUpperCase() })));
+  const availableModes = state.cfg && (state.cfg['mode-list'] || state.cfg.modes);
+  (Array.isArray(availableModes) && availableModes.length ? availableModes : ['rule', 'global', 'direct'])
+    .forEach(value => mode.append(h('option', { value: String(value).toLowerCase(), text: String(value).toUpperCase() })));
   mode.value = String(state.config && state.config.mode || 'rule').toLowerCase();
   mode.addEventListener('change', async () => {
     try { await patchMode(mode.value); uiToast('代理模式已切换'); }
     catch (e) { uiToast('切换模式失败：' + (e.message || e)); }
   });
-  const search = h('input', { type: 'search', class: 'proxy-search', placeholder: '搜索代理组或节点…', 'aria-label': '搜索代理组或节点' });
-  const regex = h('button', { type: 'button', class: 'proxy-search-regex', text: '.*', title: '正则表达式' });
+  const searchMode = h('button', { type: 'button', class: 'proxy-search-mode', title: '切换组/节点搜索', 'aria-label': '切换组/节点搜索' });
+  const search = h('input', { type: 'search', class: 'proxy-search', placeholder: '搜索代理组 | Regex', 'aria-label': '搜索代理组或节点' });
+  const regex = h('button', { type: 'button', class: 'proxy-search-regex', text: '.*', title: '切换正则表达式' });
   regex.setAttribute('aria-pressed', 'false');
+  const syncSearchControls = () => {
+    searchMode.innerHTML = proxySearchMode === 'groups'
+      ? '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="4" width="8" height="7" rx="1"/><rect x="3" y="13" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>';
+    search.placeholder = (proxySearchMode === 'groups' ? '搜索代理组' : '搜索节点') + ' | Regex';
+    searchMode.title = proxySearchMode === 'groups' ? '当前搜索代理组；点击改为搜索节点' : '当前搜索节点；点击改为搜索代理组';
+  };
+  syncSearchControls();
+  searchMode.addEventListener('click', () => { proxySearchMode = proxySearchMode === 'groups' ? 'nodes' : 'groups'; syncSearchControls(); applySearch(); });
   const applySearch = () => {
     const body = el.querySelector('.proxy-groups');
     if (!body) return;
-    let matcher;
-    try { matcher = regex.getAttribute('aria-pressed') === 'true' && search.value ? new RegExp(search.value, 'i') : null; }
-    catch (_) { search.setCustomValidity('无效的正则表达式'); search.reportValidity(); return; }
+    let matcher = null;
+    try { matcher = search.value ? new RegExp(search.value, 'i') : null; }
+    catch (_) { search.setCustomValidity('无效的正则表达式'); return; }
     search.setCustomValidity('');
     const needle = search.value.toLocaleLowerCase();
+    body.querySelectorAll('.proxy-provider-card').forEach(provider => {
+      const text = provider.textContent || '';
+      provider.hidden = !!search.value && !(matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
+    });
     body.querySelectorAll('.proxy-group-card').forEach(group => {
-      const text = group.textContent || '';
-      group.hidden = !!search.value && !(matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
-      group.querySelectorAll('.proxy-node').forEach(node => {
-        node.hidden = !!search.value && !(matcher ? matcher.test(node.textContent || '') : (node.textContent || '').toLocaleLowerCase().includes(needle));
-      });
+      const matches = text => !search.value || (matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
+      const title = group.querySelector('.proxy-group-name')?.textContent || '';
+      const nodes = [...group.querySelectorAll('.proxy-node:not(.is-skeleton)')];
+      if (proxySearchMode === 'groups') {
+        group.hidden = !matches(title);
+      } else {
+        nodes.forEach(node => { node.hidden = !matches(node.textContent || ''); });
+        group.hidden = !!search.value && nodes.length > 0 && !nodes.some(node => !node.hidden);
+      }
     });
   };
   search.addEventListener('input', applySearch);
   regex.addEventListener('click', () => { const on = regex.getAttribute('aria-pressed') !== 'true'; regex.setAttribute('aria-pressed', String(on)); regex.classList.toggle('is-active', on); applySearch(); });
-  const collapseAll = h('button', { type: 'button', class: 'proxy-collapse-all', text: '收起全部', title: '收起全部代理组' });
-  collapseAll.addEventListener('click', () => { openGroups.clear(); saveState('open-groups', []); renderProxyData(el); });
-  const expandAll = h('button', { type: 'button', class: 'proxy-expand-all', text: '展开全部', title: '展开全部代理组' });
-  expandAll.addEventListener('click', () => { liveGroups(liveData).forEach(g => openGroups.add(g.name)); saveState('open-groups', [...openGroups]); renderProxyData(el); });
-  actions.append(mode, search, regex, collapseAll, expandAll);
+  const settingsBtn = h('button', { type: 'button', class: 'proxy-control-icon', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.7 6.3 3-3a2.1 2.1 0 0 1 3 3l-3 3M13 8l3 3M4 20l8.5-8.5M3 21l4-.8L5 18z"/><path d="m14 4 6 6"/></svg>', title: '代理设置', 'aria-label': '代理设置', onclick: () => menuBtn.click() });
+  const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
+  toggleAll.addEventListener('click', () => {
+    const groups = liveGroups(liveData);
+    const shouldOpen = groups.some(g => !openGroups.has(g.name));
+    openGroups.clear();
+    if (shouldOpen) groups.forEach(g => openGroups.add(g.name));
+    saveState('open-groups', [...openGroups]);
+    renderProxyData(el);
+  });
+  const testAll = h('button', { type: 'button', class: 'proxy-control-icon', html: ALL_LATENCY_ICON, title: '全部测速', 'aria-label': '全部测速', onclick: () => testAllNodes() });
+  const updateAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-update-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: '更新全部代理提供商', 'aria-label': '更新全部代理提供商', hidden: true });
+  updateAll.addEventListener('click', async () => {
+    if (proxyProviderUpdating) return;
+    proxyProviderUpdating = true; updateAll.classList.add('is-loading');
+    try {
+      const response = await controller.request('GET', '/providers/proxies');
+      const providers = response?.providers || {};
+      const names = Object.entries(providers).filter(([key, p]) => (p?.vehicleType || '') !== 'Compatible' && String(p?.name || key) !== 'default').map(([key, p]) => String(p?.name || key));
+      await Promise.allSettled(names.map(name => controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 })));
+      await refreshProxyDataSoft();
+      uiToast(`已提交 ${names.length} 个代理提供商更新`);
+    } catch (e) { uiToast('更新代理提供商失败：' + (e.message || e)); }
+    finally { proxyProviderUpdating = false; updateAll.classList.remove('is-loading'); }
+  });
+  actions.append(mode, searchMode, search, settingsBtn, toggleAll, testAll, updateAll);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
-  groupsTab.addEventListener('click', () => { groupsTab.classList.add('is-active'); providersTab.classList.remove('is-active'); });
-  providersTab.addEventListener('click', () => { providersTab.classList.add('is-active'); groupsTab.classList.remove('is-active'); uiToast('代理提供商管理请使用订阅更新功能'); });
+  const switchTab = tab => {
+    proxyTabMode = tab;
+    groupsTab.classList.toggle('is-active', tab === 'proxies');
+    providersTab.classList.toggle('is-active', tab === 'providers');
+    updateAll.hidden = tab !== 'providers';
+    testAll.hidden = tab === 'providers';
+    toggleAll.hidden = tab === 'providers';
+    renderProxyData(el);
+  };
+  groupsTab.addEventListener('click', () => switchTab('proxies'));
+  providersTab.addEventListener('click', () => switchTab('providers'));
+  updateAll.hidden = proxyTabMode !== 'providers';
+  testAll.hidden = proxyTabMode === 'providers';
+  toggleAll.hidden = proxyTabMode === 'providers';
   syncAllLatencyButtons();
 }
 
@@ -1444,6 +1506,11 @@ function renderProxyData(el) {
   // 否则停核后整页仍是满满一组「点了也没用」的卡片，看起来像没停。
   const coreStopped = !!(state.status && !Number(state.status.running));
   if (coreStopped) groups.length = 0;
+  const providerMap = providerData && providerData.providers && typeof providerData.providers === 'object' ? providerData.providers : {};
+  if (proxyTabCountRefs) {
+    proxyTabCountRefs.groupsCount.textContent = String(groups.length);
+    proxyTabCountRefs.providersCount.textContent = String(Object.keys(providerMap).length);
+  }
 
   const oldBody = el.querySelector('.proxy-groups');
   if (oldBody) {
@@ -1467,6 +1534,35 @@ function renderProxyData(el) {
       body.append(c);
     }
   };
+  if (proxyTabMode === 'providers') {
+    body.classList.add('proxy-provider-cards');
+    const entries = Object.entries(providerMap);
+    if (!entries.length) body.append(h('div', { class: 'empty', text: '暂无代理提供商。' }));
+    entries.forEach(([key, provider]) => {
+      const name = String(provider?.name || key);
+      const proxies = Array.isArray(provider?.proxies) ? provider.proxies : (provider?.proxies && typeof provider.proxies === 'object' ? Object.values(provider.proxies) : []);
+      const updated = provider?.updatedAt ? new Date(provider.updatedAt).toLocaleString() : '—';
+      const cardEl = h('article', { class: 'proxy-provider-card' },
+        h('div', { class: 'proxy-provider-card-main' },
+          h('strong', { class: 'proxy-provider-title', text: name }),
+          h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` }),
+          h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` })),
+        h('button', { type: 'button', class: 'proxy-control-icon proxy-provider-refresh', text: 'ϟ', title: `更新 ${name}`, 'aria-label': `更新 ${name}` }));
+      const refreshBtn = cardEl.querySelector('.proxy-provider-refresh');
+      refreshBtn.addEventListener('click', async () => {
+        refreshBtn.disabled = true; refreshBtn.classList.add('is-loading');
+        try {
+          await controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 });
+          await refreshProxyDataSoft();
+          uiToast(`已更新：${name}`);
+        } catch (e) { uiToast(`更新失败：${name}（${e.message || e}）`); }
+        finally { refreshBtn.disabled = false; refreshBtn.classList.remove('is-loading'); }
+      });
+      body.append(cardEl);
+    });
+    el.append(body);
+    return;
+  }
   if (coreStopped) {
     // 总开关关闭后的即时态：不挂骨架、不报 API 错、不显示配置预览组，直接说明原因与去向。
     body.append(note('内核未运行，代理列表不可用。请到「主页」开启总开关。', 'warn'));

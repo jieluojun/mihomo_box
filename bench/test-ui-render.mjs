@@ -304,9 +304,12 @@ okGt(qa('#page-proxies .proxy-controls').length, 0, '代理页应渲染控制栏
 okEq(qa('#page-proxies .proxy-view-tabs button').length, 2, '代理页控制栏应有代理组与代理提供商视图');
 okEq(qa('#page-proxies .proxy-mode-select option').length, 3, '代理页控制栏应提供 rule/global/direct 模式');
 okGt(qa('#page-proxies .proxy-search').length, 0, '代理页控制栏应提供搜索框');
-okGt(qa('#page-proxies .proxy-expand-all').length, 0, '代理页控制栏应提供全部展开操作');
-okGt(qa('#page-proxies .proxy-collapse-all').length, 0, '代理页控制栏应提供全部收起操作');
+okGt(qa('#page-proxies .proxy-toggle-all').length, 0, '代理页控制栏应提供全部展开/收起切换操作');
+okGt(qa('#page-proxies .proxy-update-all').length, 0, '代理提供商视图应提供批量更新按钮');
 okEq(qa('#page-proxies #proxies-overview').length, 0, '旧延迟分布预览卡应已移除');
+q('#page-proxies .proxy-view-tabs button:nth-child(2)')?.click();
+ok(qa('#page-proxies .proxy-groups.proxy-provider-cards').length === 1, '切换代理提供商标签应显示提供商卡片列表容器');
+q('#page-proxies .proxy-view-tabs button:first-child')?.click();
 
 // 代理页导航栏三键：必须和全局三键（源码/设置/主题）排在同一行的**左侧**，
 // 且尺寸一致。真机截图里它们原来单独占第二行、还是 30px 的灰底小圆钮，
