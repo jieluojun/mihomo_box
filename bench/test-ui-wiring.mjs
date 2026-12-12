@@ -332,6 +332,7 @@ const strip = (src) => {
   ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
   const qa = app.indexOf("class: 'qa'");
   ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
+  ok(app.includes("values.indexOf(value) === index"), '活动连接进程名与路径相同时去重显示');
 }
 
 // ---------- 6. 顶栏主题按钮必须是双图标（日 / 月交叉淡入） ----------

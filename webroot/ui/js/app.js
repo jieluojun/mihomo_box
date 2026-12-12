@@ -1192,7 +1192,7 @@ async function openDashboardConnections() {
           h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
           h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
           conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
-          h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process || m.processPath || '未知'}${m.process && m.processPath ? ' · ' + m.processPath : ''}` }));
+          h('div', { class: 'dashboard-connection-meta', text: `进程：${[m.process, m.processPath].filter((value, index, values) => value && values.indexOf(value) === index).join(' · ') || '未知'}` }));
         rows.append(row);
       });
       search.dispatchEvent(new Event('input'));
