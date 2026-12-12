@@ -3704,10 +3704,12 @@ function renderTools(el) {
   // 源码编辑器已搬进顶栏弹层（全局单例），本页不再镜像 state.raw：草稿变化只需
   // syncToolsDraft 就地刷新锚点面板，不必整页重建（省掉每次改配置后的整页重排）。
   if (el._toolsSig === _sig && el.childElementCount > 0 && !el._toolsForce) {
-    // 轻量刷新：面板服务卡片内容按需单次取回，切回时无需重建
+    // 轻量刷新：切回工具页时重新读取备份列表，包含刚保存生成的自动备份。
+    if (el._reloadBackupList) void el._reloadBackupList();
     return;
   }
   if (el._toolsUnsub) el._toolsUnsub();
+  if (el._backupSavedUnsub) el._backupSavedUnsub();
   el._toolsSig = _sig;
   el._toolsForce = false;
   el.innerHTML = '';
@@ -4584,6 +4586,10 @@ function renderTools(el) {
     }, '取消', true) });
   bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, manualBackupBtn, bkRestore, bkDefault), bkListBox);
   el.append(bk);
+  el._reloadBackupList = loadBackupList;
+  const onConfigSaved = () => { void loadBackupList(); };
+  window.addEventListener('mihomo-config-saved', onConfigSaved);
+  el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
   void loadBackupList();
 
   el.append(groupTitle('服务操作耗时'));

@@ -4677,6 +4677,7 @@ export async function saveConfig({ silent, restart = false, afterWrite, requireR
     const writeStarted = performance.now();
     const r = await writeText(CONFIG_PATH, text, backupCmd ? { prelude: backupCmd } : {});
     if (r.errno !== 0) { uiToast('写入失败: ' + (r.stderr || '未知错误'), 3000); return false; }
+    try { window.dispatchEvent(new Event('mihomo-config-saved')); } catch (_) {}
     // 写盘现在把「备份旧配置 + 分块写入 + mv 覆盖」合成一趟执行桥往返，所以这段
     // 耗时就是「代理模式」切换里除重启之外的全部前置开销，值得留一条痕迹：
     // 真机上排查「保存/切换怎么这么慢」时，一看日志就知道卡在写盘还是重启。
