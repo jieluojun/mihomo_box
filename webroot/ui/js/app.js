@@ -3374,6 +3374,7 @@ function ensureSrcEditor() {
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
+  const cleanUndoBaseline = state.dirty ? null : area.value;
   const undoHistory = [];
   let lastUndoValue = area.value, undoGroupTimer = 0;
   let lastUndoSelection = { start: area.selectionStart || 0, end: area.selectionEnd || 0, top: area.scrollTop, left: area.scrollLeft };
@@ -3433,7 +3434,12 @@ function ensureSrcEditor() {
       const previous = undoHistory.pop();
       if (!previous) return;
       area.value = previous.value; lastUndoValue = previous.value;
-      editConfigSource(previous.value); flushConfigSource();
+      if (cleanUndoBaseline != null && previous.value === cleanUndoBaseline) {
+        applyConfigText(previous.value);
+        undoHistory.length = 0;
+      } else {
+        editConfigSource(previous.value); flushConfigSource();
+      }
       try { area.focus({ preventScroll: true }); } catch (_) { area.focus(); }
       const start = Math.max(0, Math.min(previous.start, area.value.length));
       const end = Math.max(start, Math.min(previous.end, area.value.length));
