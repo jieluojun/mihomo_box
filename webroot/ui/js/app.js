@@ -3769,6 +3769,7 @@ PAGE_RENDER['page-tools'] = renderTools;
 // 内核管理页只在展开时渲染，收起后保留内容，避免重复刷新时打断下载等进行中操作。
 function coreManagementCard() {
   const c = card();
+  c.classList.add('core-management-card');
   const body = h('div', {});
   body.hidden = !toolsCoreOpen;
   let toggleBtn;
