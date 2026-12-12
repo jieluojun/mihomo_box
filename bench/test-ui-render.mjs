@@ -311,6 +311,7 @@ okGt(qa('#page-proxies .proxy-update-all').length, 0, '代理提供商视图应�
 okEq(qa('#page-proxies #proxies-overview').length, 0, '旧延迟分布预览卡应已移除');
 q('#page-proxies .proxy-view-tabs button:nth-child(2)')?.click();
 ok(qa('#page-proxies .proxy-groups.proxy-provider-cards').length === 1, '切换代理提供商标签应显示提供商卡片列表容器');
+ok(!q('#page-proxies .proxy-update-all')?.hidden && q('#page-proxies .proxy-menu-wrap')?.hidden, '代理提供商视图以更新订阅按钮替换多余的功能菜单');
 q('#page-proxies .proxy-view-tabs button:first-child')?.click();
 
 // 代理页工具入口：选项菜单与全部测速位于页内控制栏红圈位置，诊断按钮保留在全局导航栏。

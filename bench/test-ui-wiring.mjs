@@ -429,6 +429,9 @@ const strip = (src) => {
   ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
   ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
   ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
+  ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');
+  ok(proxyPage.includes('menuWrap.hidden = tab === \'providers\'') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '提供商视图用更新订阅按钮替换代理组选项菜单');
+  ok(collapseCss.includes('::-webkit-search-cancel-button') && collapseCss.includes('.proxy-control-actions .proxy-update-all{width:30px'), '搜索框隐藏原生清除叉号，订阅更新按钮复用测速按钮尺寸');
   ok(proxyPage.includes("menu.classList.add('is-opening')") && proxyPage.includes("menu.classList.add('is-closing')"), '代理选项菜单展开与收起均播放过渡动画');
   ok(collapseCss.includes('@keyframes proxy-menu-in') && collapseCss.includes('@keyframes proxy-menu-out'), '代理选项菜单具备成对的进入和退出动效');
 }

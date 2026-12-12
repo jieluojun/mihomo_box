@@ -2514,3 +2514,6 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 @media(max-width:700px){.proxy-controls .proxy-mode-select{width:84px;min-width:84px;height:38px;padding:0 10px}.proxy-controls .proxy-search-box{flex-basis:100px}}
 .proxy-controls .proxy-search{padding-right:10px}
 .proxy-controls .proxy-mode-select:active{background:var(--fill-2)}
+.proxy-controls .proxy-search::-webkit-search-cancel-button,.proxy-controls .proxy-search::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.proxy-control-actions .proxy-update-all{width:30px;height:30px;min-height:30px;flex:none;padding:0;border:0;border-radius:50%;background:var(--fill);color:var(--text);box-shadow:none}
+.proxy-control-actions .proxy-update-all svg{width:15px;height:15px;display:block}

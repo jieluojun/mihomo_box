@@ -39,6 +39,13 @@ let proxyTabMode = 'proxies';
 let proxySearchMode = 'groups';
 let proxyTabCountRefs = null;
 let proxyProviderUpdating = false;
+function formatProviderBytes(value) {
+  let size = Math.max(0, Number(value) || 0);
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return `${unit ? size.toFixed(size >= 100 ? 0 : size >= 10 ? 1 : 2) : Math.round(size)} ${units[unit]}`;
+}
 let providerIndexCache = new Map();
 // provider（订阅）元数据加载情况。订阅节点往往不在 /proxies 里，只靠
 // /providers/proxies 提供；它一失败，节点的协议类型就整片变「未知」。
@@ -922,8 +929,7 @@ function renderShell(el) {
     } catch (e) { uiToast('更新代理提供商失败：' + (e.message || e)); }
     finally { proxyProviderUpdating = false; updateAll.classList.remove('is-loading'); }
   });
-  views.append(updateAll);
-  actions.append(mode, searchBox, menuWrap, toggleAll, testAllBtn);
+  actions.append(mode, searchBox, menuWrap, updateAll, toggleAll, testAllBtn);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
   const switchTab = tab => {
@@ -931,6 +937,7 @@ function renderShell(el) {
     groupsTab.classList.toggle('is-active', tab === 'proxies');
     providersTab.classList.toggle('is-active', tab === 'providers');
     updateAll.hidden = tab !== 'providers';
+    menuWrap.hidden = tab === 'providers';
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
@@ -938,6 +945,7 @@ function renderShell(el) {
   groupsTab.addEventListener('click', () => switchTab('proxies'));
   providersTab.addEventListener('click', () => switchTab('providers'));
   updateAll.hidden = proxyTabMode !== 'providers';
+  menuWrap.hidden = proxyTabMode === 'providers';
   testAllBtn.hidden = proxyTabMode === 'providers';
   toggleAll.hidden = proxyTabMode === 'providers';
   syncAllLatencyButtons();
@@ -1567,7 +1575,7 @@ function renderProxyData(el) {
       const usage = total || used || Number(info.Expire) ? h('div', { class: 'proxy-provider-usage' },
         h('div', { class: 'proxy-provider-usage-track' }, h('i', { style: `width:${percent.toFixed(1)}%` })),
         h('div', { class: 'proxy-provider-usage-labels' },
-          h('span', { text: total ? `${fmtBytes(used)} / ${fmtBytes(total)} (${percent.toFixed(2)}%)` : fmtBytes(used) }),
+          h('span', { text: total ? `${formatProviderBytes(used)} / ${formatProviderBytes(total)} (${percent.toFixed(2)}%)` : formatProviderBytes(used) }),
           h('span', { text: Number(info.Expire) ? `到期时间：${new Date(Number(info.Expire) * 1000).toISOString().slice(0, 10)}` : '到期时间：不限时' }))) : null;
       const header = h('div', { class: 'proxy-provider-card-head' },
         h('div', { class: 'proxy-provider-card-main' },
