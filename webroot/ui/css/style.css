@@ -538,13 +538,10 @@ select { padding-right: 26px; appearance: none;
 .hero-top { display: flex; align-items: center; gap: 12px; }
 .hero-info { flex: 1; min-width: 0; }
 
-/* 内核版本行（.hero-version）：做成一行可点的纯文字，不能带按钮默认底色。
-   它是 <button>（点开看完整版本），而 WebView 的默认按钮底色是灰的 ——
-   #hero 里那条「压着深色卡片的灰色横杠」就是这么来的。这里显式清掉背景/
-   边框/内边距，只留一行浅灰小字；放不下就单行省略（完整版本点开看）。 */
+/* 内核版本信息做成与流量统计胶囊一致的浅底圆角标签，长版本仍单行省略。 */
 .hero .hsub.hero-version {
-  display: block; width: 100%; max-width: 100%;
-  margin: 6px 0 0; padding: 0; border: none; background: none;
+  display: inline-block; width: fit-content; max-width: 100%; box-sizing: border-box;
+  margin: 6px 0 0; padding: 3px 10px; border: none; border-radius: 999px; background: var(--fill);
   font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1.35;
   color: var(--text-3); text-align: left; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
