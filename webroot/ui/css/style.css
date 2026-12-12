@@ -2441,3 +2441,14 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 }
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
+
+/* Zashboard-inspired proxy controls */
+.proxy-controls{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.proxy-view-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.proxy-view-tabs button,.proxy-control-actions button{border:0;border-radius:9px;background:transparent;color:var(--muted);padding:8px 11px;font:inherit;cursor:pointer}
+.proxy-view-tabs button.is-active,.proxy-control-actions button.is-active{background:var(--accent);color:#fff}
+.proxy-control-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.proxy-mode-select,.proxy-search{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);padding:0 10px;font:inherit}
+.proxy-search{flex:1 1 150px;min-width:100px}
+.proxy-search-regex{font-weight:700!important}
+@media(max-width:560px){.proxy-controls{padding:8px;gap:7px}.proxy-view-tabs button{flex:1}.proxy-control-actions{gap:4px}.proxy-control-actions button{padding:8px;font-size:12px}.proxy-mode-select{flex:0 0 auto}.proxy-search{flex:1 1 115px}}

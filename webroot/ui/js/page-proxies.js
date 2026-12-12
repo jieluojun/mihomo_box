@@ -1,5 +1,5 @@
 import { animateCollapseBody, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
-import { putProxy, fetchProxySnapshot, closeGroupConnections } from './mihomo-api.js';
+import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
@@ -821,17 +821,58 @@ function renderShell(el) {
       h('div', { class: 'po-count', text: '正在读取…' })),
     h('div', { class: 'po-bar' }),
     h('div', { class: 'po-legend' }));
-  el.append(toolbar, overview, h('div', { class: 'proxy-groups' }));
-  paintProxyOverview(el);
+  // Zashboard 风格代理控制栏：分组/提供商视图、模式、即时搜索与批量操作。
+  const controls = h('div', { class: 'proxy-controls' });
+  const views = h('div', { class: 'proxy-view-tabs' });
+  const groupsTab = h('button', { type: 'button', class: 'is-active', text: '代理组' });
+  const providersTab = h('button', { type: 'button', text: '代理提供商' });
+  views.append(groupsTab, providersTab);
+  const actions = h('div', { class: 'proxy-control-actions' });
+  const mode = h('select', { class: 'proxy-mode-select', 'aria-label': '代理模式' });
+  ['rule', 'global', 'direct'].forEach(value => mode.append(h('option', { value, text: value.toUpperCase() })));
+  mode.value = String(state.config && state.config.mode || 'rule').toLowerCase();
+  mode.addEventListener('change', async () => {
+    try { await patchMode(mode.value); uiToast('代理模式已切换'); }
+    catch (e) { uiToast('切换模式失败：' + (e.message || e)); }
+  });
+  const search = h('input', { type: 'search', class: 'proxy-search', placeholder: '搜索代理组或节点…', 'aria-label': '搜索代理组或节点' });
+  const regex = h('button', { type: 'button', class: 'proxy-search-regex', text: '.*', title: '正则表达式' });
+  regex.setAttribute('aria-pressed', 'false');
+  const applySearch = () => {
+    const body = el.querySelector('.proxy-groups');
+    if (!body) return;
+    let matcher;
+    try { matcher = regex.getAttribute('aria-pressed') === 'true' && search.value ? new RegExp(search.value, 'i') : null; }
+    catch (_) { search.setCustomValidity('无效的正则表达式'); search.reportValidity(); return; }
+    search.setCustomValidity('');
+    const needle = search.value.toLocaleLowerCase();
+    body.querySelectorAll('.proxy-group-card').forEach(group => {
+      const text = group.textContent || '';
+      group.hidden = !!search.value && !(matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
+      group.querySelectorAll('.proxy-node').forEach(node => {
+        node.hidden = !!search.value && !(matcher ? matcher.test(node.textContent || '') : (node.textContent || '').toLocaleLowerCase().includes(needle));
+      });
+    });
+  };
+  search.addEventListener('input', applySearch);
+  regex.addEventListener('click', () => { const on = regex.getAttribute('aria-pressed') !== 'true'; regex.setAttribute('aria-pressed', String(on)); regex.classList.toggle('is-active', on); applySearch(); });
+  const collapseAll = h('button', { type: 'button', class: 'proxy-collapse-all', text: '收起全部', title: '收起全部代理组' });
+  collapseAll.addEventListener('click', () => { openGroups.clear(); saveState('open-groups', []); renderProxyData(el); });
+  const expandAll = h('button', { type: 'button', class: 'proxy-expand-all', text: '展开全部', title: '展开全部代理组' });
+  expandAll.addEventListener('click', () => { liveGroups(liveData).forEach(g => openGroups.add(g.name)); saveState('open-groups', [...openGroups]); renderProxyData(el); });
+  actions.append(mode, search, regex, collapseAll, expandAll);
+  controls.append(views, actions);
+  el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
+  groupsTab.addEventListener('click', () => { groupsTab.classList.add('is-active'); providersTab.classList.remove('is-active'); });
+  providersTab.addEventListener('click', () => { providersTab.classList.add('is-active'); groupsTab.classList.remove('is-active'); uiToast('代理提供商管理请使用订阅更新功能'); });
   syncAllLatencyButtons();
 }
 
-// ---------------- 代理页顶部：延迟分布概览卡 ----------------
-// 版式来自示范站：标题行（组名 + 节点数）→ 一条分段分布的横条 → 图例。
-// 图例的四档与节点延迟标签同色：绿 <100ms、橙 ≤300ms、红 >300ms、灰 超时。
-// 未测速的节点不占条（它既不是好也不是坏），但在图例后面单独列出数量。
+// 延迟分布概览卡已由 Zashboard 风格控制栏取代。
 let overviewTimer = 0;
-function paintProxyOverview(el) {
+function paintProxyOverview() { return; }
+/* legacy overview renderer
+function _paintProxyOverview(el) {
   const root = (el || document.getElementById('page-proxies'));
   const card = root && root.querySelector && root.querySelector('#proxies-overview');
   if (!card) return;
@@ -887,6 +928,7 @@ function scheduleProxyOverviewPaint() {
     if (typeof document !== 'undefined') paintProxyOverview(document.getElementById('page-proxies'));
   }, 300);
 }
+*/
 
 // 占位卡片：只在首次读取期间出现，结构刻意做轻（收起的组本来也不建节点卡）
 function skeletonGroup(nodeCount) {
