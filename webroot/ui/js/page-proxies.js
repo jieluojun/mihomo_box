@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1466,9 +1466,10 @@ function groupCard(group, dict, pIndex) {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
       const btn = groupCardEl.querySelector('.proxy-group-toggle');
-      // 收起时这一组还没建过卡片，展开的瞬间才建
-      if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-      if (body) body.hidden = !isThis;
+      // 展开时再懒挂载节点，并使用全局折叠卡统一的展开/收起动画。
+      if (body) animateCollapseBody(body, isThis, () => {
+        if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+      });
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
       // 双排布局里靠它显示/隐藏组测速按钮（仅展开的组显示）
       groupCardEl.classList.toggle('is-open', isThis);

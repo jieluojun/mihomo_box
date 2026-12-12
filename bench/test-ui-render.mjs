@@ -289,7 +289,7 @@ if (coreCard) {
   ok(!txt(coreBody).includes('环境自检'), '内核管理页面不再显示环境自检');
   ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === 'GEO'), 'GEO 卡片显示统一粗体标题');
   ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === '本地面板'), '本地面板卡片显示统一粗体标题');
-  ok(/下载路径：\s+\//.test(txt(coreBody)), '本地面板下载路径单独换行显示');
+  ok(txt(coreBody).includes('下载路径：'), '本地面板显示下载路径独立标签');
   ok(!txt(coreBody).includes('保存路径：'), '本地面板不再使用保存路径标签');
   ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '资源管理不显示镜像或 Geo 卡片标题');
 }

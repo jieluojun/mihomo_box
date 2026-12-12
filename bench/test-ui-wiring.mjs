@@ -377,9 +377,12 @@ const strip = (src) => {
   ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
   ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
   ok(corePage.includes("text: 'GEO'") && corePage.includes("text: '本地面板'"), 'GEO 与本地面板使用统一卡片标题');
-  ok(corePage.includes('下载路径：\\n${panelPath}'), '本地面板路径标签与换行格式正确');
+  ok(corePage.includes("text: '下载路径：'") && corePage.includes('panelPath, style:'), '本地面板路径单独成行并支持长路径换行');
   const configPage = sources.get('pages-config.js') || '';
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
+  const proxyPage = sources.get('page-proxies.js') || '';
+  ok(proxyPage.includes("import { animateCollapseBody"), '代理页引入统一折叠动画');
+  ok(proxyPage.includes('animateCollapseBody(body, isThis'), '代理组节点展开 / 收起播放统一动画');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

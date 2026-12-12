@@ -529,10 +529,12 @@ export function renderCore(el) {
   const panelUrl = String(state.cfg['external-ui-url'] || '').trim();
   const panelDir = String(state.cfg['external-ui'] || 'ui').trim();
   const panelPath = panelDir.startsWith('/') ? panelDir : `${WORKDIR}/${panelDir || 'ui'}`;
+  const panelInfo = h('div', { style: 'display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:4px;align-items:start;font-size:13px;color:var(--text-2);line-height:1.55' },
+    h('span', { text: '下载地址：' }), h('span', { text: panelUrl || '未配置', style: 'min-width:0;overflow-wrap:anywhere' }),
+    h('span', { text: '下载路径：' }), h('span', { text: panelPath, style: 'min-width:0;overflow-wrap:anywhere' }));
   panelDownload.append(
     h('div', { class: 'card-head' }, h('h3', { text: '本地面板' })),
-    h('div', { class: 'f-label' },
-      h('div', { class: 'f-desc', text: `下载地址：${panelUrl || '未配置'}\n下载路径：\n${panelPath}` })));
+    panelInfo);
   const panelBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新本地面板', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => {
     if (state.dirty) { uiToast('配置有未保存的修改，请先保存后再下载本地面板'); return; }
     if (!panelUrl || !panelDir) { uiToast('请先在配置中设置 external-ui-url 和 external-ui'); return; }
