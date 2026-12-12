@@ -343,7 +343,10 @@ const strip = (src) => {
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
-    && app.includes("pauseBtn.classList.remove('selected')"), '暂停状态显示播放图标且保持 Zashboard 的中性按钮外观');
+    && app.includes("pauseBtn.classList.remove('selected')")
+    && app.includes("mkButton('no-highlight', '暂停自动刷新'")
+    && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
+  ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }

@@ -1173,8 +1173,8 @@ async function openDashboardConnections() {
   const unlinkPath = `${linkPath}<path d="m3 3 18 18"/>`;
   const linkBtn = mkButton('link-toggle', '隐藏匹配连接', linkPath);
   linkBtn.setAttribute('aria-pressed', 'false');
-  const pauseBtn = mkButton('', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
-  const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
+  const pauseBtn = mkButton('no-highlight', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
+  const closeAllBtn = mkButton('danger no-highlight', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
   groupsBtn.hidden = true;
   const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, groupsBtn, settingsBtn, linkBtn, pauseBtn, closeAllBtn);
   const sourceFilter = selectCtl([['', '全部']], '', { title: '筛选来源 IP' });
