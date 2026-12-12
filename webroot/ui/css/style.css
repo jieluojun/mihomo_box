@@ -744,14 +744,16 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .qa button {
   padding: 8px 4px; border-radius: 999px; background: var(--fill);
   display: flex; align-items: center; justify-content: center; gap: 5px;
-  font-family: var(--font); font-size: 13.5px; font-weight: 650; color: var(--text);
+  font-family: var(--font); font-size: 14px; font-weight: 650; line-height: 1; color: var(--text);
   border: none; white-space: nowrap; min-width: 0;
   transition: transform .3s var(--spring);
 }
 .qa button:active { transform: scale(.93); }
 .qa button[disabled] { opacity: .45; pointer-events: none; }
+.qa button > span { display: inline-flex; align-items: center; line-height: 1; }
+.qa button > .lbl { line-height: 1; }
 .qa svg {
-  width: 15px; height: 15px; flex: none;
+  display: block; width: 17px; height: 17px; flex: none;
   stroke: var(--accent); fill: none; stroke-width: 2.1;
   stroke-linecap: round; stroke-linejoin: round;
 }
