@@ -673,6 +673,15 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 }
 .lead .ip.pending { color: var(--text-3); font-size: 17px; }
 .tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.traffic-connections { border: 0; cursor: pointer; font: inherit; }
+.traffic-connections:active { color: var(--accent); }
+.dashboard-connection-list { display: flex; flex-direction: column; gap: 9px; max-height: min(62vh, 560px); overflow: auto; }
+.dashboard-connection-item { min-width: 0; padding: 11px 12px; border-radius: 12px; background: var(--fill); }
+.dashboard-connection-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+.dashboard-connection-head strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.dashboard-connection-head > span, .dashboard-connection-meta { color: var(--text-3); font-size: 12px; }
+.dashboard-connection-meta, .dashboard-connection-route { margin-top: 5px; overflow-wrap: anywhere; }
+.dashboard-connection-route { color: var(--text-2); font-size: 13px; }
 .tag {
   font-size: 11.5px; font-weight: 650; color: var(--text-2);
   background: var(--fill); padding: 3px 10px; border-radius: 999px;

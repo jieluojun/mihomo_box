@@ -1137,6 +1137,43 @@ function paintTrafficCard(refs) {
 // 当前页上的流量卡引用（每次重绘更新；null = 页面上没有这张卡）
 let trafficRefs = null;
 
+// 主页实时流量卡连接数入口：展示控制器当前活动连接及路由详情。
+async function openDashboardConnections() {
+  const body = h('div', { class: 'dashboard-connection-list' }, note('正在读取活动连接…'));
+  const close = openSheet('活动连接', body);
+  const closeBtn = h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: close });
+  setSheetFooter(closeBtn);
+  try {
+    const result = await getConnections();
+    const connections = Array.isArray(result?.connections) ? result.connections : [];
+    body.replaceChildren();
+    if (!connections.length) {
+      body.append(note('当前没有活动连接。'));
+      return;
+    }
+    body.append(note(`当前活动连接：${connections.length} 条`));
+    connections.forEach((conn, index) => {
+      const m = conn?.metadata || {};
+      const host = m.host || m.destinationIP || '未知目标';
+      const dest = m.destinationPort ? `${host}:${m.destinationPort}` : host;
+      const source = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
+      const chains = Array.isArray(conn.chains) ? conn.chains : Array.isArray(m.chains) ? m.chains : [];
+      const row = h('div', { class: 'dashboard-connection-item' },
+        h('div', { class: 'dashboard-connection-head' },
+          h('strong', { text: dest, title: dest }),
+          h('span', { text: conn.start ? new Date(conn.start).toLocaleTimeString() : `连接 ${index + 1}` })),
+        h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || m.network || '网络未知'} · ${source}` }),
+        h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
+        h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
+        conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
+        m.process ? h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process}${m.processPath ? ' · ' + m.processPath : ''}` }) : null);
+      body.append(row);
+    });
+  } catch (e) {
+    body.replaceChildren(note('读取活动连接失败，请稍后重试。'));
+  }
+}
+
 // 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
 // 但只在控制器可用时取，失败就不写（显示「—」而不是 0）。
 //
@@ -2885,7 +2922,7 @@ function renderDashboard(el) {
     // 标签值直接建成元素引用（不用 index 去猜）：三个 tag 的文本各自由 paint 写入。
     const tagTotal = h('span', { class: 'tag', text: '累计 —' });
     const tagDown = h('span', { class: 'tag', text: '下载 —' });
-    const tagConns = h('span', { class: 'tag', text: '连接 —' });
+    const tagConns = h('button', { type: 'button', class: 'tag traffic-connections', text: '连接 —', onclick: () => { void openDashboardConnections(); } });
     const tags = h('div', { class: 'tags' }, tagTotal, tagDown, tagConns);
     const svg = h('div', { class: 'sv', 'aria-hidden': 'true', html:
       '<svg viewBox="0 0 100 36" preserveAspectRatio="none">'
