@@ -1174,13 +1174,13 @@ async function openDashboardConnections() {
   const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
   groupsBtn.hidden = true;
   const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, groupsBtn, settingsBtn, linkBtn, pauseBtn, closeAllBtn);
-  const inbound = selectCtl([['', '全部']], '', { title: '筛选入站' });
-  inbound.classList.add('zconn-select', 'zconn-inbound');
-  inbound.setAttribute('aria-label', '筛选入站');
+  const sourceFilter = selectCtl([['', '全部']], '', { title: '筛选来源 IP' });
+  sourceFilter.classList.add('zconn-select', 'zconn-inbound');
+  sourceFilter.setAttribute('aria-label', '筛选来源 IP');
   const search = h('input', { type: 'search', class: 'zconn-search', placeholder: '搜索 | Regex', 'aria-label': '搜索连接（支持正则）' });
   const clear = h('button', { type: 'button', class: 'zconn-clear', text: '×', title: '清除搜索' });
   const searchBox = h('div', { class: 'zconn-search-box' }, h('span', { class: 'zconn-search-icon', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>') }), search, clear);
-  const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, inbound, searchBox));
+  const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, sourceFilter, searchBox));
   const rows = h('div', { class: 'zconn-rows' }, note('正在读取活动连接…'));
   const body = h('div', { class: 'dashboard-connection-list zconn-list' }, controls, rows);
   const close = openSheet('活动连接', body);
@@ -1241,7 +1241,7 @@ async function openDashboardConnections() {
       const haystack = searchAllFields ? allSearch : visibleSearch;
       const matches = !q || !re || re.test(haystack);
       const hideByRegex = !!(hideRe && hideRe.test(allSearch));
-      const hidden = inCollapsedGroup || (inbound.value && inbound.value !== incoming) || (q && re && !matches) || hideByRegex;
+      const hidden = inCollapsedGroup || (sourceFilter.value && sourceFilter.value !== String(m.sourceIP || '未知来源')) || (q && re && !matches) || hideByRegex;
       const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
         h('div', { class: 'zconn-card-head' }, h('strong', { text: destination, title: destination }), h('time', { text: time })),
         h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
@@ -1295,16 +1295,16 @@ async function openDashboardConnections() {
       connections = latest;
       activeTab.textContent = `活跃 ${connections.length}`;
       allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
-      const names = [...new Set([...connections, ...closedConnections].map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort();
-      const old = inbound.value;
-      inbound.setOptions([['', '全部'], ...names.map(n => [n, n])]);
-      inbound.value = names.includes(old) ? old : '';
+      const sourceIPs = [...new Set([...connections, ...closedConnections].map(c => String(c.metadata?.sourceIP || '未知来源')))].sort();
+      const old = sourceFilter.value;
+      sourceFilter.setOptions([['', '全部'], ...sourceIPs.map(ip => [ip, ip])]);
+      sourceFilter.value = sourceIPs.includes(old) ? old : '';
       renderRows();
     }
     catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
     finally { busy = false; }
   };
-  search.oninput = renderRows; inbound.onchange = renderRows; sort.onchange = renderRows;
+  search.oninput = renderRows; sourceFilter.onchange = renderRows; sort.onchange = renderRows;
   clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
   sortBtn.onclick = () => { descending = !descending; sortBtn.classList.toggle('selected', !descending); renderRows(); };
   groupsBtn.onclick = () => {
