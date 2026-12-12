@@ -355,8 +355,8 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     'PID / CPU / MEM 胶囊应有统一最小高度');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
-  ok(/\.proxy-control-actions \.proxy-menu-wrap \.proxy-menu-btn[^{}]*\.proxy-test-all-btn\s*\{[^}]*width:\s*30px/.test(css),
-    '移入控制栏的菜单与全部测速按钮应和组测速按钮同为 30px');
+  ok(/\.proxy-control-actions \.proxy-menu-wrap \.proxy-menu-btn[^{}]*\.proxy-test-all-btn\s*\{[^}]*width:\s*30px[^}]*background:\s*var\(--fill\)/.test(css),
+    '移入控制栏的菜单与全部测速按钮应使用与组测速一致的30px灰底圆形样式');
 }
 
 // ---------- 汇总 ----------
