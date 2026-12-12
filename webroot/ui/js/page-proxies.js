@@ -1,4 +1,4 @@
-import { animateCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1052,19 +1052,8 @@ function cancelDualCardReturn(modal) {
   syncProxyModalLock(modal);
 }
 
-function stopProxyNodeBodyAnimation(body) {
-  if (!body) return;
-  body._proxyFoldOpen = false;
-  body._proxyFoldRev = (body._proxyFoldRev || 0) + 1;
-  if (body._proxyFoldAnimation) {
-    try { body._proxyFoldAnimation.cancel(); } catch (_) {}
-    body._proxyFoldAnimation = null;
-  }
-}
 function forceHideProxyNodeBody(body) {
-  if (!body) return;
-  stopProxyNodeBodyAnimation(body);
-  body.hidden = true;
+  if (body) resetCollapseBody(body, false);
 }
 
 // 浮层里的卡全部原位放回；空了就把暗底收掉
@@ -1098,15 +1087,7 @@ export function closeProxyModal() {
     refreshCardNowMarquee(card);
     const name = card.dataset.proxyGroup;
     const body = card.querySelector('.proxy-node-body');
-    if (body) {
-      body._proxyFoldOpen = false;
-      body._proxyFoldRev = (body._proxyFoldRev || 0) + 1;
-      if (body._proxyFoldAnimation) {
-        try { body._proxyFoldAnimation.cancel(); } catch (_) {}
-        body._proxyFoldAnimation = null;
-      }
-      body.hidden = true;
-    }
+    if (body) resetCollapseBody(body, false);
     const btn = card.querySelector('.proxy-group-toggle');
     if (btn) syncCollapseButton(btn, false, name);
     card.classList.remove('is-open');
@@ -1544,36 +1525,6 @@ function groupIcon(group) {
   return img;
 }
 
-// Proxy group lists can contain hundreds of nodes. Avoid the shared height-measurement
-// animation here: reading scrollHeight on these large lists forces a synchronous layout.
-// Fade/translate only, and skip work for bodies that are already in the requested state.
-function animateProxyNodeBody(body, open) {
-  if (!body) return;
-  const currentOpen = body._proxyFoldOpen == null ? !body.hidden : body._proxyFoldOpen;
-  if (currentOpen === open) return;
-  body._proxyFoldOpen = open;
-  const rev = (body._proxyFoldRev || 0) + 1;
-  body._proxyFoldRev = rev;
-  if (body._proxyFoldAnimation) {
-    try { body._proxyFoldAnimation.cancel(); } catch (_) {}
-    body._proxyFoldAnimation = null;
-  }
-  const reduce = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reduce || typeof body.animate !== 'function') { body.hidden = !open; return; }
-  if (open) body.hidden = false;
-  const animation = body.animate(open
-    ? [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'translateY(0)' }]
-    : [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-6px)' }],
-  { duration: 180, easing: 'ease-out', fill: 'both' });
-  body._proxyFoldAnimation = animation;
-  animation.onfinish = () => {
-    if (body._proxyFoldRev !== rev) return;
-    body._proxyFoldAnimation = null;
-    animation.cancel();
-    if (!open) body.hidden = true;
-  };
-}
-
 function groupCard(group, dict, pIndex) {
   const isOpen = openGroups.has(group.name);
   const current = group.now || '';
@@ -1589,29 +1540,17 @@ function groupCard(group, dict, pIndex) {
       const body = groupCardEl.querySelector('.proxy-node-body');
       const btn = groupCardEl.querySelector('.proxy-group-toggle');
       if (body) {
-        if (dualMode) {
-          if (!isThis && groupCardEl.closest('.proxy-modal-body')) {
-            // 收起中的浮层卡保留节点内容参与整卡缩放；动画结束后再强制隐藏。
-            stopProxyNodeBodyAnimation(body);
-          } else if (!isThis) forceHideProxyNodeBody(body);
-          else animateProxyNodeBody(body, true);
+        if (dualMode && !isThis && groupCardEl.closest('.proxy-modal-body')) {
+          // 收起中的浮层卡保留展开内容参与整卡 FLIP 回位，完成后立即重置折叠态。
+        } else if (dualMode && !isThis) {
+          forceHideProxyNodeBody(body);
         } else {
-          const grid = body.querySelector('.proxy-node-grid');
-          if (isThis && !grid?._nodesBuilt) {
-            // 首次展开的节点仍在分帧懒挂载：只淡入、保持自然高度，避免高度动画
-            // 按第一批节点定高，后续批次被裁切，动画结束后再突然全部出现。
-            animateProxyNodeBody(body, true);
-            if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-          } else if (!isThis && !grid?._nodesBuilt) {
-            // 首次挂载期间迅速收起：立即隐藏，挂载继续在后台完成，供下次平滑展开。
-            forceHideProxyNodeBody(body);
-          } else {
-            // 节点已完整挂载后，单列使用自然高度过渡。
-            animateCollapseBody(body, isThis);
-          }
+          // 全部页面复用 NA800 的 grid-row 0fr→1fr 动画；懒加载期间内容增长也会自适应。
+          animateCollapseBody(body, isThis, () => {
+            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+          });
         }
       }
-      if (dualMode && isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
       groupCardEl.classList.toggle('is-open', isThis);
     });

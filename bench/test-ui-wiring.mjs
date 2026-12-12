@@ -365,7 +365,7 @@ const strip = (src) => {
   for (const title of ['配置备份', '操作耗时', '界面日志']) {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
-  ok(app.includes('animateLiveToolsBody(body, !!open);') && app.includes('if (open) void loadLatest();'), '工具数据卡使用无高度测量动画并在展开时刷新最新内容');
+  ok(app.includes('animateCollapseBody(body, !!open);') && app.includes('if (open) void loadLatest();'), '工具数据卡使用统一 grid-row 动画并在展开时刷新最新内容');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
@@ -397,14 +397,14 @@ const strip = (src) => {
   ok(corePage.includes("text: '下载路径：'") && corePage.includes('panelPath, style:'), '本地面板路径单独成行并支持长路径换行');
   const configPage = sources.get('pages-config.js') || '';
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
+  const collapseCss = read(path.join(UI, 'css/style.css'));
+  ok(collapseCss.includes('grid-template-rows: 0fr') && collapseCss.includes('grid-template-rows: 1fr')
+    && collapseCss.includes('grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1)'), '全站折叠动画匹配 NA800 的 0fr→1fr 弹簧过渡');
   const proxyPage = sources.get('page-proxies.js') || '';
-  ok(proxyPage.includes('function animateProxyNodeBody(body, open)'), '代理组使用不触发高度测量的轻量动画');
-  ok(proxyPage.includes('animateProxyNodeBody(body, true)'), '双列代理组展开时使用轻量内容动画');
+  ok(proxyPage.includes('animateCollapseBody(body, isThis, () =>'), '单列和双列代理节点面板复用统一 grid-row 动画');
   ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
-  ok(proxyPage.includes('animateCollapseBody(body, isThis)'), '单列代理组在节点完成挂载后使用高度动画');
-  ok(proxyPage.includes('isThis && !grid?._nodesBuilt') && proxyPage.includes('animateProxyNodeBody(body, true)'), '单列首次分帧挂载时避免固定首批高度造成二段展开');
-  ok(proxyPage.includes("typeof body.animate !== 'function'"), '代理组动画兼容不支持 Web Animations 的 WebView');
-  ok(proxyPage.includes('body._proxyFoldOpen = false;') && proxyPage.includes('body.hidden = true;'), '关闭双列代理浮层时强制收起并同步节点面板状态');
+  ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
+  ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

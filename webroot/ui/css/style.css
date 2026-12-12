@@ -1860,7 +1860,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 .proxy-modal .proxy-group-head { flex: none; }
 .proxy-modal .proxy-node-body {
-  flex: 1 1 auto; min-height: 0;
+  flex: 1 1 auto; min-height: 0; padding: 0;
+  overscroll-behavior: contain;
+}
+.proxy-modal .proxy-node-body > .collapse-body-inner {
   overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -1917,6 +1920,8 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-now-arrow svg { display: block; }
 .proxy-group-toggle { flex: none; white-space: nowrap; }
 .proxy-node-body { padding: 0 12px 12px; border-top: .5px solid var(--sep); }
+.proxy-node-body.collapse-grid-body { padding: 0; }
+.proxy-node-body > .collapse-body-inner { padding: 0 12px 12px; }
 /* ---------- 节点卡（zashboard 版式：名称一行 + 类型/延迟一行） ---------- */
 .proxy-node-grid {
   display: grid;
@@ -2341,9 +2346,15 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* Fold controls share the latency buttons' 30px circle, including nested value editors. */
 .collapse-card-head { cursor: pointer; }
 .collapse-card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
-.collapse-body-animating { will-change: height, opacity, transform; transition: height .36s cubic-bezier(.22, 1, .36, 1), opacity .24s ease, transform .36s cubic-bezier(.22, 1, .36, 1); }
+.collapse-grid-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1);
+}
+.collapse-grid-body.collapse-grid-open { grid-template-rows: 1fr; }
+.collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .collapse-body-animating { transition: none !important; }
+  .collapse-grid-body { transition: none !important; }
 }
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }

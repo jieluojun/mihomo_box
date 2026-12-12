@@ -3779,7 +3779,8 @@ function coreManagementCard() {
     head.style.marginBottom = toolsCoreOpen ? '' : '0';
     syncToggleBtn(toggleBtn, toolsCoreOpen);
     animateCollapseBody(body, toolsCoreOpen, () => {
-      if (toolsCoreOpen && !body.childElementCount) renderCore(body);
+      const content = body._collapseInner || body;
+      if (toolsCoreOpen && !content.childElementCount) renderCore(content);
     });
   };
   head.style.marginBottom = toolsCoreOpen ? '' : '0';
@@ -3847,7 +3848,7 @@ function renderTools(el) {
   const renderAnchorBody = () => {
     anchorCreateFn = null;   // 校验失败时禁用新建，避免使用旧渲染的创建入口
     if (!toolsAnchorOpen) return;   // 收起不扫锚点（scanAnchorGraph 要整份解析 YAML）
-    const body = anchorBody;
+    const body = anchorBody._collapseInner || anchorBody;
     body.innerHTML = '';
     body.append(anchorToolbar);
     anchorCreateBtn.disabled = !!state.cfgError;
@@ -4621,35 +4622,6 @@ function renderTools(el) {
   // 浏览器 / 热点共享设备访问
   el.append(webAccessCard());
 
-  // 这些卡片展开时会异步替换列表/日志内容，不能用固定 scrollHeight 做高度过渡：
-  // 回包改变内容高度时会产生「先展开一截、再跳到完整高度」。只淡入淡出内容，
-  // 让异步内容自然撑开，避免强制同步布局与二段式展开。
-  const animateLiveToolsBody = (body, open) => {
-    if (!body) return;
-    const current = body._toolsFoldOpen == null ? !body.hidden : body._toolsFoldOpen;
-    if (current === open) return;
-    body._toolsFoldOpen = open;
-    const rev = (body._toolsFoldRev || 0) + 1;
-    body._toolsFoldRev = rev;
-    if (body._toolsFoldAnimation) {
-      try { body._toolsFoldAnimation.cancel(); } catch (_) {}
-      body._toolsFoldAnimation = null;
-    }
-    const reduce = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || typeof body.animate !== 'function') { body.hidden = !open; return; }
-    if (open) body.hidden = false;
-    const animation = body.animate(open
-      ? [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }]
-      : [{ opacity: 1, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-5px)' }],
-    { duration: 180, easing: 'ease-out', fill: 'both' });
-    body._toolsFoldAnimation = animation;
-    animation.onfinish = () => {
-      if (body._toolsFoldRev !== rev) return;
-      body._toolsFoldAnimation = null;
-      animation.cancel();
-      if (!open) body.hidden = true;
-    };
-  };
   // 配置备份、操作耗时、界面日志：卡片展开时现读数据，确保每次打开都是最新结果。
   const makeLiveToolsCard = (title, isOpen, setOpen, loadLatest) => {
     const c = card(), body = h('div', {});
@@ -4660,7 +4632,7 @@ function renderTools(el) {
       setOpen(!!open);
       head.style.marginBottom = open ? '' : '0';
       syncToggleBtn(toggle, !!open);
-      animateLiveToolsBody(body, !!open);
+      animateCollapseBody(body, !!open);
       if (open) void loadLatest();
     };
     head.style.marginBottom = isOpen() ? '' : '0';

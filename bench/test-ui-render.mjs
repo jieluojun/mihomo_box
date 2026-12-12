@@ -269,7 +269,9 @@ await tick(350);
 const tunBody = q('#page-c-inbound .tun-fold-body');
 ok(!!tunBody?.hidden, '配置页 TUN 折叠面板默认收起');
 q('#page-c-inbound .tun-fold-body')?.previousElementSibling?.querySelector('button')?.click();
-ok(tunBody && !tunBody.hidden && tunBody.classList.contains('collapse-body-animating'), '配置页 TUN 面板展开时播放统一动画');
+await tick(20);
+ok(tunBody && !tunBody.hidden && tunBody.classList.contains('collapse-grid-open')
+  && tunBody.querySelector(':scope > .collapse-body-inner'), '配置页 TUN 面板使用统一 grid-row 展开动画');
 
 // ---------- 5. 工具页 ----------
 window.navTo && window.navTo('page-tools');
