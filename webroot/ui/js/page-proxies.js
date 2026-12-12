@@ -869,8 +869,8 @@ function renderShell(el) {
 }
 
 // 延迟分布概览卡已由 Zashboard 风格控制栏取代。
-let overviewTimer = 0;
 function paintProxyOverview() { return; }
+function scheduleProxyOverviewPaint() { /* overview card removed */ }
 /* legacy overview renderer
 function _paintProxyOverview(el) {
   const root = (el || document.getElementById('page-proxies'));

@@ -12,7 +12,7 @@
 //     + 快捷四键，且首屏骨架被真实内容替换干净；
 //   · 配置页：.cg.config-grid 的 13 个入口，且都是 <button>（键盘可达）；
 //   · 工具页：顶部「资源管理」折叠卡；
-//   · 代理页：延迟分布概览卡（#proxies-overview 四色横条 + 图例）。
+//   · 代理页：Zashboard 风格控制栏（代理组/提供商、模式选择、搜索与批量操作）。
 //
 // 依赖 jsdom + esbuild，缺任何一个就打印提示并跳过（exit 0），
 // 这样没有 node_modules 的环境（或离线 CI）不会因为本脚本失败而卡住：
@@ -300,12 +300,13 @@ okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp �
 // ---------- 6. 代理页 ----------
 window.navTo && window.navTo('page-proxies');
 await tick(700);
-okGt(qa('#page-proxies #proxies-overview').length, 0, '代理页顶部应有延迟分布概览卡');
-okGt(txt(q('#page-proxies .po-title')).length, 0, '概览卡应有代理组名');
-okGt(txt(q('#page-proxies .po-count')).length, 0, '概览卡应有节点数');
-okEq(qa('#page-proxies .po-legend span').length, 4, '概览卡图例应有四档（低 / 中 / 高 / 超时）');
-okEq(qa('#page-proxies .po-bar-seg').length, 0,
-  '演示数据的节点全都没有测速结果时，横条不应画分段（分母为 0）');
+okGt(qa('#page-proxies .proxy-controls').length, 0, '代理页应渲染控制栏');
+okEq(qa('#page-proxies .proxy-view-tabs button').length, 2, '代理页控制栏应有代理组与代理提供商视图');
+okEq(qa('#page-proxies .proxy-mode-select option').length, 3, '代理页控制栏应提供 rule/global/direct 模式');
+okGt(qa('#page-proxies .proxy-search').length, 0, '代理页控制栏应提供搜索框');
+okGt(qa('#page-proxies .proxy-expand-all').length, 0, '代理页控制栏应提供全部展开操作');
+okGt(qa('#page-proxies .proxy-collapse-all').length, 0, '代理页控制栏应提供全部收起操作');
+okEq(qa('#page-proxies #proxies-overview').length, 0, '旧延迟分布预览卡应已移除');
 
 // 代理页导航栏三键：必须和全局三键（源码/设置/主题）排在同一行的**左侧**，
 // 且尺寸一致。真机截图里它们原来单独占第二行、还是 30px 的灰底小圆钮，
