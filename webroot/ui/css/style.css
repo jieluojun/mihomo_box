@@ -679,7 +679,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .dashboard-connections-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dashboard-connection-search-btn { flex: none; }
 .dashboard-connection-search { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 100%; height: 42px; margin: 0 0 2px; padding: 9px 12px; border: 1px solid var(--sep); border-radius: 12px; background: var(--fill); color: var(--text); outline: none; box-shadow: none; }
-.dashboard-connection-search:focus { background: var(--fill-2); box-shadow: 0 0 0 1.5px var(--accent); }
+.dashboard-connection-search:focus { background: var(--fill); border-color: var(--accent); box-shadow: none; outline: none; }
 .dashboard-connection-search::placeholder { color: var(--text-3); opacity: 1; }
 .dashboard-connection-rows { display: flex; flex-direction: column; gap: 9px; }
 .dashboard-connection-item { min-width: 0; padding: 11px 12px; border-radius: 12px; background: var(--fill); }
@@ -2325,6 +2325,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.dashboard-connection-search:focus-visible { outline: none; outline-offset: 0; box-shadow: none; border-color: var(--accent); }
 
 /* 文件末尾兜底：「减少动态效果」下，宽屏那套切页动画也必须关掉。
    桌面端那一节在文件靠后的位置，同特异度的规则会盖掉前面（第 119 行附近）的
