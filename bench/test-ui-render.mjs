@@ -301,7 +301,7 @@ okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp �
 window.navTo && window.navTo('page-proxies');
 await tick(700);
 okGt(qa('#page-proxies .proxy-controls').length, 0, '代理页应渲染控制栏');
-okEq(qa('#page-proxies .proxy-view-tabs button').length, 2, '代理页控制栏应有代理组与代理提供商视图');
+okEq(qa('#page-proxies .proxy-view-tabs > button:not(.proxy-update-all)').length, 2, '代理页控制栏应有代理组与代理提供商视图');
 okEq(qa('#page-proxies .proxy-mode-select option').length, 3, '代理页控制栏应提供 rule/global/direct 模式');
 okGt(qa('#page-proxies .proxy-search').length, 0, '代理页控制栏应提供搜索框');
 okGt(qa('#page-proxies .proxy-toggle-all').length, 0, '代理页控制栏应提供全部展开/收起切换操作');

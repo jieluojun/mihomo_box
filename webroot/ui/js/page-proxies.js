@@ -910,7 +910,8 @@ function renderShell(el) {
     } catch (e) { uiToast('更新代理提供商失败：' + (e.message || e)); }
     finally { proxyProviderUpdating = false; updateAll.classList.remove('is-loading'); }
   });
-  actions.append(mode, searchMode, search, settingsBtn, toggleAll, testAll, updateAll);
+  views.append(updateAll);
+  actions.append(mode, searchMode, search, settingsBtn, toggleAll, testAll);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
   const switchTab = tab => {
@@ -1509,7 +1510,7 @@ function renderProxyData(el) {
   const providerMap = providerData && providerData.providers && typeof providerData.providers === 'object' ? providerData.providers : {};
   if (proxyTabCountRefs) {
     proxyTabCountRefs.groupsCount.textContent = String(groups.length);
-    proxyTabCountRefs.providersCount.textContent = String(Object.keys(providerMap).length);
+    proxyTabCountRefs.providersCount.textContent = String(Object.entries(providerMap).filter(([key, p]) => String(p?.name || key) !== 'default' && (p?.vehicleType || '') !== 'Compatible').length);
   }
 
   const oldBody = el.querySelector('.proxy-groups');
@@ -1536,19 +1537,40 @@ function renderProxyData(el) {
   };
   if (proxyTabMode === 'providers') {
     body.classList.add('proxy-provider-cards');
-    const entries = Object.entries(providerMap);
+    const entries = Object.entries(providerMap).filter(([key, provider]) => {
+      const name = String(provider?.name || key);
+      return name !== 'default' && (provider?.vehicleType || '') !== 'Compatible';
+    });
     if (!entries.length) body.append(h('div', { class: 'empty', text: '暂无代理提供商。' }));
     entries.forEach(([key, provider]) => {
       const name = String(provider?.name || key);
       const proxies = Array.isArray(provider?.proxies) ? provider.proxies : (provider?.proxies && typeof provider.proxies === 'object' ? Object.values(provider.proxies) : []);
-      const updated = provider?.updatedAt ? new Date(provider.updatedAt).toLocaleString() : '—';
-      const cardEl = h('article', { class: 'proxy-provider-card' },
+      const rawUpdated = provider?.updatedAt ? new Date(provider.updatedAt) : null;
+      const age = rawUpdated && rawUpdated.getFullYear() > 2001 ? Math.max(0, Date.now() - rawUpdated.getTime()) : Infinity;
+      const updated = age === Infinity ? '很久以前' : age < 60000 ? '刚刚' : age < 3600000 ? `${Math.floor(age / 60000)} 分钟前` : age < 86400000 ? `${Math.floor(age / 3600000)} 小时前` : `${Math.floor(age / 86400000)} 天前`;
+      const info = provider?.subscriptionInfo || {};
+      const used = Number(info.Download || 0) + Number(info.Upload || 0);
+      const total = Number(info.Total || 0);
+      const percent = total > 0 ? Math.min(100, used / total * 100) : 0;
+      const usage = total || used || Number(info.Expire) ? h('div', { class: 'proxy-provider-usage' },
+        h('div', { class: 'proxy-provider-usage-track' }, h('i', { style: `width:${percent.toFixed(1)}%` })),
+        h('div', { class: 'proxy-provider-usage-labels' },
+          h('span', { text: total ? `${fmtBytes(used)} / ${fmtBytes(total)} (${percent.toFixed(2)}%)` : fmtBytes(used) }),
+          h('span', { text: Number(info.Expire) ? `到期时间：${new Date(Number(info.Expire) * 1000).toISOString().slice(0, 10)}` : '到期时间：不限时' }))) : null;
+      const header = h('div', { class: 'proxy-provider-card-head' },
         h('div', { class: 'proxy-provider-card-main' },
           h('strong', { class: 'proxy-provider-title', text: name }),
-          h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` }),
-          h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` })),
-        h('button', { type: 'button', class: 'proxy-control-icon proxy-provider-refresh', text: 'ϟ', title: `更新 ${name}`, 'aria-label': `更新 ${name}` }));
-      const refreshBtn = cardEl.querySelector('.proxy-provider-refresh');
+          h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` })),
+        h('div', { class: 'proxy-provider-actions' },
+          h('button', { type: 'button', class: 'proxy-provider-health', html: ALL_LATENCY_ICON, title: `测速 ${name}`, 'aria-label': `测速 ${name}` }),
+          h('button', { type: 'button', class: 'proxy-provider-refresh', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: `更新 ${name}`, 'aria-label': `更新 ${name}` })));
+      const dots = h('div', { class: 'proxy-provider-preview' }, ...proxies.map(proxy => {
+        const history = Array.isArray(proxy?.history) ? proxy.history : [];
+        const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
+        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
+      }));
+      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots);
+      const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async () => {
         refreshBtn.disabled = true; refreshBtn.classList.add('is-loading');
         try {
@@ -1557,6 +1579,16 @@ function renderProxyData(el) {
           uiToast(`已更新：${name}`);
         } catch (e) { uiToast(`更新失败：${name}（${e.message || e}）`); }
         finally { refreshBtn.disabled = false; refreshBtn.classList.remove('is-loading'); }
+      });
+      const healthBtn = header.querySelector('.proxy-provider-health');
+      healthBtn.addEventListener('click', async () => {
+        healthBtn.disabled = true; healthBtn.classList.add('is-loading');
+        try {
+          const query = `?url=${encodeURIComponent(TEST_URL)}&timeout=${BATCH_TIMEOUT}`;
+          await controller.request('GET', `/providers/proxies/${encodeURIComponent(name)}/healthcheck${query}`, undefined, { timeout: 75000 });
+          await refreshProxyDataSoft();
+        } catch (e) { uiToast(`提供商测速失败：${name}（${e.message || e}）`); }
+        finally { healthBtn.disabled = false; healthBtn.classList.remove('is-loading'); }
       });
       body.append(cardEl);
     });

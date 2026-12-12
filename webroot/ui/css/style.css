@@ -2477,3 +2477,24 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 @media(max-width:700px){.proxy-controls{margin-bottom:10px}.proxy-control-actions{gap:3px}.proxy-mode-select{flex-basis:84px;padding:0 7px;font-size:12px}.proxy-search{font-size:12px;padding:0 7px}.proxy-provider-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.proxy-provider-card{padding:10px}.proxy-provider-refresh{width:34px;height:34px}}
 @media(max-width:370px){.proxy-control-icon{width:34px;height:34px}.proxy-mode-select{flex-basis:72px}.proxy-control-actions{gap:1px}.proxy-search-mode{width:26px}}
 @media(max-width:700px){.proxy-toggle-all{display:none}.proxy-control-actions .proxy-search-regex{display:none}.proxy-control-actions .proxy-search-mode{flex:0 0 26px}.proxy-control-actions .proxy-search{flex:1 1 90px}}
+/* Provider list mirrors Zashboard: one full-width collapse card per real subscription. */
+.proxy-provider-cards{display:flex;flex-direction:column;gap:10px}
+.proxy-provider-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:16px;border-radius:16px;background:var(--card)}
+.proxy-provider-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.proxy-provider-card-main{flex-direction:row;align-items:baseline;gap:10px;flex:1;min-width:0}
+.proxy-provider-title{font-size:16px;font-weight:500}
+.proxy-provider-meta{font-size:11px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.proxy-provider-actions{display:flex;align-items:center;gap:8px;flex:none}
+.proxy-provider-health,.proxy-provider-refresh{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--text-2);opacity:.75}
+.proxy-provider-health svg,.proxy-provider-refresh svg{width:16px;height:16px}
+.proxy-provider-usage{display:grid;gap:5px}
+.proxy-provider-usage-track{height:6px;overflow:hidden;border-radius:999px;background:var(--fill)}
+.proxy-provider-usage-track i{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.proxy-provider-usage-labels{display:flex;justify-content:space-between;gap:8px;color:var(--text-2);font-size:12px}
+.proxy-provider-updated{font-size:12px}
+.proxy-provider-preview{display:flex;gap:4px;flex-wrap:wrap;min-height:0}
+.proxy-provider-dot{width:10px;height:10px;border-radius:4px;background:var(--green)}
+.proxy-provider-dot.is-fail{background:var(--red)}
+.proxy-provider-dot.is-unknown{background:var(--text-3)}
+.proxy-view-tabs .proxy-update-all{flex:none;width:40px;height:40px;margin-left:2px;border-radius:50%;background:var(--bg)}
+@media(max-width:700px){.proxy-provider-card{padding:14px}.proxy-provider-card-main{flex-direction:row}.proxy-view-tabs .proxy-update-all{width:38px;height:38px}}
