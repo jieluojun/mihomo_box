@@ -268,24 +268,19 @@ okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有�
 // ---------- 5. 工具页 ----------
 window.navTo && window.navTo('page-tools');
 await tick(600);
-const coreCard = q('#page-tools .card.xp.top');
-ok(!!coreCard, '工具页最上面应有「内核管理」入口卡');
-okEq(coreCard?.tagName, 'BUTTON', '内核入口卡应是 <button>（保留键盘可达）');
-ok(/^内核/.test(txt(coreCard) || ''), '内核入口卡标题应为「内核」');
-ok(/个本地版本|尚未下载内核/.test(txt(coreCard) || ''), '内核入口卡应带「已安装 N 个本地版本」摘要');
-{
-  // 演示数据里 status.core 是 'liuran001'；后端真实取值只会是
-  // official / jieluojun / liuran001，'jueluojun' 这种拼错会让卡片落到兜底分支。
-  const st = { core: 'jieluojun', jieluojun_exists: 1, jieluojun_ver: 'v1.19.2' };
-  ok(!/jueluojun/.test(JSON.stringify(st)) && /jieluojun/.test('jieluojun'), '内核名拼写应为 jieluojun');
-  // 入口卡里的箭头必须是 18px 见方的 .chev，不能是裸 svg 撑满卡片
-  const chev = coreCard?.querySelector('.chev');
-  ok(!!chev, '内核入口卡应有 .chev 箭头');
-  okEq(chev?.querySelectorAll('svg').length, 1, '箭头里应恰好一枚 svg');
+const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '内核管理');
+ok(!!coreCard, '工具页应有「内核管理」折叠卡');
+const coreBody = coreCard?.querySelector('.card-head')?.nextElementSibling;
+ok(!!coreBody?.hidden, '内核管理卡初始应收起');
+okEq(qa('#page-tools .card.xp.top').length, 0, '内核管理不再使用跳转式入口卡');
+okEq(txt([...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '锚点管理')), '锚点管理', '锚点卡片标题应为锚点管理');
+if (coreCard) {
+  const toggle = coreCard.querySelector('.card-head button');
+  toggle?.click();
+  ok(coreBody && !coreBody.hidden, '点击内核管理卡头后应展开');
+  ok(/内核三选一|下载加速/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
 }
-// 工具页其余面板是功能复杂的 card()（锚点编辑器 / 镜像选择 / 面板服务…），
-// 不是示范站那种「三行摘要 + 两个按钮」的简单折叠格，所以只有内核入口卡用 .xp。
-okEq(qa('#page-tools .card.xp').length, 1, '工具页只有「内核」入口卡用 .xp 折叠版式');
+okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp 内核卡');
 
 // ---------- 6. 代理页 ----------
 window.navTo && window.navTo('page-proxies');
