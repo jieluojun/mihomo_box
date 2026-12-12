@@ -377,7 +377,8 @@ const strip = (src) => {
   for (const title of ['配置备份', '操作耗时', '界面日志']) {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
-  ok(app.includes('animateCollapseBody(body, !!open);') && app.includes('if (open) void loadLatest();'), '工具数据卡使用统一 grid-row 动画并在展开时刷新最新内容');
+  ok(app.includes('animateCollapseBody(body, !!open);') && app.includes('if (open) {') && app.includes('await loadLatest();') && app.includes('startLiveRefresh();') && app.includes('stopLiveRefresh();'), '工具数据卡展开后刷新最新内容并在展开期间自动轮询');
+  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && (app.match(/justify-content:flex-end/g) || []).length >= 2, '操作耗时与界面日志定时刷新且操作按钮靠右对齐');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');

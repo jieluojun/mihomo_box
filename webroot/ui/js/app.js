@@ -4772,6 +4772,17 @@ function renderTools(el) {
   // 配置备份、操作耗时、界面日志：卡片展开时现读数据，确保每次打开都是最新结果。
   const makeLiveToolsCard = (title, isOpen, setOpen, loadLatest) => {
     const c = card(), body = h('div', {});
+    let liveRefreshTimer = 0;
+    let liveRefreshBusy = false;
+    const stopLiveRefresh = () => { if (liveRefreshTimer) { clearInterval(liveRefreshTimer); liveRefreshTimer = 0; } };
+    const startLiveRefresh = () => {
+      stopLiveRefresh();
+      liveRefreshTimer = setInterval(async () => {
+        if (!isOpen() || liveRefreshBusy || document.hidden) return;
+        liveRefreshBusy = true;
+        try { await loadLatest(); } catch (_) {} finally { liveRefreshBusy = false; }
+      }, title === '操作耗时' ? 2000 : 3000);
+    };
     body.hidden = !isOpen();
     const toggle = cardToggle(isOpen(), () => setCardOpen(!isOpen()));
     const head = h('div', { class: 'card-head' }, h('h3', { text: title }), toggle);
@@ -4780,7 +4791,9 @@ function renderTools(el) {
       head.style.marginBottom = open ? '' : '0';
       syncToggleBtn(toggle, !!open);
       animateCollapseBody(body, !!open);
-      if (open) void loadLatest();
+      if (open) {
+        void loadLatest().finally(() => { if (isOpen()) startLiveRefresh(); });
+      } else stopLiveRefresh();
     };
     head.style.marginBottom = isOpen() ? '' : '0';
     c.append(head, body);
@@ -4854,7 +4867,7 @@ function renderTools(el) {
     const r = await cmdline('action-trace');
     actionTraceBox.textContent = String(r?.stdout || '').trim() || '暂无记录；请先在主页操作一次总开关或重启服务。';
   };
-  actionTraceCard.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px' },
+  actionTraceCard.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px' },
     h('button', { class: 'btn sm', text: '复制耗时', onclick: async () => { await readActionTrace(); await copyText(actionTraceBox.textContent); uiToast('已复制'); } })), actionTraceBox);
   const actionFold = makeLiveToolsCard('操作耗时', () => toolsActionTraceOpen, v => { toolsActionTraceOpen = v; }, readActionTrace);
   actionFold.body.append(...actionTraceCard.childNodes);
@@ -4880,7 +4893,7 @@ function renderTools(el) {
     parts.push('', '----- 浏览器本地留存 -----', mem.trim() || '(空)');
     lgBox.textContent = parts.join('\n');
   };
-  lg.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' },
+  lg.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:flex-end' },
     h('button', { class: 'btn sm', text: '复制日志', onclick: async () => {
       await loadLog();
       await copyText(`【Mihomo Box 界面日志】\n模块: ${state.moduleVersion || '未知'}\nUA: ${navigator.userAgent}\n\n${lgBox.textContent}`);
