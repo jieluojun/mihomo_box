@@ -1155,39 +1155,51 @@ async function openDashboardConnections() {
     const query = search.value.trim().toLocaleLowerCase();
     rows.querySelectorAll('.dashboard-connection-item').forEach(row => { row.hidden = !!query && !row.textContent.toLocaleLowerCase().includes(query); });
   });
-  const closeBtn = h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: close });
+  let pollTimer = 0, polling = false;
+  const stopPolling = () => { if (pollTimer) clearInterval(pollTimer); pollTimer = 0; };
+  const closeConnections = () => { stopPolling(); close(); };
+  const closeBtn = h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeConnections });
   setSheetFooter(closeBtn);
-  try {
-    const result = await getConnections();
-    const connections = Array.isArray(result?.connections) ? result.connections : [];
-    rows.replaceChildren();
-    if (!connections.length) {
-      rows.append(note('当前没有活动连接。'));
-      return;
-    }
-    rows.append(note(`当前活动连接：${connections.length} 条`));
-    connections.forEach((conn, index) => {
-      const m = conn?.metadata || {};
-      const host = m.host || m.destinationIP || '未知目标';
-      const dest = m.destinationPort ? `${host}:${m.destinationPort}` : host;
-      const source = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
-      const chains = Array.isArray(conn.chains) ? conn.chains : Array.isArray(m.chains) ? m.chains : [];
-      const row = h('div', { class: 'dashboard-connection-item' },
-        h('div', { class: 'dashboard-connection-head' },
-          h('strong', { text: dest, title: dest }),
-          h('span', { text: conn.start ? new Date(conn.start).toLocaleTimeString() : `连接 ${index + 1}` })),
-        h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || '类型未知'} · ${source}` }),
-        h('div', { class: 'dashboard-connection-meta', text: `协议：${String(m.network || '未知').toUpperCase()}` }),
-        h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
-        h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
-        conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
-        h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process || m.processPath || '未知'}${m.process && m.processPath ? ' · ' + m.processPath : ''}` }));
-      rows.append(row);
-    });
-    search.dispatchEvent(new Event('input'));
-  } catch (e) {
-    rows.replaceChildren(note('读取活动连接失败，请稍后重试。'));
-  }
+  const refreshConnections = async () => {
+    if (polling || !close.isCurrent()) return;
+    polling = true;
+    try {
+      const result = await getConnections();
+      if (!close.isCurrent()) return;
+      const connections = Array.isArray(result?.connections) ? result.connections : [];
+      const scrollTop = body.scrollTop;
+      rows.replaceChildren();
+      rows.append(note(`当前活动连接：${connections.length} 条`));
+      if (!connections.length) rows.append(note('当前没有活动连接。'));
+      connections.forEach((conn, index) => {
+        const m = conn?.metadata || {};
+        const host = m.host || m.destinationIP || '未知目标';
+        const dest = m.destinationPort ? `${host}:${m.destinationPort}` : host;
+        const source = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
+        const chains = Array.isArray(conn.chains) ? conn.chains : Array.isArray(m.chains) ? m.chains : [];
+        const row = h('div', { class: 'dashboard-connection-item' },
+          h('div', { class: 'dashboard-connection-head' },
+            h('strong', { text: dest, title: dest }),
+            h('span', { text: conn.start ? new Date(conn.start).toLocaleTimeString() : `连接 ${index + 1}` })),
+          h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || '类型未知'} · ${source}` }),
+          h('div', { class: 'dashboard-connection-meta', text: `协议：${String(m.network || '未知').toUpperCase()}` }),
+          h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
+          h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
+          conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
+          h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process || m.processPath || '未知'}${m.process && m.processPath ? ' · ' + m.processPath : ''}` }));
+        rows.append(row);
+      });
+      search.dispatchEvent(new Event('input'));
+      body.scrollTop = scrollTop;
+    } catch (e) {
+      if (close.isCurrent() && !rows.querySelector('.dashboard-connection-item')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。'));
+    } finally { polling = false; }
+  };
+  void refreshConnections();
+  pollTimer = setInterval(() => {
+    if (!close.isCurrent()) { stopPolling(); return; }
+    void refreshConnections();
+  }, 2000);
 }
 
 // 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
