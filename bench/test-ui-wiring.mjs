@@ -383,6 +383,13 @@ const strip = (src) => {
   ok(corePage.includes("out.includes('PANEL_UPTODATE')") && corePage.includes('本地面板已是最新，无需下载'), '本地面板远端指纹未变化时前端直接提示最新');
   ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
   ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
+  ok(corePage.includes("apply.textContent = '下载自定义内核'") && corePage.includes('customUrl.value.trim()') && corePage.includes("type: 'url'"), '自定义内核链接输入框直接显示在选择器内');
+  ok(corePage.includes("type: 'file'") && corePage.includes('kernelFileInput.click()') && corePage.includes('uploadKernelBinary(file, id)'), '本地内核导入调用系统文件选择器并原样上传');
+  ok(!corePage.includes("ls -1Ap --"), '本地内核导入不再使用内置目录浏览器');
+  const execCgi = read(path.join(ROOT, 'webroot/ui/cgi-bin/exec.sh'));
+  ok(execCgi.includes('HTTP_X_MIHOMO_UPLOAD') && execCgi.includes('kernel-import-$_up_id.upload'), '执行桥提供受限的内核二进制上传端点');
+  const kernelSu = read(path.join(JS, 'kernelsu.js'));
+  ok(kernelSu.includes('export async function uploadKernelBinary') && kernelSu.includes("'X-Mihomo-Token': token"), '系统文件上传沿用 WebUI 令牌认证');
   ok(corePage.includes("text: 'GEO'") && corePage.includes("text: '本地面板'"), 'GEO 与本地面板使用统一卡片标题');
   ok(corePage.includes("font-size:13px;color:var(--text-2);line-height:1.55"), 'GEO 标题下方说明使用本地面板地址的暗色字体');
   ok(corePage.includes("text: '下载路径：'") && corePage.includes('panelPath, style:'), '本地面板路径单独成行并支持长路径换行');

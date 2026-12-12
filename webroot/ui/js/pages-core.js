@@ -2,6 +2,7 @@
 // 内核管理：下载 / 切换 / 导入 / Geo 数据
 // ============================================================
 import { h, state, badge, note, groupTitle, card, ntoast, confirmSheet, openSheet, closeSheet, setSheetFooter, cmdline, switchCtl, shell, uiToast, parseJsonLoose, REMOTE, WORKDIR } from './core.js';
+import { uploadKernelBinary } from './kernelsu.js';
 
 let busyFlag = false;
 function busy(v, msg) {
@@ -26,28 +27,6 @@ const MIRRORS = [
 
 // 镜像选择会话级缓存：重进内核页直接渲染，避免「加载中…」占位引起的跳动
 let mirrorCache = null; // { key, custom }
-
-// ---------- 本地导入：目录清单会话级缓存（stale-while-revalidate） ----------
-// exec 桥每执行一条命令都要 fork 一整串进程（POST → busybox httpd → base64 解码 → sh → ls → 回包），
-// 慢设备 / 高负载下单次往返能到 1~2s。旧逻辑是「点开弹窗才发第一条 ls」：用户先看到弹层停在
-// 「加载中…」卡住一两秒，列表回来后才渲染；而弹层高度由内容撑开（空列表时列表区高 0），
-// 渲染瞬间弹层从小状态直接长到满高 —— 观感就是「卡一下然后完全展开」。
-// 现在三管齐下：① 内核页渲染时后台预取默认目录，点开弹窗首帧直接命中缓存、零等待；
-// ② 切换目录有缓存就立刻渲染，过期后后台静默复核、列表真有变化才换（TTL 内不复核）；
-// ③ 列表区预留固定高度，加载 / 渲染全程弹层尺寸不变。
-const dirListCache = new Map(); // path -> { lines: string[], ts: number }
-const DIR_LIST_TTL = 5000;      // TTL 内视为新鲜：快捷入口来回切换不产生多余 exec
-let dirPrefetchStarted = false;
-
-function parseLsOut(r) {
-  return ((r && r.stdout) || '').split('\n').map(s => s.trim()).filter(Boolean)
-    .filter(l => !l.startsWith('ls:'));
-}
-async function fetchDirListing(path) {
-  const r = await shell(`ls -1Ap -- ${shq(path)} 2>&1`);
-  const out = (r && r.stdout) || '';
-  return { r, lines: parseLsOut(r), raw: out + (r && r.stderr ? '\n' + r.stderr : '') };
-}
 
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
@@ -368,151 +347,47 @@ export function renderCore(el) {
   }];
   el.append(coreCard(coreChoices.find(o => o.key === cur) || coreChoices[0]));
 
-  // 后台预取「本地导入」选择器的默认目录（见文件头 dirListCache 注释）：
-  // 用户从打开内核页到真正点「本地导入」通常要一两秒以上，等点的时候首帧直接命中缓存。
-  if (REMOTE && !dirPrefetchStarted) {
-    dirPrefetchStarted = true;
-    fetchDirListing('/sdcard/Download').then(({ r, lines }) => {
-      if (r && r.errno === 0) dirListCache.set('/sdcard/Download', { lines, ts: Date.now() });
-    }).catch(() => {});
-  }
-
-  async function openKernelPicker(which) {
+  // 原生系统文件选择器：WebView 的 file input 会调用系统文件管理器。
+  // 通过执行桥的原始二进制上传接口暂存，避免把大内核转成 base64 后分成大量命令传输。
+  let pendingImportWhich = '';
+  const kernelFileInput = h('input', { type: 'file', accept: '.gz,.tgz,.zip,.tar,application/octet-stream', style: 'display:none' });
+  el.append(kernelFileInput);
+  function openKernelPicker(which) {
     if (busyFlag) return;
-    let selected = false, loadRev = 0;
-    let cur = '/sdcard/Download';
-    const pathEl = h('div', { style: 'font-family:ui-monospace,monospace;font-size:13px;color:var(--text-2);word-break:break-all;margin-bottom:8px' });
-    const shortRow = h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px' });
-    // 列表区预留固定高度（不认 dvh 的旧 WebView 回退 vh）：弹层高度由内容撑开，
-    // 预留后「加载中」与「列表已渲染」两帧尺寸一致，消除渲染瞬间弹层从小状态
-    // 直接长到满高的「完全展开」跳变。
-    const listEl = h('div', { style: 'height:46vh;overflow:auto;border:1px solid var(--border);border-radius:10px;background:var(--card)' });
-    listEl.style.height = '46dvh';
-    const statusEl = h('div', { style: 'font-size:12px;color:var(--text-3);margin-top:8px;text-align:center;min-height:16px' });
-    const box = h('div', {}, pathEl, shortRow, listEl, statusEl);
-    const shortcuts = [['/sdcard/Download','Download'],['/sdcard','sdcard'],['/data/local/tmp','tmp'],['/data/adb/mihomo_box','工作目录'],['/','/']];
-    shortcuts.forEach(([p,label]) => {
-      const b = h('button', { class: 'btn sm', text: label, style: 'padding:6px 10px' });
-      b.onclick = () => { cur = p; load(); };
-      shortRow.append(b);
-    });
-    let close = null;
-    const cancelBtn = h('button', { class: 'btn block', text: '取消', onclick: () => close && close() });
-    box.prepend(note('支持二进制、.gz、.zip、.tar.gz。点击文件后直接导入本卡片；归档内须有唯一 ELF 二进制。文件及单个解压结果不超过 128 MiB，最多 128 个归档条目。'));
-    close = openSheet('本地导入 · ' + ({ official: '官方内核', liuran001: 'liuran001 分支内核', jieluojun: 'jieluojun 分支内核' }[which] || '分支内核'), box);
-    setSheetFooter(cancelBtn);
-
-    async function selectFile(path) {
-      if (selected || busyFlag || !close?.isCurrent()) return;
-      selected = true;
-      close();
-      await runLong(`import-core ${shq(path)} ${which}`);
-      if (el.isConnected) await refresh();
-    }
-    // 把一份目录清单渲染进列表区
-    function renderListing(lines) {
-      listEl.innerHTML = '';
-      listEl.scrollTop = 0;
-      const dirs = [];
-      const files = [];
-      for (const name of lines) {
-        if (name.endsWith('/')) dirs.push(name.slice(0,-1));
-        else files.push(name);
-      }
-      dirs.sort((a,b) => a.localeCompare(b));
-      files.sort((a,b) => a.localeCompare(b));
-      if (cur !== '/') {
-        const row = h('div', { class: 'opt', style: 'cursor:pointer' },
-          h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: '⬆️ 上一级' }), h('div', { class: 'li-sub', text: parentOf(cur) })));
-        row.onclick = () => { cur = parentOf(cur); load(); };
-        listEl.append(row);
-      }
-      for (const d of dirs) {
-        const full = joinPath(cur, d);
-        const row = h('div', { class: 'opt', style: 'cursor:pointer' },
-          h('span', { class: 'radio' }),
-          h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: '📁 ' + d }), h('div', { class: 'li-sub', text: full })));
-        row.onclick = () => { cur = full; load(); };
-        listEl.append(row);
-      }
-      for (const f of files) {
-        const full = joinPath(cur, f);
-        const isGz = /\.(gz|tgz|zip|tar)$/i.test(f);
-        const isMihomo = /mihomo/i.test(f);
-        const row = h('div', { class: 'opt', style: 'cursor:pointer' },
-          h('span', { class: 'radio' }),
-          h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: (isGz ? '📦 ' : isMihomo ? '⚙️ ' : '📄 ') + f }), h('div', { class: 'li-sub', text: full })));
-        row.onclick = () => selectFile(full);
-        listEl.append(row);
-      }
-      statusEl.textContent = `${dirs.length} 个文件夹 · ${files.length} 个文件 · 点击文件选择，点击文件夹进入`;
-    }
-    // 目录为空或读不到（不存在 / 无权限）：在预留的列表区内如实呈现，弹层尺寸不变
-    function renderEmpty(errText) {
-      listEl.innerHTML = '';
-      listEl.append(errText
-        ? h('div', { style: 'padding:16px 14px;font-size:13px;line-height:1.6;color:var(--text-3);word-break:break-all', text: errText })
-        : h('div', { class: 'empty', text: '空目录' }));
-      if (cur !== '/') {
-        const row = h('div', { class: 'opt', style: 'cursor:pointer' },
-          h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: '⬆️ 上一级' }), h('div', { class: 'li-sub', text: parentOf(cur) })));
-        row.onclick = () => { cur = parentOf(cur); load(); };
-        listEl.append(row);
-      }
-      statusEl.textContent = '';
-    }
-    async function load() {
-      const rev = ++loadRev;
-      pathEl.textContent = '📁 ' + cur;
-      const hit = dirListCache.get(cur);
-      if (hit) {
-        // 缓存命中（页面预取 / 上次浏览留下）：首帧直接渲染，不等 exec 桥往返
-        if (hit.lines.length) renderListing(hit.lines);
-        else renderEmpty();
-        // 超过 TTL 就后台静默复核：列表真有变化（如刚下载了新文件）才换
-        if (Date.now() - hit.ts < DIR_LIST_TTL) return;
-        const prevKey = hit.lines.join('\n');
-        fetchDirListing(cur).then(({ r, lines }) => {
-          if (rev !== loadRev || !close?.isCurrent()) return; // 已换目录 / 已关弹窗：丢弃迟到回包
-          if (!r || r.errno !== 0) return;                   // 复核失败：保留旧列表（stale 比空白好）
-          dirListCache.set(cur, { lines, ts: Date.now() });
-          if (lines.join('\n') !== prevKey) {
-            if (lines.length) renderListing(lines);
-            else renderEmpty();
-          }
-        }).catch(() => {});
-        return;
-      }
-      // 无缓存（首次进入该目录）：占位放进预留的列表区 —— 弹层不会因此变形，
-      // 等待读起来是「列表区在加载」而不是「弹窗卡住」
-      listEl.innerHTML = '';
-      listEl.append(h('div', { class: 'empty', style: 'height:100%;display:flex;align-items:center;justify-content:center', text: '加载中…' }));
-      statusEl.textContent = '';
-      const { r, lines, raw } = await fetchDirListing(cur);
-      if (rev !== loadRev || !close?.isCurrent()) return;
-      // 也要处理错误时 r.stdout 为空但 raw 含错误
-      if (!lines.length) {
-        const isErr = /No such file|Permission denied|cannot access/i.test(raw);
-        if (!isErr) dirListCache.set(cur, { lines, ts: Date.now() }); // 空目录可缓存，下次进入不再等
-        renderEmpty(isErr ? (raw.trim().split('\n')[0] || '无法读取目录') : null);
-        return;
-      }
-      dirListCache.set(cur, { lines, ts: Date.now() });
-      renderListing(lines);
-    }
-    function parentOf(p) {
-      if (p === '/') return '/';
-      const t = p.replace(/\/$/, '');
-      const idx = t.lastIndexOf('/');
-      if (idx <= 0) return '/';
-      return t.slice(0, idx);
-    }
-    function joinPath(a,b) {
-      if (a === '/') return '/' + b;
-      return a.replace(/\/$/, '') + '/' + b;
-    }
-    load();
+    pendingImportWhich = which;
+    kernelFileInput.value = '';
+    kernelFileInput.click();
   }
+  kernelFileInput.addEventListener('change', async () => {
+    const file = kernelFileInput.files && kernelFileInput.files[0];
+    kernelFileInput.value = '';
+    const which = pendingImportWhich;
+    pendingImportWhich = '';
+    if (!file || !which) return;
+    if (!REMOTE) { uiToast('请在模块面板中使用系统文件选择器导入内核'); return; }
+    if (!file.size || file.size > 128 * 1024 * 1024) {
+      uiToast('文件为空或超过 128 MiB，无法导入'); return;
+    }
+    const id = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+    const tempPath = `${WORKDIR}/run/kernel-import-${id}.upload`;
+    busy(true);
+    const showResult = openLogSheet(`正在从系统文件管理器读取 ${file.name}…`);
+    try {
+      const uploaded = await uploadKernelBinary(file, id);
+      if (uploaded.errno !== 0) {
+        await shell(`rm -f ${shq(tempPath)} ${shq(tempPath + '.part')}`);
+        showResult(uploaded.stderr || '系统文件上传失败', false);
+        return;
+      }
+      showResult(`文件已接收，正在校验并导入 ${file.name}…`);
+      const result = await cmdline(`import-core ${shq(tempPath)} ${which}; _ki_rc=$?; rm -f ${shq(tempPath)}; exit $_ki_rc`);
+      showResult((result.stdout || '(无输出)') + (result.stderr ? '\n' + result.stderr : ''), result.errno === 0);
+      if (result.errno === 0 && el.isConnected) await refresh();
+    } catch (err) {
+      await shell(`rm -f ${shq(tempPath)} ${shq(tempPath + '.part')}`);
+      showResult(`导入失败：${err}`, false);
+    } finally { busy(false); }
+  });
 
   // ---------- Geo 数据 ----------
   const geo = card();
@@ -603,6 +478,7 @@ export function renderCore(el) {
     const list = h('div', { class: 'optlist' });
     const hint = h('div', { class: 'note', style: 'margin:12px 0 0;white-space:pre-wrap', role: 'status' });
     const apply = h('button', { class: 'btn pri', text: '确定' });
+    const customUrl = h('input', { type: 'url', placeholder: 'https://…/mihomo-android-arm64-v8-alpha-smart-xxx.gz', style: 'width:100%', autocomplete: 'url' });
     const close = openSheet('选择内核', list, hint);
     const renderOptions = () => {
       list.replaceChildren();
@@ -622,8 +498,9 @@ export function renderCore(el) {
           h('div', { class: 'li-title', text: '自定义内核' }), h('div', { class: 'li-sub', text: '输入内核下载链接并安装' })));
       list.append(customRow);
       if (picked === 'custom') {
-        apply.textContent = '输入链接并下载';
-        hint.textContent = '输入自定义内核下载链接，下载后安装到当前内核类型。';
+        apply.textContent = '下载自定义内核';
+        hint.textContent = '下载并安装到当前内核类型。';
+        list.append(h('div', { style: 'padding:0 12px 12px' }, customUrl));
         return;
       }
       const o = coreChoices.find(x => x.key === picked);
@@ -635,7 +512,14 @@ export function renderCore(el) {
     };
     apply.onclick = async () => {
       if (submitting || busyFlag || !close.isCurrent()) return;
-      if (picked === 'custom') { close(); customDownload(cur); return; }
+      if (picked === 'custom') {
+        const url = customUrl.value.trim();
+        try { const parsed = new URL(url); if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error(); }
+        catch (_) { ntoast('请输入有效的 http(s) 下载链接'); customUrl.focus(); return; }
+        close();
+        runDownload(shq(url) + ' ' + cur);
+        return;
+      }
       const o = coreChoices.find(x => x.key === picked);
       if (picked === cur && o.exists) { close(); return; }
       if (!o.exists) { close(); showCoreInstall(o); return; }
@@ -650,18 +534,6 @@ export function renderCore(el) {
     setSheetFooter(h('button', { class: 'btn', text: '取消', onclick: close }), apply);
   }
 
-  function customDownload(which) {
-    const url = h('input', { type: 'text', placeholder: 'https://…/mihomo-android-arm64-v8-alpha-smart-xxx.gz', style: 'width:100%' });
-    const close = openSheet('自定义链接下载', url,
-      h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
-        h('button', { class: 'btn block', text: '取消', onclick: () => close() }),
-        h('button', { class: 'btn block pri', text: '下载', onclick: async () => {
-          const u = url.value.trim();
-          if (!/^https?:\/\//.test(u)) { ntoast('请输入 http(s) 链接'); return; }
-          close();
-          runDownload(shq(u) + ' ' + which);
-        } })));
-  }
 }
 
 function shq(s) { return "'" + s.replace(/'/g, "'\\''") + "'"; }
