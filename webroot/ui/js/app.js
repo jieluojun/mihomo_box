@@ -1169,7 +1169,10 @@ async function openDashboardConnections() {
   const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
   const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
   const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
-  const linkBtn = mkButton('', '显示/隐藏匹配连接', '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>');
+  const linkPath = '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>';
+  const unlinkPath = `${linkPath}<path d="m3 3 18 18"/>`;
+  const linkBtn = mkButton('link-toggle', '隐藏匹配连接', linkPath);
+  linkBtn.setAttribute('aria-pressed', 'false');
   const pauseBtn = mkButton('', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
   const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
   groupsBtn.hidden = true;
@@ -1337,7 +1340,14 @@ async function openDashboardConnections() {
     filterBtn.setAttribute('aria-label', filterBtn.title);
     renderRows();
   };
-  linkBtn.onclick = () => { quickFilterEnabled = !quickFilterEnabled; linkBtn.classList.toggle('selected', quickFilterEnabled); linkBtn.title = quickFilterEnabled ? '显示被搜索条件匹配的连接' : '隐藏被搜索条件匹配的连接'; linkBtn.setAttribute('aria-label', linkBtn.title); renderRows(); };
+  linkBtn.onclick = () => {
+    quickFilterEnabled = !quickFilterEnabled;
+    linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
+    linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
+    linkBtn.setAttribute('aria-label', linkBtn.title);
+    linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
+    renderRows();
+  };
   pauseBtn.onclick = () => {
     paused = !paused;
     pauseBtn.innerHTML = icon(paused ? '<path d="M8 5v14l11-7z"/>' : '<path d="M8 5v14M16 5v14"/>');

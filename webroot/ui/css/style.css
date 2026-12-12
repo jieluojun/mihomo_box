@@ -2452,3 +2452,5 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-search{flex:1 1 150px;min-width:100px}
 .proxy-search-regex{font-weight:700!important}
 @media(max-width:560px){.proxy-controls{padding:8px;gap:7px}.proxy-view-tabs button{flex:1}.proxy-control-actions{gap:4px}.proxy-control-actions button{padding:8px;font-size:12px}.proxy-mode-select{flex:0 0 auto}.proxy-search{flex:1 1 115px}}
+/* Connection quick-hide matches Zashboard: icon state changes, button keeps neutral styling. */
+.zconn-icon-btn.link-toggle:active{color:var(--text);background:var(--fill)}
