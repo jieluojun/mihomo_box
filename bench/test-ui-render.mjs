@@ -180,6 +180,7 @@ okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文�
 okEq(qa('#page-dashboard .bds .bd').length, 3, 'PID、CPU、MEM 徽章应统一使用 .bd 类');
 okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行时长 / 混合端口 / 代理模式）');
 okEq(qa('#page-dashboard .lead').length, 1, '实时流量卡应保留 .lead 版式');
+okEq(qa('#page-dashboard .egress-ip-card .egress-icon').length, 1, '出口 IP 卡应恢复左侧图标');
 okEq(qa('#page-dashboard .egress-row').length, 2, '出口 IP 卡应按上下布局显示国内和国外两行');
 okEq(qa('#page-dashboard .egress-provider-label').length, 0, '出口行不应再显示「运营商」标签文字');
 okEq(qa('#page-dashboard .egress-detail-line > .egress-isp').length, 2, '运营商应与地区信息同在 IP 下方一行');

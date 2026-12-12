@@ -2867,6 +2867,7 @@ function renderDashboard(el) {
       } finally { rf.disabled = false; rf.classList.remove('spin'); }
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
+      h('div', { class: 'li blue egress-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>' }),
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       rf));
     if (running && !DEMO) setTimeout(() => {

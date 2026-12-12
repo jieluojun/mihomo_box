@@ -698,7 +698,8 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .rf:active { color: var(--accent); }
 
 /* 国内 / 国外出口 IP：上下两行呈现 IP 与运营商，刷新钮垂直居中靠右 */
-.egress-ip-card .egress-layout { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 0; }
+.egress-ip-card .egress-layout { display: grid; grid-template-columns: 44px minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 0; }
+.egress-ip-card .egress-icon { width: 44px; height: 44px; }
 .egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 0; }
 .egress-ip-card .egress-row { min-width: 0; display: grid; gap: 3px; }
 .egress-ip-card .egress-ip-line,
@@ -2132,7 +2133,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .home-sk { pointer-events: none; user-select: none; }
 .home-sk, .home-sk * { color: transparent !important; }
 .home-sk .btn[disabled] { opacity: 1; }
-.home-sk .dot, .home-sk .switch { background: var(--fill); }
+.home-sk .dot, .home-sk .switch, .home-sk .egress-ip-card .egress-icon { background: var(--fill); }
+.home-sk .egress-ip-card .egress-icon svg { visibility: hidden; }
 .home-sk .switch { border-radius: 999px; }
 .home-sk-text { position: relative; }
 .home-sk-text::after {
