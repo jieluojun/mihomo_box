@@ -4729,7 +4729,7 @@ function renderTools(el) {
   window.addEventListener('mihomo-config-saved', onConfigSaved);
   el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
 
-  const actionTraceBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
+  const actionTraceBox = h('pre', { class: 'logbox', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
   const actionTraceCard = card();
   const readActionTrace = async () => {
     const r = await cmdline('action-trace');
@@ -4743,7 +4743,7 @@ function renderTools(el) {
 
   // 界面日志（排障用）：磁盘 run/webui.log 与浏览器缓存两处，任取其一都能看
   const lg = card();
-  const lgBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap;word-break:break-all',
+  const lgBox = h('pre', { class: 'logbox', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box',
     text: '展开卡片时自动加载最新日志。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
   const loadLog = async () => {
     await flushUiLogNow();

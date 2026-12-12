@@ -366,6 +366,8 @@ const strip = (src) => {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
   ok(app.includes('animateLiveToolsBody(body, !!open);') && app.includes('if (open) void loadLatest();'), '工具数据卡使用无高度测量动画并在展开时刷新最新内容');
+  ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
+  ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
   ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
   ok(app.includes('animateCollapseBody'), '所有折叠卡共用展开动画');
