@@ -86,7 +86,7 @@ const NOW_LEAF_ARROW_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill
 // showFinalOutbound：zashboard 同款「显示最终出站」——组头「当前：A」后面再跟
 // 「→ 叶子节点」，把 A→B→C 这种嵌套选择链末端真正出网的节点摊开显示。
 // 默认开启：这本来就是用户要的「一眼看到最终从哪个节点出去」。
-const proxyPrefs = Object.assign({ hideDead: false, showIcons: true, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
+const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
 function saveProxyPrefs() { saveState('proxy-prefs', proxyPrefs); }
 // 双排布局下「展开」弹的是一张悬浮在暗底之上的浮层卡，跟单列那种「列表内联
 // 展开」完全是两回事——单列展开值得记住（刷新后原样续上，见上面 openGroups
