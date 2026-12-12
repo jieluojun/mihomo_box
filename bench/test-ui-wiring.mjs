@@ -386,6 +386,8 @@ const strip = (src) => {
   ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
   ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
   ok(corePage.includes("apply.textContent = '下载自定义内核'") && corePage.includes('customUrl.value.trim()') && corePage.includes("type: 'url'"), '自定义内核链接输入框直接显示在选择器内');
+  const uiCss = read(path.join(UI, 'css/style.css'));
+  ok(uiCss.includes('input[type="url"]') && uiCss.includes('font-family: var(--font)') && uiCss.includes('background: var(--fill)'), 'URL 输入框使用统一主题控件样式，避免 Android WebView 原生样式错位');
   ok(corePage.includes("type: 'file'") && corePage.includes('kernelFileInput.click()') && corePage.includes('uploadKernelBinary(file, id)'), '本地内核导入调用系统文件选择器并原样上传');
   ok(!corePage.includes("ls -1Ap --"), '本地内核导入不再使用内置目录浏览器');
   const execCgi = read(path.join(ROOT, 'webroot/ui/cgi-bin/exec.sh'));
