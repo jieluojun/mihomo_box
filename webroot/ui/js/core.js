@@ -4666,7 +4666,9 @@ export async function saveConfig({ silent, restart = false, afterWrite, requireR
     const text = state.raw, version = draftVersion;
     const layer = draftLayer, debug = draftDebug;
     let backupCmd = '';
-    if (!DEMO) {
+    // 接管方式切换会立即重启内核，按用户要求不为这类专用模式保存流程
+    // 生成「自动备份」；普通配置保存仍保留原有自动备份。
+    if (!DEMO && !transparentMode) {
       const ts = new Date();
       const stamp = `${ts.getFullYear()}${String(ts.getMonth()+1).padStart(2,'0')}${String(ts.getDate()).padStart(2,'0')}-${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}${String(ts.getSeconds()).padStart(2,'0')}`;
       // 备份与写盘合成一次执行桥往返（见 writeB64 的 prelude）：
