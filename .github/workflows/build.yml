@@ -17,7 +17,9 @@ run-name: ${{ inputs.changelog || github.event.head_commit.message || github.eve
 
 on:
   push:
-    branches: ['**']
+    # Arena session branches are built by workflow_dispatch (and pull_request when applicable).
+    # Avoid a redundant push run that concurrency would cancel as soon as dispatch starts.
+    branches: ['**', '!arena/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
