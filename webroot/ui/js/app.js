@@ -1145,68 +1145,103 @@ let trafficRefs = null;
 
 // 主页实时流量卡连接数入口：展示控制器当前活动连接及路由详情。
 async function openDashboardConnections() {
-  const search = h('input', { type: 'search', class: 'dashboard-connection-search', placeholder: '搜索连接、IP、进程或规则', hidden: true });
-  const rows = h('div', { class: 'dashboard-connection-rows' }, note('正在读取活动连接…'));
-  const body = h('div', { class: 'dashboard-connection-list' }, search, rows);
+  const icon = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const tabs = h('div', { class: 'zconn-tabs' });
+  const activeTab = h('button', { type: 'button', class: 'zconn-tab active', text: '活跃 0' });
+  const allTab = h('button', { type: 'button', class: 'zconn-tab', text: '全部' });
+  tabs.append(activeTab, allTab);
+  const sort = h('select', { class: 'zconn-select', 'aria-label': '排序字段' },
+    h('option', { value: 'host', text: '主机' }), h('option', { value: 'time', text: '连接时间' }),
+    h('option', { value: 'download', text: '下载量' }), h('option', { value: 'upload', text: '上传量' }));
+  let descending = true, paused = false, hideMatches = false, connections = [];
+  const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
+  const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
+  const settingsBtn = mkButton('', '显示连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
+  const filterBtn = mkButton('', '切换隐藏搜索匹配项', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
+  const pauseBtn = mkButton('', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
+  const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
+  const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, settingsBtn, filterBtn, pauseBtn, closeAllBtn);
+  const inbound = h('select', { class: 'zconn-select zconn-inbound', 'aria-label': '筛选入站' }, h('option', { value: '', text: '全部' }));
+  const search = h('input', { type: 'search', class: 'zconn-search', placeholder: '搜索 | Regex', 'aria-label': '搜索连接（支持正则）' });
+  const clear = h('button', { type: 'button', class: 'zconn-clear', text: '×', title: '清除搜索' });
+  const searchBox = h('div', { class: 'zconn-search-box' }, h('span', { class: 'zconn-search-icon', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>') }), search, clear);
+  const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, inbound, searchBox));
+  const rows = h('div', { class: 'zconn-rows' }, note('正在读取活动连接…'));
+  const body = h('div', { class: 'dashboard-connection-list zconn-list' }, controls, rows);
   const close = openSheet('活动连接', body);
   const title = document.querySelector('#sheetContent > h3');
-  if (title) {
-    title.classList.add('dashboard-connections-title');
-    title.append(h('button', { type: 'button', class: 'btn sm circle dashboard-connection-search-btn', title: '搜索连接', 'aria-label': '搜索连接',
-      html: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>',
-      onclick: () => { search.hidden = !search.hidden; if (search.hidden) { search.value = ''; search.dispatchEvent(new Event('input')); } else search.focus(); }
-    }));
-  }
-  search.addEventListener('input', () => {
-    const query = search.value.trim().toLocaleLowerCase();
-    rows.querySelectorAll('.dashboard-connection-item').forEach(row => { row.hidden = !!query && !row.textContent.toLocaleLowerCase().includes(query); });
-  });
-  let pollTimer = 0, polling = false;
-  const stopPolling = () => { if (pollTimer) clearInterval(pollTimer); pollTimer = 0; };
-  const closeConnections = () => { stopPolling(); close(); };
-  const closeBtn = h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeConnections });
-  setSheetFooter(closeBtn);
-  const refreshConnections = async () => {
-    if (polling || !close.isCurrent()) return;
-    polling = true;
-    try {
-      const result = await getConnections();
-      if (!close.isCurrent()) return;
-      const connections = Array.isArray(result?.connections) ? result.connections : [];
-      const scrollTop = body.scrollTop;
-      rows.replaceChildren();
-      rows.append(note(`当前活动连接：${connections.length} 条`));
-      if (!connections.length) rows.append(note('当前没有活动连接。'));
-      connections.forEach((conn, index) => {
-        const m = conn?.metadata || {};
-        const host = m.host || m.destinationIP || '未知目标';
-        const dest = m.destinationPort ? `${host}:${m.destinationPort}` : host;
-        const source = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
-        const chains = Array.isArray(conn.chains) ? conn.chains : Array.isArray(m.chains) ? m.chains : [];
-        const row = h('div', { class: 'dashboard-connection-item' },
-          h('div', { class: 'dashboard-connection-head' },
-            h('strong', { text: dest, title: dest }),
-            h('span', { text: conn.start ? new Date(conn.start).toLocaleTimeString() : `连接 ${index + 1}` })),
-          h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || '类型未知'} · ${source}` }),
-          h('div', { class: 'dashboard-connection-meta', text: `协议：${String(m.network || '未知').toUpperCase()}` }),
-          h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
-          h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
-          conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
-          h('div', { class: 'dashboard-connection-meta', text: `进程：${[m.process, m.processPath].filter((value, index, values) => value && values.indexOf(value) === index).join(' · ') || '未知'}` }));
-        rows.append(row);
-      });
-      search.dispatchEvent(new Event('input'));
-      body.scrollTop = scrollTop;
-    } catch (e) {
-      if (close.isCurrent() && !rows.querySelector('.dashboard-connection-item')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。'));
-    } finally { polling = false; }
+  if (title) title.classList.add('dashboard-connections-title');
+  let timer = 0, busy = false;
+  const stop = () => { if (timer) clearInterval(timer); timer = 0; };
+  const closeSheetNow = () => { stop(); close(); };
+  setSheetFooter(h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeSheetNow }));
+  const renderRows = () => {
+    const q = search.value.trim(); let re = null;
+    if (q) { try { re = new RegExp(q, 'i'); search.classList.remove('invalid'); } catch (_) { search.classList.add('invalid'); } }
+    const rowsToShow = [...connections].sort((a, b) => {
+      const ma = a.metadata || {}, mb = b.metadata || {}; let n;
+      if (sort.value === 'time') n = Date.parse(a.start || 0) - Date.parse(b.start || 0);
+      else if (sort.value === 'download') n = Number(a.download || 0) - Number(b.download || 0);
+      else if (sort.value === 'upload') n = Number(a.upload || 0) - Number(b.upload || 0);
+      else n = String(ma.host || ma.destinationIP || '').localeCompare(String(mb.host || mb.destinationIP || ''), undefined, { numeric: true });
+      return descending ? -n : n;
+    });
+    rows.replaceChildren(h('div', { class: 'zconn-count', text: `活跃连接 ${connections.length}` }));
+    if (!rowsToShow.length) rows.append(note('当前没有活动连接。'));
+    rowsToShow.forEach((conn, i) => {
+      const m = conn.metadata || {}, host = m.host || m.destinationIP || '未知目标';
+      const destination = m.destinationPort ? `${host}:${m.destinationPort}` : host;
+      const from = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
+      const via = Array.isArray(conn.chains) ? conn.chains : (Array.isArray(m.chains) ? m.chains : []);
+      const incoming = m.inboundName || m.inboundType || '入站未知';
+      const time = conn.start ? new Date(conn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `连接 ${i + 1}`;
+      const bytes = h('span', { class: 'zconn-bytes' },
+        h('span', { class: 'down', html: `${icon('<path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/>')} ${fmtBytes(conn.download || 0)}` }),
+        h('span', { class: 'up', html: `${icon('<path d="M12 21V9m-5 5 5-5 5 5M5 5h14"/>')} ${fmtBytes(conn.upload || 0)}` }));
+      const closeOne = h('button', { class: 'zconn-close', type: 'button', title: '关闭连接', 'aria-label': `关闭 ${destination}`,
+        html: icon('<path d="m6 6 12 12M18 6 6 18"/>'), onclick: async e => {
+          e.stopPropagation(); try { await controller.request('DELETE', '/connections/' + encodeURIComponent(String(conn.id))); uiToast('已关闭连接'); void refresh(); } catch (_) { uiToast('关闭连接失败'); }
+        } });
+      const routeLine = h('div', { class: 'zconn-route-line' }, h('span', { class: 'zconn-chain', title: via.join(' → '), text: via.length ? via.join('  ›  ') : '—' }),
+        h('span', { class: 'zconn-speed', text: `↓ ${fmtBytes(conn.downloadSpeed || 0)}/s` }), closeOne);
+      const rule = conn.rule ? `RuleSet: ${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` : '—';
+      const proc = [m.process, m.processPath].filter((v, n, a) => v && a.indexOf(v) === n).join(' · ') || '—';
+      const haystack = [destination, host, from, incoming, m.type, m.network, via.join(' '), rule, proc].join(' ');
+      const row = h('article', { class: 'zconn-card', hidden: (inbound.value && inbound.value !== incoming) || (q && (hideMatches ? re?.test(haystack) : !re?.test(haystack))) },
+        h('div', { class: 'zconn-card-head' }, h('strong', { text: destination, title: destination }), h('time', { text: time })),
+        h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
+        routeLine,
+        h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
+        h('div', { class: 'zconn-card-meta', text: proc }));
+      row.title = `${from} · ${m.type || '连接'}`;
+      rows.append(row);
+    });
+    if (q && !re) rows.querySelectorAll('.zconn-card').forEach(x => { x.hidden = false; });
   };
-  void refreshConnections();
-  pollTimer = setInterval(() => {
-    if (!close.isCurrent()) { stopPolling(); return; }
-    void refreshConnections();
-  }, 2000);
+  const refresh = async () => {
+    if (busy || paused || !close.isCurrent()) return;
+    busy = true;
+    try { const result = await getConnections(); if (close.isCurrent()) { connections = Array.isArray(result?.connections) ? result.connections : []; activeTab.textContent = `活跃 ${connections.length}`; allTab.textContent = `全部 ${connections.length}`; const names = [...new Set(connections.map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort(); const old = inbound.value; inbound.replaceChildren(h('option', { value: '', text: '全部' }), ...names.map(n => h('option', { value: n, text: n }))); if (names.includes(old)) inbound.value = old; renderRows(); } }
+    catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
+    finally { busy = false; }
+  };
+  search.oninput = renderRows; inbound.onchange = renderRows; sort.onchange = renderRows;
+  clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
+  sortBtn.onclick = () => { descending = !descending; renderRows(); };
+  settingsBtn.onclick = () => {
+    const compact = body.classList.toggle('zconn-hide-details');
+    settingsBtn.classList.toggle('selected', compact);
+    settingsBtn.title = compact ? '显示规则和进程详情' : '隐藏规则和进程详情';
+    settingsBtn.setAttribute('aria-label', settingsBtn.title);
+  };
+  filterBtn.onclick = () => { hideMatches = !hideMatches; filterBtn.classList.toggle('selected', hideMatches); renderRows(); };
+  pauseBtn.onclick = () => { paused = !paused; pauseBtn.classList.toggle('selected', paused); pauseBtn.title = paused ? '恢复自动刷新' : '暂停自动刷新'; if (!paused) void refresh(); };
+  activeTab.onclick = () => { activeTab.classList.add('active'); allTab.classList.remove('active'); };
+  allTab.onclick = () => { allTab.classList.add('active'); activeTab.classList.remove('active'); };
+  closeAllBtn.onclick = async () => { try { await controller.request('DELETE', '/connections'); uiToast('已关闭全部连接'); void refresh(); } catch (_) { uiToast('关闭全部连接失败'); } };
+  void refresh(); timer = setInterval(() => { if (!close.isCurrent()) stop(); else void refresh(); }, 2000);
 }
+
 
 // 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
 // 但只在控制器可用时取，失败就不写（显示「—」而不是 0）。

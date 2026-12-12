@@ -332,10 +332,11 @@ const strip = (src) => {
   ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
   const qa = app.indexOf("class: 'qa'");
   ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
-  ok(app.includes("values.indexOf(value) === index"), '活动连接进程名与路径相同时去重显示');
+  ok(app.includes('a.indexOf(v) === n'), '活动连接进程名与路径相同时去重显示');
   const uiCss = read(path.join(UI, 'css/style.css'));
-  ok(uiCss.includes('.dashboard-connection-item + .dashboard-connection-item { border-top: 1px solid var(--sep); }')
-    && uiCss.includes('background: transparent; color: var(--text-2);'), '活动连接列表使用 Zashboard 式扁平紧凑行与细分隔线');
+  ok(uiCss.includes('.zconn-tabs') && uiCss.includes('.zconn-control-row') && uiCss.includes('.zconn-card')
+    && uiCss.includes('.zconn-bytes') && uiCss.includes('.zconn-close')
+    && app.includes("'/connections/' + encodeURIComponent(String(conn.id))") && app.includes("request('DELETE', '/connections')"), '活动连接页包含 Zashboard 风格控制栏、传输统计及单条/全部关闭按钮');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }
