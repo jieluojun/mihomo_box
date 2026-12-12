@@ -2517,3 +2517,12 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-controls .proxy-search::-webkit-search-cancel-button,.proxy-controls .proxy-search::-webkit-search-decoration{-webkit-appearance:none;display:none}
 .proxy-control-actions .proxy-update-all{width:30px;height:30px;min-height:30px;flex:none;padding:0;border:0;border-radius:50%;background:var(--fill);color:var(--text);box-shadow:none}
 .proxy-control-actions .proxy-update-all svg{width:15px;height:15px;display:block}
+.proxy-provider-health,.proxy-provider-refresh{width:30px;height:30px;min-height:30px;opacity:1;background:var(--fill);color:var(--text-2);transition:transform .18s ease,background .18s ease,color .18s ease}
+.proxy-provider-health:active,.proxy-provider-refresh:active{transform:scale(.92);background:var(--fill-2)}
+.proxy-provider-health.is-loading,.proxy-provider-refresh.is-loading{animation:proxy-provider-spin .8s linear infinite}
+.proxy-provider-nodes{display:grid;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.proxy-provider-node{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;color:var(--text-2);font-size:13px}
+.proxy-provider-node-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proxy-provider-node-delay{flex:none;font-variant-numeric:tabular-nums}
+.proxy-provider-node-delay.is-ok{color:var(--green)}.proxy-provider-node-delay.is-fail{color:var(--red)}.proxy-provider-node-delay.is-unknown{color:var(--text-3)}
+.proxy-provider-card{cursor:pointer}.proxy-provider-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

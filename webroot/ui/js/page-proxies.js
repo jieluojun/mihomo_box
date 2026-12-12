@@ -1582,16 +1582,43 @@ function renderProxyData(el) {
           h('strong', { class: 'proxy-provider-title', text: name }),
           h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` })),
         h('div', { class: 'proxy-provider-actions' },
-          h('button', { type: 'button', class: 'proxy-provider-health', html: ALL_LATENCY_ICON, title: `测速 ${name}`, 'aria-label': `测速 ${name}` }),
-          h('button', { type: 'button', class: 'proxy-provider-refresh', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: `更新 ${name}`, 'aria-label': `更新 ${name}` })));
+          h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-health', html: ALL_LATENCY_ICON, title: `测速 ${name}`, 'aria-label': `测速 ${name}` }),
+          h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-refresh', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: `更新 ${name}`, 'aria-label': `更新 ${name}` })));
       const dots = h('div', { class: 'proxy-provider-preview' }, ...proxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
-      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots);
+      const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy => {
+        const history = Array.isArray(proxy?.history) ? proxy.history : [];
+        const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
+        return h('div', { class: 'proxy-provider-node' },
+          h('span', { class: 'proxy-provider-node-name', text: String(proxy?.name || '未知节点') }),
+          h('span', { class: `proxy-provider-node-delay ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}`, text: !Number.isFinite(delay) || delay < 0 ? '—' : delay === 0 ? '失败' : `${delay} ms` }));
+      }));
+      nodesBody.hidden = true;
+      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
+      cardEl.tabIndex = 0;
+      cardEl.setAttribute('role', 'button');
+      cardEl.setAttribute('aria-expanded', 'false');
+      const toggleProvider = () => {
+        const opening = nodesBody.hidden;
+        nodesBody.hidden = !opening;
+        cardEl.classList.toggle('is-open', opening);
+        cardEl.setAttribute('aria-expanded', String(opening));
+      };
+      cardEl.addEventListener('click', (event) => {
+        if (event.target.closest('button')) return;
+        toggleProvider();
+      });
+      cardEl.addEventListener('keydown', (event) => {
+        if (event.target !== cardEl || !['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        toggleProvider();
+      });
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
-      refreshBtn.addEventListener('click', async () => {
+      refreshBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
         refreshBtn.disabled = true; refreshBtn.classList.add('is-loading');
         try {
           await controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 });
@@ -1601,7 +1628,8 @@ function renderProxyData(el) {
         finally { refreshBtn.disabled = false; refreshBtn.classList.remove('is-loading'); }
       });
       const healthBtn = header.querySelector('.proxy-provider-health');
-      healthBtn.addEventListener('click', async () => {
+      healthBtn.addEventListener('click', async (event) => {
+        event.stopPropagation();
         healthBtn.disabled = true; healthBtn.classList.add('is-loading');
         try {
           const query = `?url=${encodeURIComponent(TEST_URL)}&timeout=${BATCH_TIMEOUT}`;
