@@ -1550,7 +1550,7 @@ function resBadge(kind, st) {
       ? 'mihomo 进程 CPU 占用（当前为生命期均值，稍后换成实时值）'
       : 'mihomo 进程 CPU 占用（实时窗口差分，每 2 秒刷新）')
     : 'mihomo 进程常驻内存（RSS，每 2 秒刷新）';
-  return h('span', { class: 'badge b', dataset: { [kind]: '1' }, text: resText(kind, st), title });
+  return h('span', { class: 'bd', dataset: { [kind]: '1' }, text: resText(kind, st), title });
 }
 function paintResources() {
   const st = state.status;

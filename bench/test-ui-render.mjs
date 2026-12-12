@@ -177,6 +177,7 @@ okGt(qa('#page-dashboard .blob-sw').length, 0, '状态卡应有圆形总开关 .
   ok(d.endsWith('Z'), '波浪 path 应闭合');
 }
 okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文字');
+okEq(qa('#page-dashboard .bds .bd').length, 3, 'PID、CPU、MEM 徽章应统一使用 .bd 类');
 okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行时长 / 混合端口 / 代理模式）');
 okEq(qa('#page-dashboard .lead').length, 2, '出口 IP 与实时流量卡应为 .lead 版式');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
@@ -323,6 +324,8 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
     '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
   ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)
     && /@keyframes egress-refresh-spin/.test(css), '出口 IP 刷新图标应使用可重复旋转动画');
+  ok(/\.bd\s*\{[^}]*min-height:\s*19px/.test(css),
+    'PID / CPU / MEM 胶囊应有统一最小高度');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(!/\.proxy-menu-btn\s*\{[^}]*width:\s*30px/.test(css),
