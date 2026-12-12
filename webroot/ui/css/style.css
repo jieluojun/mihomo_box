@@ -685,9 +685,13 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .dashboard-connections-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dashboard-connection-search-btn { flex:none; }
 .zconn-controls { display:flex; flex-direction:column; gap:8px; margin:0 0 10px; padding:0 0 10px; border-bottom:1px solid var(--sep); }
-.zconn-tabs { display:inline-flex; align-self:flex-start; gap:3px; padding:3px; border-radius:12px; background:var(--fill); }
+.zconn-tabs { position:relative; display:inline-flex; align-self:flex-start; gap:3px; padding:3px; border-radius:12px; background:var(--fill); }
 .zconn-tab { min-width:76px; padding:6px 12px; border:0; border-radius:9px; background:transparent; color:var(--text-2); font:inherit; font-size:13px; }
 .zconn-tab.active { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.14); }
+.zconn-tab-menu { position:absolute; z-index:8; margin-top:42px; min-width:150px; padding:4px; border:1px solid var(--sep); border-radius:12px; background:var(--card); box-shadow:var(--shadow-pop); }
+.zconn-tab-menu[hidden] { display:none; }
+.zconn-tab-menu button { display:block; width:100%; padding:9px 12px; border:0; border-radius:8px; background:transparent; color:var(--text); text-align:left; font:inherit; }
+.zconn-tab-menu button:active { background:var(--fill); }
 .zconn-control-row { display:flex; align-items:center; gap:6px; min-width:0; }
 .zconn-select { height:38px; min-width:0; padding:0 10px 0 13px; border:0; border-radius:12px; background:var(--fill); color:var(--text); font:600 13.5px var(--font); }
 .zconn-select .sv { flex:1; min-width:0; text-align:left; }
@@ -706,6 +710,27 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-count { padding:0 2px 2px; color:var(--text-3); font-size:12px; }
 .zconn-card { min-width:0; display:flex; flex-direction:column; gap:5px; padding:12px; border-radius:16px; background:var(--fill); color:var(--text-2); font-size:13px; }
 .zconn-card[hidden] { display:none; }
+.zconn-card.is-closed { opacity:.58; }
+.zconn-hide-details .zconn-card-meta { display:none; }
+.zconn-group { display:flex; align-items:center; justify-content:space-between; width:100%; margin:2px 0; padding:8px 10px; border:0; border-radius:9px; background:var(--fill); color:var(--text-2); text-align:left; font-size:12px; }
+.zconn-group strong { display:block; color:var(--text); font-size:13px; font-weight:600; }
+.zconn-group-count { padding:2px 8px; border-radius:999px; background:var(--card); color:var(--text-2); }
+.zconn-settings-select { width:100%; justify-content:space-between; }
+.zconn-settings .f-row { align-items:center; }
+.zconn-settings .zconn-hide-regex { width:100%; }
+.zconn-detail-tabs { display:flex; gap:8px; padding:0 0 10px; }
+.zconn-detail-tabs button { flex:1; padding:8px; border:0; border-radius:9px; background:var(--fill); color:var(--text-2); }
+.zconn-detail-tabs button.active { background:var(--accent-soft); color:var(--accent); }
+.zconn-detail-grid { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 12px; }
+.zconn-detail-row { display:contents; }
+.zconn-detail-row > span { color:var(--text-3); }
+.zconn-detail-row > strong { min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:500; }
+.zconn-raw { max-height:55vh; overflow:auto; padding:12px; border-radius:10px; background:var(--fill); color:var(--text); font:12px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.zconn-detail-flow { display:grid; gap:8px; padding:12px; border-radius:10px; background:var(--fill); color:var(--text-2); font-size:13px; }
+.zconn-detail-proxies { display:flex; flex-direction:column; gap:8px; }
+.zconn-detail-proxy { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; background:var(--fill); color:var(--text); }
+.zconn-detail-proxy > span { width:22px; height:22px; display:grid; place-items:center; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:12px; }
+.zconn-detail-proxy > strong { font-size:13px; font-weight:600; }
 .zconn-card-head, .zconn-card-sub, .zconn-route-line { min-width:0; display:flex; align-items:center; gap:8px; }
 .zconn-card-head { justify-content:space-between; color:var(--text); font-size:14px; }
 .zconn-card-head strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }

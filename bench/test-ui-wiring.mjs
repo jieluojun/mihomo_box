@@ -339,6 +339,8 @@ const strip = (src) => {
     && app.includes("'/connections/' + encodeURIComponent(String(conn.id))") && app.includes("request('DELETE', '/connections')"), '活动连接页包含 Zashboard 风格控制栏、传输统计及单条/全部关闭按钮');
   ok(app.includes("selectCtl([['host', '主机']") && app.includes("selectCtl([['', '全部']")
     && uiCss.includes('.zconn-select { height:38px') && uiCss.includes('border:0; border-radius:12px'), '活动连接筛选下拉使用模块自绘选择器，避免系统白色弹窗与溢出焦点边框');
+  ok(app.includes('已关闭连接') && app.includes('zconn-group')
+    && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页和 Regex 隐藏设置');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }

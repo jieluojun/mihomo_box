@@ -1148,19 +1148,32 @@ async function openDashboardConnections() {
   const icon = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
   const tabs = h('div', { class: 'zconn-tabs' });
   const activeTab = h('button', { type: 'button', class: 'zconn-tab active', text: '活跃 0' });
-  const allTab = h('button', { type: 'button', class: 'zconn-tab', text: '全部' });
-  tabs.append(activeTab, allTab);
+  const allTab = h('button', { type: 'button', class: 'zconn-tab', text: '全部 ▾' });
+  const tabMenu = h('div', { class: 'zconn-tab-menu', hidden: true },
+    h('button', { type: 'button', text: '全部连接', onclick: () => { viewMode = 'all'; tabMenu.hidden = true; syncTabs(); renderRows(); } }),
+    h('button', { type: 'button', text: '已关闭连接', onclick: () => { viewMode = 'closed'; tabMenu.hidden = true; syncTabs(); renderRows(); } }));
+  tabs.append(activeTab, allTab, tabMenu);
+  let viewMode = 'active';
+  const syncTabs = () => {
+    activeTab.classList.toggle('active', viewMode === 'active');
+    allTab.classList.toggle('active', viewMode !== 'active');
+    allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ▾`;
+  };
   const sort = selectCtl([['host', '主机'], ['time', '连接时间'], ['download', '下载量'], ['upload', '上传量']], 'host', { title: '排序字段' });
   sort.classList.add('zconn-select');
   sort.setAttribute('aria-label', '排序字段');
-  let descending = true, paused = false, hideMatches = false, connections = [];
+  let descending = true, paused = false, quickFilterEnabled = false, searchAllFields = false, hideDetails = false, groupBy = 'none', hideRegex = '', connections = [], closedConnections = [];
+  const collapsedGroups = new Set();
   const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
   const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
-  const settingsBtn = mkButton('', '显示连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
-  const filterBtn = mkButton('', '切换隐藏搜索匹配项', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
+  const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
+  const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
+  const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
+  const linkBtn = mkButton('', '显示/隐藏匹配连接', '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>');
   const pauseBtn = mkButton('', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
   const closeAllBtn = mkButton('danger', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
-  const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, settingsBtn, filterBtn, pauseBtn, closeAllBtn);
+  groupsBtn.hidden = true;
+  const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, groupsBtn, settingsBtn, linkBtn, pauseBtn, closeAllBtn);
   const inbound = selectCtl([['', '全部']], '', { title: '筛选入站' });
   inbound.classList.add('zconn-select', 'zconn-inbound');
   inbound.setAttribute('aria-label', '筛选入站');
@@ -1175,12 +1188,16 @@ async function openDashboardConnections() {
   if (title) title.classList.add('dashboard-connections-title');
   let timer = 0, busy = false;
   const stop = () => { if (timer) clearInterval(timer); timer = 0; };
-  const closeSheetNow = () => { stop(); close(); };
+  const closeTabMenuOutside = e => { if (!tabs.contains(e.target)) tabMenu.hidden = true; };
+  const closeSheetNow = () => { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); close(); };
   setSheetFooter(h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeSheetNow }));
   const renderRows = () => {
-    const q = search.value.trim(); let re = null;
+    const q = search.value.trim(); let re = null, hideRe = null;
     if (q) { try { re = new RegExp(q, 'i'); search.classList.remove('invalid'); } catch (_) { search.classList.add('invalid'); } }
-    const rowsToShow = [...connections].sort((a, b) => {
+    if (quickFilterEnabled && hideRegex.trim()) { try { hideRe = new RegExp(hideRegex, 'i'); } catch (_) {} }
+    const sourceRows = viewMode === 'active' ? connections : viewMode === 'closed' ? closedConnections : [...connections, ...closedConnections];
+    groupsBtn.hidden = groupBy === 'none';
+    const rowsToShow = [...sourceRows].sort((a, b) => {
       const ma = a.metadata || {}, mb = b.metadata || {}; let n;
       if (sort.value === 'time') n = Date.parse(a.start || 0) - Date.parse(b.start || 0);
       else if (sort.value === 'download') n = Number(a.download || 0) - Number(b.download || 0);
@@ -1188,10 +1205,21 @@ async function openDashboardConnections() {
       else n = String(ma.host || ma.destinationIP || '').localeCompare(String(mb.host || mb.destinationIP || ''), undefined, { numeric: true });
       return descending ? -n : n;
     });
-    rows.replaceChildren(h('div', { class: 'zconn-count', text: `活跃连接 ${connections.length}` }));
-    if (!rowsToShow.length) rows.append(note('当前没有活动连接。'));
+    rows.replaceChildren(h('div', { class: 'zconn-count', text: `${viewMode === 'closed' ? '已关闭' : '活跃'}连接 ${rowsToShow.length}` }));
+    if (!rowsToShow.length) rows.append(note(viewMode === 'closed' ? '暂无已关闭连接。' : '当前没有活动连接。'));
+    let lastGroup = null;
     rowsToShow.forEach((conn, i) => {
       const m = conn.metadata || {}, host = m.host || m.destinationIP || '未知目标';
+      const groupLabel = groupBy === 'host' ? host : groupBy === 'inbound' ? (m.inboundName || m.inboundType || '入站未知') : groupBy === 'rule' ? (conn.rule || '无规则') : '';
+      const groupId = `${groupBy}:${groupLabel}`;
+      if (groupBy !== 'none' && groupLabel !== lastGroup) {
+        lastGroup = groupLabel;
+        rows.append(h('button', { type: 'button', class: 'zconn-group', 'aria-expanded': String(!collapsedGroups.has(groupId)),
+          onclick: e => { if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId); else collapsedGroups.add(groupId); e.currentTarget.setAttribute('aria-expanded', String(!collapsedGroups.has(groupId))); renderRows(); } },
+          h('span', {}, groupBy === 'host' ? '主机' : groupBy === 'inbound' ? '入站' : '规则', h('strong', { text: groupLabel })),
+          h('span', { class: 'zconn-group-count', text: String(rowsToShow.filter(x => { const xm=x.metadata||{}; return (groupBy==='host'?(xm.host||xm.destinationIP||'未知目标'):groupBy==='inbound'?(xm.inboundName||xm.inboundType||'入站未知'):(x.rule||'无规则'))===groupLabel; }).length) })));
+      }
+      const inCollapsedGroup = groupBy !== 'none' && collapsedGroups.has(groupId);
       const destination = m.destinationPort ? `${host}:${m.destinationPort}` : host;
       const from = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
       const via = Array.isArray(conn.chains) ? conn.chains : (Array.isArray(m.chains) ? m.chains : []);
@@ -1200,7 +1228,7 @@ async function openDashboardConnections() {
       const bytes = h('span', { class: 'zconn-bytes' },
         h('span', { class: 'down', html: `${icon('<path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/>')} ${fmtBytes(conn.download || 0)}` }),
         h('span', { class: 'up', html: `${icon('<path d="M12 21V9m-5 5 5-5 5 5M5 5h14"/>')} ${fmtBytes(conn.upload || 0)}` }));
-      const closeOne = h('button', { class: 'zconn-close', type: 'button', title: '关闭连接', 'aria-label': `关闭 ${destination}`,
+      const closeOne = h('button', { class: 'zconn-close', type: 'button', hidden: !!conn._zClosed, title: '关闭连接', 'aria-label': `关闭 ${destination}`,
         html: icon('<path d="m6 6 12 12M18 6 6 18"/>'), onclick: async e => {
           e.stopPropagation(); try { await controller.request('DELETE', '/connections/' + encodeURIComponent(String(conn.id))); uiToast('已关闭连接'); void refresh(); } catch (_) { uiToast('关闭连接失败'); }
         } });
@@ -1208,40 +1236,114 @@ async function openDashboardConnections() {
         h('span', { class: 'zconn-speed', text: `↓ ${fmtBytes(conn.downloadSpeed || 0)}/s` }), closeOne);
       const rule = conn.rule ? `RuleSet: ${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` : '—';
       const proc = [m.process, m.processPath].filter((v, n, a) => v && a.indexOf(v) === n).join(' · ') || '—';
-      const haystack = [destination, host, from, incoming, m.type, m.network, via.join(' '), rule, proc].join(' ');
-      const row = h('article', { class: 'zconn-card', hidden: (inbound.value && inbound.value !== incoming) || (q && (hideMatches ? re?.test(haystack) : !re?.test(haystack))) },
+      const visibleSearch = [destination, incoming, m.network, via.join(' '), rule, proc].join(' ');
+      const allSearch = [visibleSearch, host, from, m.type, m.processPath].join(' ');
+      const haystack = searchAllFields ? allSearch : visibleSearch;
+      const matches = !q || !re || re.test(haystack);
+      const hideByRegex = !!(hideRe && hideRe.test(allSearch));
+      const hidden = inCollapsedGroup || (inbound.value && inbound.value !== incoming) || (q && re && !matches) || hideByRegex;
+      const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
         h('div', { class: 'zconn-card-head' }, h('strong', { text: destination, title: destination }), h('time', { text: time })),
         h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
         routeLine,
         h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
         h('div', { class: 'zconn-card-meta', text: proc }));
       row.title = `${from} · ${m.type || '连接'}`;
+      row.onclick = () => {
+        let detailMode = 'overview';
+        const detailPane = h('div', { class: 'zconn-detail-pane' });
+        const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
+        const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
+        const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
+        tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
+        const paintDetail = () => {
+          [overviewTab, rawTab, flowTab, proxyTab].forEach((b, i) => b.classList.toggle('active', ['overview', 'raw', 'flow', 'proxies'][i] === detailMode));
+          const detailRows = [['目标', destination], ['来源', from], ['入站', incoming], ['协议', String(m.network || '未知').toUpperCase()],
+            ['类型', m.type || '未知'], ['下载', fmtBytes(conn.download || 0)], ['上传', fmtBytes(conn.upload || 0)],
+            ['代理链', via.join(' → ') || '—'], ['规则', rule], ['进程', proc]]
+            .map(([k, v]) => h('div', { class: 'zconn-detail-row' }, h('span', { text: k }), h('strong', { text: v })));
+          const flow = h('div', { class: 'zconn-detail-flow' },
+            h('div', { text: `↓ 下载总量  ${fmtBytes(conn.download || 0)}` }),
+            h('div', { text: `↑ 上传总量  ${fmtBytes(conn.upload || 0)}` }),
+            h('div', { text: `↓ 下载速率  ${fmtBytes(conn.downloadSpeed || 0)}/s` }),
+            h('div', { text: `↑ 上传速率  ${fmtBytes(conn.uploadSpeed || 0)}/s` }));
+          const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
+            h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
+          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(conn, null, 2) })
+            : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : h('div', { class: 'zconn-detail-grid' }, ...detailRows));
+        };
+        paintDetail();
+        const detailClose = openChildSheet('连接详情', tabsDetail, detailPane);
+        setSheetFooter(h('button', { type: 'button', class: 'btn block', text: '返回连接', onclick: detailClose }));
+      };
       rows.append(row);
     });
-    if (q && !re) rows.querySelectorAll('.zconn-card').forEach(x => { x.hidden = false; });
   };
   const refresh = async () => {
     if (busy || paused || !close.isCurrent()) return;
     busy = true;
-    try { const result = await getConnections(); if (close.isCurrent()) { connections = Array.isArray(result?.connections) ? result.connections : []; activeTab.textContent = `活跃 ${connections.length}`; allTab.textContent = `全部 ${connections.length}`; const names = [...new Set(connections.map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort(); const old = inbound.value; inbound.setOptions([['', '全部'], ...names.map(n => [n, n])]); inbound.value = names.includes(old) ? old : ''; renderRows(); } }
+    try {
+      const result = await getConnections();
+      if (!close.isCurrent()) return;
+      const latest = Array.isArray(result?.connections) ? result.connections : [];
+      const activeIds = new Set(latest.map(c => String(c.id)));
+      const liveIds = new Set(connections.map(c => String(c.id)));
+      const newlyClosed = connections.filter(c => !activeIds.has(String(c.id)) && liveIds.has(String(c.id)))
+        .map(c => ({ ...c, _zClosed: true, _zClosedAt: Date.now() }));
+      if (newlyClosed.length) closedConnections = [...newlyClosed, ...closedConnections].slice(0, 100);
+      closedConnections = closedConnections.filter(c => Date.now() - c._zClosedAt < 30 * 60 * 1000);
+      connections = latest;
+      activeTab.textContent = `活跃 ${connections.length}`;
+      allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
+      const names = [...new Set([...connections, ...closedConnections].map(c => c.metadata?.inboundName || c.metadata?.inboundType || '入站未知'))].sort();
+      const old = inbound.value;
+      inbound.setOptions([['', '全部'], ...names.map(n => [n, n])]);
+      inbound.value = names.includes(old) ? old : '';
+      renderRows();
+    }
     catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
     finally { busy = false; }
   };
   search.oninput = renderRows; inbound.onchange = renderRows; sort.onchange = renderRows;
   clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
-  sortBtn.onclick = () => { descending = !descending; renderRows(); };
-  settingsBtn.onclick = () => {
-    const compact = body.classList.toggle('zconn-hide-details');
-    settingsBtn.classList.toggle('selected', compact);
-    settingsBtn.title = compact ? '显示规则和进程详情' : '隐藏规则和进程详情';
-    settingsBtn.setAttribute('aria-label', settingsBtn.title);
+  sortBtn.onclick = () => { descending = !descending; sortBtn.classList.toggle('selected', !descending); renderRows(); };
+  groupsBtn.onclick = () => {
+    const labels = [...new Set(connections.map(c => { const m=c.metadata||{}; return groupBy==='host'?(m.host||m.destinationIP||'未知目标'):groupBy==='inbound'?(m.inboundName||m.inboundType||'入站未知'):(c.rule||'无规则'); }))];
+    const ids = labels.map(label => `${groupBy}:${label}`);
+    if (ids.length && ids.every(id => collapsedGroups.has(id))) ids.forEach(id => collapsedGroups.delete(id));
+    else ids.forEach(id => collapsedGroups.add(id));
+    renderRows();
   };
-  filterBtn.onclick = () => { hideMatches = !hideMatches; filterBtn.classList.toggle('selected', hideMatches); renderRows(); };
+  settingsBtn.onclick = () => {
+    const groupCtl = selectCtl([['none', '不分组'], ['host', '主机'], ['inbound', '入站'], ['rule', '规则']], groupBy, { title: '连接分组' });
+    groupCtl.classList.add('zconn-settings-select');
+    groupCtl.onchange = () => { groupBy = groupCtl.value; collapsedGroups.clear(); renderRows(); };
+    const hideRule = h('button', { type: 'button', class: `btn block ${hideDetails ? 'pri' : ''}`, text: hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情', onclick: e => {
+      hideDetails = !hideDetails; e.currentTarget.classList.toggle('pri', hideDetails);
+      e.currentTarget.textContent = hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情'; body.classList.toggle('zconn-hide-details', hideDetails);
+    } });
+    const closeSettings = openChildSheet('连接设置', h('div', { class: 'zconn-settings' },
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '连接分组'), h('div', { class: 'f-ctl' }, groupCtl)),
+      h('div', { class: 'f-desc', text: '按主机、入站或规则归类连接；重新刷新时保留当前分组设置。' }),
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '隐藏匹配 Regex'),
+        h('div', { class: 'f-ctl' }, h('input', { type: 'text', class: 'zconn-hide-regex', value: hideRegex, placeholder: '例如：广告|追踪', oninput: e => { hideRegex = e.target.value; renderRows(); } }))),
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '扩展详情'), h('div', { class: 'f-ctl' }, hideRule))));
+    setSheetFooter(h('button', { class: 'btn pri block', text: '完成', onclick: closeSettings }));
+  };
+  filterBtn.onclick = () => {
+    searchAllFields = !searchAllFields;
+    filterBtn.classList.toggle('selected', searchAllFields);
+    filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
+    filterBtn.setAttribute('aria-label', filterBtn.title);
+    renderRows();
+  };
+  linkBtn.onclick = () => { quickFilterEnabled = !quickFilterEnabled; linkBtn.classList.toggle('selected', quickFilterEnabled); linkBtn.title = quickFilterEnabled ? '显示被搜索条件匹配的连接' : '隐藏被搜索条件匹配的连接'; linkBtn.setAttribute('aria-label', linkBtn.title); renderRows(); };
   pauseBtn.onclick = () => { paused = !paused; pauseBtn.classList.toggle('selected', paused); pauseBtn.title = paused ? '恢复自动刷新' : '暂停自动刷新'; if (!paused) void refresh(); };
-  activeTab.onclick = () => { activeTab.classList.add('active'); allTab.classList.remove('active'); };
-  allTab.onclick = () => { allTab.classList.add('active'); activeTab.classList.remove('active'); };
+  activeTab.onclick = () => { viewMode = 'active'; tabMenu.hidden = true; syncTabs(); renderRows(); };
+  allTab.onclick = () => { tabMenu.hidden = !tabMenu.hidden; };
+  document.addEventListener('pointerdown', closeTabMenuOutside, true);
   closeAllBtn.onclick = async () => { try { await controller.request('DELETE', '/connections'); uiToast('已关闭全部连接'); void refresh(); } catch (_) { uiToast('关闭全部连接失败'); } };
-  void refresh(); timer = setInterval(() => { if (!close.isCurrent()) stop(); else void refresh(); }, 2000);
+  void refresh(); timer = setInterval(() => { if (!close.isCurrent()) { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); } else void refresh(); }, 2000);
 }
 
 
