@@ -12537,6 +12537,7 @@ MH_HTTP_CLIENT_DIAGNOSTICS
           "$(printf '%s' "$_ei_body" | sed -n 's/.*"country"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"regionName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"city"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
           "$(printf '%s' "$_ei_body" | sed -n 's/.*"isp"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
           > "$_ei_cache" 2>/dev/null
+        rm -rf "$_ei_d" 2>/dev/null
         cat "$_ei_cache" 2>/dev/null; exit 0 ;;
     esac
     # ip-api 没成（超时 / 限流 / 被污染）：用竞速里先到的纯 IP。
