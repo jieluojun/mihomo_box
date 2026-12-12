@@ -236,28 +236,25 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/connsNow/.test(src), '控制器路径应顺手带回连接数（省一次请求）');
 }
 
-// ---------- ⑩ 出口 IP：持久缓存 + 并行竞速 ----------
+// ---------- ⑩ 国内 / 国外出口信息卡 ----------
 {
-  ok(/mihomo-egress/.test(src), '出口 IP 应持久化到 localStorage（重进主页不重查）');
-  ok(/EGRESS_LS_TTL/.test(src), '持久缓存应有有效期');
-  ok(/lastEgress = readEgressCache\(\)/.test(src),
-    '模块加载时应先用持久缓存填充，避免闪回「正在获取…」');
-  ok(/writeEgressCache\(j\)/.test(src), '取到新值后应写入持久缓存');
-  // 刷新必须绕过两层缓存，并在重进主页时重新检测，避免旧节点信息残留。
-  ok(/readEgressIp\(true\)/.test(src), '出口 IP 探测应绕过缓存');
-  ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src), '刷新请求期间应启动旋转并在结束时清除状态');
-  ok(/setTimeout\(\(\) => \{\s*if \(ipEl\.isConnected\) void refreshDashboardEgress\(\);\s*\}, 500\)/.test(src), '首次进入延后检测并复用刷新路径，避开主页初始化请求拥堵');
-  ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src), '普通页面切换不重复探测出口，只在首次或有节点变更时更新');
-  ok(/function paintDashboardEgress\(j, ms = 0\)/.test(src) && /不能持有发起请求时的 DOM 引用/.test(src), '异步结果写入当前卡片，重建 DOM 后不遗留加载状态');
-  ok(/cmdline\('egress-ip'/.test(src), '出口 IP 保持原设备侧检测方式');
+  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /https:\/\/api\.ip\.sb\/geoip/.test(src),
+    '国内与国外出口应分别请求 ipip.net / ip.sb');
+  ok(/Promise\.all\(\[/.test(src), '国内与国外出口应并行检测');
+  ok(/makeRow\('domestic', '国内出口'\)/.test(src) && /makeRow\('foreign', '国外出口'\)/.test(src),
+    '卡片应按指定布局显示国内出口与国外出口');
+  ok(/text: '运营商'/.test(src), '每条出口信息应显示运营商字段');
+  ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src),
+    '刷新请求期间应启动旋转并在结束时清除状态');
+  ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src),
+    '普通页面切换不重复探测出口，只在首次或节点切换时更新');
+  ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
   const proxySrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/page-proxies.js'), 'utf8');
   ok(/mihomo-proxy-node-changed/.test(proxySrc), '节点切换成功后才发出口刷新事件');
-  ok(/refreshDashboardEgress\(\)/.test(src) && /querySelector\('#page-dashboard \.egress-ip-card'\)/.test(src), '回到热缓存主页也应重新检测出口');
-  ok(/const cached = egressNeedsRefresh \? null : lastEgress/.test(src) && /localStorage\.removeItem\(EGRESS_LS\)/.test(src), '节点变更后不显示持久化的旧出口 IP');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),
-    'ipify 应与 ip-api 并行（不再是失败后串行重试）');
+    '设备侧 egress-ip 兼容分支保留 ipify 竞速');
   ok(/_ei_tick_ms/.test(sh), '等待节拍应探测 sleep 是否支持小数');
   ok(/-ge 2000/.test(sh), 'ip-api 的独占窗口约 2 秒，超了就接受纯 IP 结果');
 }

@@ -987,90 +987,75 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // 只定点写文本。缓存放在模块级，整页重绘后能立刻画出旧值，不闪空态。
 // ============================================================
 
-let lastEgress = null;          // { ip, region, isp, src, ms }：最近一次成功读数
+let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
 let egressBusy = false;
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', () => { egressNeedsRefresh = true; });
 
-// 出口 IP 的持久缓存（localStorage）。
-//
-// 后端的 run/egress.cache 在真机上没生效（同一处原因让网速基线也拿不到），
-// 于是每次整页重绘 / 切页回来都重新发一次外网请求 —— 用户看到的就是「出口 IP
-// 要查很久」。出口地址不会秒变，把结果存在浏览器里，重进主页立刻有值：
-//   · 内存 lastEgress  -> 同一次会话内的重绘（已有）
-//   · localStorage      -> 重载页面 / 关掉面板再打开（新增，10 分钟有效）
-// 手动点刷新永远绕过两层缓存（force=true）。
-const EGRESS_LS = 'mihomo-egress';
-const EGRESS_LS_TTL = 10 * 60 * 1000;
-function readEgressCache() {
+async function fetchEgressJson(url, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const raw = localStorage.getItem(EGRESS_LS);
-    if (!raw) return null;
-    const o = JSON.parse(raw);
-    if (!o || !o.ip || !o.at || Date.now() - o.at > EGRESS_LS_TTL) return null;
-    return o;
-  } catch (e) { return null; }
-}
-function writeEgressCache(j) {
-  try { localStorage.setItem(EGRESS_LS, JSON.stringify({ ...j, at: Date.now() })); } catch (e) { /* 隐私模式 / 配额满 */ }
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return await response.json();
+  } finally { clearTimeout(timer); }
 }
 
-lastEgress = readEgressCache();
-
-// 取一次出口 IP。force=true 时让后端跳 60s 缓存（用于手动刷新）。
-async function readEgressIp(force = false) {
+// 与 Zashboard 网络信息相同：面板并发请求国内/国外 IP 服务，依照 Mihomo 域名规则
+// 分别走直连或代理；这两个检测结果是两条实际线路的出口，不用单个 IP 猜测。
+async function readEgressPair() {
   if (DEMO || egressBusy) return null;
   egressBusy = true;
   try {
-    const r = await cmdline('egress-ip' + (force ? ' refresh' : ''), { timeout: 12000 });
-    const j = parseJsonLoose(r && r.stdout);
-    if (!j || !j.ok || !j.ip) {
-      uiLog('warn', '出口 IP 读取失败', execBrief('egress-ip', r, 300));
-      return null;
-    }
-    return { ip: String(j.ip), region: String(j.region || ''), isp: String(j.isp || ''), src: String(j.src || '') };
+    const [domestic, foreign] = await Promise.all([
+      fetchEgressJson('https://myip.ipip.net/json').then(j => {
+        if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
+        const location = (j.data.location || []).filter(Boolean);
+        return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
+      }).catch(e => ({ error: String(e?.message || e) })),
+      fetchEgressJson('https://api.ip.sb/geoip').then(j => {
+        if (!j.ip) throw new Error('ip.sb 数据无效');
+        return { ip: String(j.ip), region: [j.country, j.region, j.city].filter(Boolean).join(' '), isp: String(j.organization || j.asn_organization || '') };
+      }).catch(e => ({ error: String(e?.message || e) })),
+    ]);
+    return { domestic, foreign };
   } catch (e) {
-    uiLog('warn', '出口 IP 读取异常', String(e && e.message || e));
+    uiLog('warn', '国内/国外出口 IP 检测失败', String(e && e.message || e));
     return null;
   } finally { egressBusy = false; }
 }
 
-// 主页可能在切换到代理页期间仍处于「热页面」状态，不会重新 render。
-// 回到主页时主动刷新热 DOM；先撤掉旧值，探测失败也不把旧节点 IP 留作当前值。
-function paintDashboardEgress(j, ms = 0) {
+function paintDashboardEgress(pair) {
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return;
-  const ipEl = card.querySelector('.ip'), msTag = card.querySelector('.ms'), tags = card.querySelector('.tags');
-  if (!ipEl) return;
-  if (!j || !j.ip) { ipEl.textContent = '获取失败'; ipEl.classList.remove('pending'); return; }
-  ipEl.textContent = j.ip; ipEl.classList.remove('pending');
-  if (msTag) { msTag.textContent = ms ? ms + ' ms' : ''; msTag.hidden = !ms; }
-  if (tags) {
-    tags.replaceChildren();
-    if (j.region) tags.append(h('span', { class: 'tag', text: String(j.region).trim() }));
-    if (j.isp) tags.append(h('span', { class: 'tag', text: String(j.isp).trim() }));
-    if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
+  for (const key of ['domestic', 'foreign']) {
+    const row = card.querySelector(`[data-egress="${key}"]`);
+    if (!row) continue;
+    const info = pair && pair[key];
+    const ip = row.querySelector('.egress-ip');
+    const isp = row.querySelector('.egress-isp');
+    const region = row.querySelector('.egress-region');
+    ip.textContent = info && info.ip ? info.ip : '检测失败';
+    ip.classList.toggle('pending', !(info && info.ip));
+    isp.textContent = info && info.isp ? info.isp : '—';
+    region.textContent = info && info.region ? info.region : '';
   }
 }
+
 async function refreshDashboardEgress(force = false) {
-  if (DEMO || (!force && !egressNeedsRefresh)) return;
+  if (DEMO || (!force && !egressNeedsRefresh)) return false;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
-  if (!card) return;
+  if (!card) return false;
   egressNeedsRefresh = false;
-  const ipEl = card.querySelector('.ip');
-  if (ipEl) { ipEl.textContent = '正在获取…'; ipEl.classList.add('pending'); }
-  card.querySelector('.ms')?.setAttribute('hidden', '');
-  card.querySelector('.tags')?.replaceChildren();
-  lastEgress = null;
-  try { localStorage.removeItem(EGRESS_LS); } catch (_) {}
-  const t0 = performance.now();
-  const j = await readEgressIp(true);
-  if (!j || !j.ip) { paintDashboardEgress(null); return; }
-  j.ms = Math.round(performance.now() - t0);
-  lastEgress = j; writeEgressCache(j);
-  // 不能持有发起请求时的 DOM 引用：主页可能在等待期间因状态更新重建卡片。
-  // 总是查询并更新当前卡片，避免它被重建后永久停留在「正在获取…」。
-  paintDashboardEgress(j, j.ms);
+  card.querySelectorAll('.egress-ip').forEach(el => { el.textContent = '正在获取…'; el.classList.add('pending'); });
+  card.querySelectorAll('.egress-isp, .egress-region').forEach(el => { el.textContent = ''; });
+  const pair = await readEgressPair();
+  if (!pair) { paintDashboardEgress(null); return false; }
+  lastEgress = pair;
+  // 请求期间卡片可能因状态更新被重建；paint 函数始终重新查询当前卡片。
+  paintDashboardEgress(pair);
+  return !!(pair.domestic?.ip || pair.foreign?.ip);
 }
 
 // 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
@@ -2855,54 +2840,34 @@ function renderDashboard(el) {
     blobBtn,
   ));
 
-  // ======== 出口 IP 卡（.lead 版式）========
-  // 数据来自设备侧 `egress-ip`：请求从设备发出，所以显示的是**内核接管之后**的
-  // 出口地址。切芯/切节点/换出口都会变，所以给一枚刷新按钮（强制绕过 60s 缓存）。
+  // ======== 国内 / 国外出口 IP 信息卡 ========
   const exitIpCard = h('div', { class: 'card std-h egress-ip-card' });
   {
-    // 每次构建主页都新探测：缓存不作为当前出口展示，避免切节点后误显示旧 IP。
-    const cached = egressNeedsRefresh ? null : lastEgress;
-    const ipEl = h('div', { class: 'ip' + (cached && cached.ip ? '' : ' pending'),
-      text: cached && cached.ip ? cached.ip : (running ? '正在获取…' : '内核未运行') });
-    const msTag = h('span', { class: 'ms', text: cached && cached.ms ? cached.ms + ' ms' : '', hidden: !(cached && cached.ms) });
-    const tags = h('div', { class: 'tags' });
-    const paintTags = (j) => {
-      tags.innerHTML = '';
-      if (!j) return;
-      if (j.region) tags.append(h('span', { class: 'tag', text: String(j.region).trim() }));
-      if (j.isp) tags.append(h('span', { class: 'tag', text: String(j.isp) }));
-      if (!j.region && !j.isp && j.src) tags.append(h('span', { class: 'tag', text: j.src }));
+    const cachedPair = egressNeedsRefresh ? null : lastEgress;
+    const makeRow = (key, label) => {
+      const info = cachedPair && cachedPair[key];
+      return h('div', { class: 'egress-row', dataset: { egress: key } },
+        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
+          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
+        h('div', { class: 'egress-provider-line' }, h('span', { class: 'egress-provider-label', text: '运营商' }),
+          h('span', { class: 'egress-isp', text: info ? (info.isp || '—') : '' })),
+        h('div', { class: 'egress-region', text: info?.region || '' }));
     };
-    if (cached) paintTags(cached);
-    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新出口 IP', title: '刷新出口 IP',
+    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
-    // 刷新：转一圈 + 强制取新值。DEMO 下没有执行桥，直接提示（不假装成功）。
     rf.addEventListener('click', async () => {
       if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
-      rf.disabled = true;
-      rf.classList.add('spin');
-      egressNeedsRefresh = false;
-      const t0 = performance.now();
+      rf.disabled = true; rf.classList.add('spin');
       try {
-        const j = await readEgressIp(true);
-        const ms = Math.round(performance.now() - t0);
-        if (!j || !j.ip) { uiToast('获取出口 IP 失败', 3000); return; }
-        j.ms = ms;
-        lastEgress = j; writeEgressCache(j);
-        paintDashboardEgress(j, ms);
-        uiToast('出口 IP 已刷新', 1800);
+        const ok = await refreshDashboardEgress(true);
+        uiToast(ok ? '出口 IP 已刷新' : '获取出口 IP 失败', ok ? 1800 : 3000);
       } finally { rf.disabled = false; rf.classList.remove('spin'); }
     });
-    exitIpCard.append(h('div', { class: 'lead' },
-      h('div', { class: 'li red', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>' }),
-      h('div', { class: 'm' },
-        h('div', { class: 'k' }, h('span', { text: '出口 IP' }), msTag),
-        ipEl, tags),
+    exitIpCard.append(h('div', { class: 'egress-layout' },
+      h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       rf));
-    // 自动检测延后 500ms：先让主页首屏与状态桥请求完成，避免入口请求排在启动队列后面；
-    // 与手动刷新共用同一检测函数，节点切换后不复用旧缓存。
     if (running && !DEMO) setTimeout(() => {
-      if (ipEl.isConnected) void refreshDashboardEgress();
+      if (exitIpCard.isConnected) void refreshDashboardEgress();
     }, 500);
   }
 

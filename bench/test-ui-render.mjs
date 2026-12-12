@@ -179,7 +179,9 @@ okGt(qa('#page-dashboard .blob-sw').length, 0, '状态卡应有圆形总开关 .
 okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文字');
 okEq(qa('#page-dashboard .bds .bd').length, 3, 'PID、CPU、MEM 徽章应统一使用 .bd 类');
 okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行时长 / 混合端口 / 代理模式）');
-okEq(qa('#page-dashboard .lead').length, 2, '出口 IP 与实时流量卡应为 .lead 版式');
+okEq(qa('#page-dashboard .lead').length, 1, '实时流量卡应保留 .lead 版式');
+okEq(qa('#page-dashboard .egress-row').length, 2, '出口 IP 卡应按上下布局显示国内和国外两行');
+okEq(qa('#page-dashboard .egress-provider-label').map(txt).join(','), '运营商,运营商', '国内与国外出口各显示运营商字段');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
 okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
 // 运行模式恢复主线的按钮自身高亮，不使用滑块指示器；接管方式也不依赖运行模式滑块。
