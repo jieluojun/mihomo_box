@@ -4533,17 +4533,29 @@ function renderTools(el) {
   // 备份恢复
   el.append(groupTitle('备份'));
   const bk = card();
-  const bkListBox = h('div', { class: 'logbox', style: 'max-height:160px', text: '点击「加载列表」查看自动备份…' });
+  const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '点击「加载列表」查看自动备份…' });
+  const restoreBackupFile = name => {
+    if (!/^config-\d{8}-\d{6}\.yaml$/.test(name)) { uiToast('备份文件名无效', 3000); return; }
+    confirmSheet('恢复备份',
+      `用「${name}」替换当前草稿？面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用。`, '恢复', async () => {
+        const r = await shell(`cat ${shq(`${WORKDIR}/backup/${name}`)}`);
+        if (r.errno !== 0 || !(r.stdout || '').trim()) { uiToast('备份读取失败或内容为空', 3000); return; }
+        if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('备份已加入草稿，点顶部「保存」应用；服务运行中将重启');
+      });
+  };
   const loadBkBtn = h('button', { class: 'btn sm', text: '加载列表', onclick: async () => {
-    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null | head -20`);
-    bkListBox.textContent = r.stdout.trim() || '暂无备份（首次保存配置时会自动创建）';
+    const r = await shell(`ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | head -20`);
+    const files = String(r.stdout || '').split(/\r?\n/).map(x => x.trim().split('/').pop()).filter(x => /^config-\d{8}-\d{6}\.yaml$/.test(x));
+    bkListBox.replaceChildren(...(files.length ? files.map(name => h('div', { class: 'backup-row' },
+      h('code', { text: name }), h('button', { class: 'btn sm ok', text: '恢复', title: `恢复 ${name}`, onclick: () => restoreBackupFile(name) })))
+      : [h('span', { text: '暂无备份（首次保存配置时会自动创建）' })]));
   } });
-  const bkRestore = h('button', { class: 'btn sm ok', text: '恢复最新备份', onclick: () => confirmSheet('恢复备份',
-    '用最新备份替换当前草稿？面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用。', '恢复', async () => {
-      const r = await shell(`f=$(ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | head -1); [ -n "$f" ] && cat "$f"`);
-      if (r.errno !== 0 || !(r.stdout || '').trim()) { uiToast('没有可恢复的备份', 3000); return; }
-      if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('备份已加入草稿，点顶部「保存」应用；服务运行中将重启');
-    }) });
+  const bkRestore = h('button', { class: 'btn sm ok', text: '恢复最新备份', onclick: async () => {
+    const r = await shell(`ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | head -1`);
+    const latest = String(r.stdout || '').trim().split('/').pop();
+    if (latest && /^config-\d{8}-\d{6}\.yaml$/.test(latest)) restoreBackupFile(latest);
+    else uiToast('没有可恢复的备份', 3000);
+  } });
   const DEFAULT_CFG = `${MODDIR}/data/config.yaml`;
   const bkDefault = h('button', { class: 'btn sm', text: '恢复默认配置', onclick: () => confirmSheet('恢复默认配置',
     '用模块内置默认配置替换当前草稿？现有节点 / 规则 / 订阅将被替换。\n面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用，保存前可点「放弃」撤回。',
