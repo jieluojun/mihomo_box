@@ -238,8 +238,8 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
 
 // ---------- ⑩ 国内 / 国外出口信息卡 ----------
 {
-  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /cmdline\('egress-ip refresh'/.test(src),
-    '国内出口使用 IPIP，国外出口恢复设备侧 ip-api 检测');
+  ok(/https:\/\/myip\.ipip\.net\/json/.test(src) && /https:\/\/api\.ip\.sb\/geoip/.test(src),
+    '国内出口使用 IPIP、国外出口使用 Zashboard 同款 ip.sb 浏览器直连检测');
   ok(/Promise\.all\(\[/.test(src), '国内与国外出口应并行检测');
   ok(/makeRow\('domestic', '国内出口'\)/.test(src) && /makeRow\('foreign', '国外出口'\)/.test(src),
     '卡片应按指定布局显示国内出口与国外出口');

@@ -981,7 +981,7 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // 主页新增数据源：出口 IP / 实时网速
 // ------------------------------------------------------------
 // 两块新卡片（示范站的「出口 IP」「实时流量」）都要真实数据：
-//   · 出口 IP  ← mihomo.sh egress-ip（设备侧发请求，取内核接管后的出口；60s 缓存）
+//   · 出口 IP  ← 浏览器直连 IPIP / ip.sb（国内/国外，切换节点后刷新）
 //   · 实时网速 ← mihomo.sh net-speed（/proc/net/dev 差分，量的是设备实际吞吐）
 // 两者都是「轻量读数」，与 res（CPU/内存）同一口径：单飞、作废旧 epoch、不整页重绘，
 // 只定点写文本。缓存放在模块级，整页重绘后能立刻画出旧值，不闪空态。
@@ -1002,13 +1002,13 @@ async function fetchEgressJson(url, timeoutMs = 5000) {
   } finally { clearTimeout(timer); }
 }
 
-// 国内出口由 IPIP 页面接口检测；国外出口恢复到原设备侧 egress-ip 方法，
-// 该方法通过 ip-api lang=zh-CN 返回 IP、归属地和运营商，避免 ip.sb 的英文运营商名。
+// 国内 / 国外出口均在浏览器直连检测接口：与 Zashboard 网络信息页一致，
+// 避免国外出口再经设备命令桥和多级探测回退，减少首屏等待。
 async function readForeignEgress() {
-  const r = await cmdline('egress-ip refresh', { timeout: 12000 });
-  const j = parseJsonLoose(r && r.stdout);
-  if (!j || !j.ok || !j.ip) throw new Error('设备侧出口 IP 检测失败');
-  return { ip: String(j.ip), region: String(j.region || ''), isp: String(j.isp || '') };
+  const j = await fetchEgressJson('https://api.ip.sb/geoip');
+  if (!j || typeof j.ip !== 'string' || !j.ip.trim()) throw new Error('ip.sb 数据无效');
+  const region = [j.country, j.region, j.city, j.organization || j.asn_organization].filter(Boolean).join(' ');
+  return { ip: j.ip.trim(), region, isp: '' };
 }
 async function readEgressPair() {
   if (DEMO || egressBusy) return null;
