@@ -371,6 +371,8 @@ const strip = (src) => {
   const corePage = sources.get('pages-core.js') || '';
   ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
   ok(corePage.includes("text: '下载 / 更新本地面板'") && corePage.includes("download-panel-status"), '资源管理内含后台进度式本地面板下载入口');
+  const configPage = sources.get('pages-config.js') || '';
+  ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

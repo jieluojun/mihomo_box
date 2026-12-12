@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
 // ============================================================
 // 配置中心：13 个官方 Wiki 章节 + Smart / eBPF
 // ============================================================
@@ -1307,12 +1307,13 @@ function setInboundList(list) {
 }
 
 function renderTunCard() {
-  let open = false;
+  let open = false, c = null;
   const body = h('div', { class: 'tun-fold-body' });
   const toggle = createCollapseButton(false, () => setOpen(!open), 'TUN 配置');
   const setOpen = (v) => {
     open = !!v;
-    body.hidden = !open;
+    if (c?.isConnected) animateCollapseBody(body, open);
+    else body.hidden = !open;
     // 收起时卡体不占高度：.card-head 的 10px 下间距会变成卡片下沿多出来的一条空白，
     // 「TUN」文字和「展开」按钮看着整体偏上、不居中（工具页锚点面板折叠卡一直是
     // 这么处理的，这里对齐同样的做法）。
@@ -1329,7 +1330,7 @@ function renderTunCard() {
     if (s.title) body.append(groupTitle(s.title));
     (s.fields || []).forEach(f => body.append(fieldRow(f, state.cfg)));
   });
-  const c = card();
+  c = card();
   c.append(head, body);
   bindCollapsibleCard(c, head, body, toggle, () => setOpen(!open));
   // 明确初始化为收起；仅把按钮文案设为「展开」不会自动隐藏 body。

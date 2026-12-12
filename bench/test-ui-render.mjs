@@ -264,6 +264,12 @@ okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾�
   okEq(span, 42, '配置入口总跨度为 42 列（7 行 × 6 列）');
 }
 okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
+window.navTo && window.navTo('page-c-inbound');
+await tick(350);
+const tunBody = q('#page-c-inbound .tun-fold-body');
+ok(!!tunBody?.hidden, '配置页 TUN 折叠面板默认收起');
+q('#page-c-inbound .tun-fold-body')?.previousElementSibling?.querySelector('button')?.click();
+ok(tunBody && !tunBody.hidden && tunBody.classList.contains('collapse-body-animating'), '配置页 TUN 面板展开时播放统一动画');
 
 // ---------- 5. 工具页 ----------
 window.navTo && window.navTo('page-tools');
