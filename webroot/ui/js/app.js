@@ -512,7 +512,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 与 TUN 热点 / Tproxy 的「当前状态：…」同款样式：单独一行、跟说明文字同字号同色，
   // 与说明文字之间留 10px 上间距（不是紧贴在说明最后一行下面）。
   const APN_LINE_STYLE = STATUS_LINE_STYLE;
-  const apnStatus = h('div', { class: STATUS_LINE_CLASS, style: APN_LINE_STYLE, text: '首选 APN：读取中…' });
+  const apnStatus = h('div', { class: `${STATUS_LINE_CLASS} mod-settings-apn-status`, style: APN_LINE_STYLE, text: '首选 APN：读取中…' });
   // Android 的 APN protocol 取值是 IP / IPV6 / IPV4V6（老 ROM 也有 IPV4）：
   // 「IP」就是仅 IPv4，直接印 IP 会让人以为没读出来。
   const apnProtoName = v => {

@@ -362,6 +362,7 @@ const strip = (src) => {
   ok(app.includes("h3', { text: '锚点管理' })"), '锚点卡片名恢复为锚点管理');
   ok(app.includes("h3', { text: '面板服务' })"), '面板服务卡片名恢复为面板服务');
   ok(app.includes("h3', { text: '资源管理' })"), '资源管理卡片名恢复为资源管理');
+  ok(app.includes('mod-settings-apn-status') && read(path.join(UI, 'css/style.css')).includes('.mod-settings-apn-status { min-height: 2.8em; }'), '模块设置预留 APN 状态两行高度，避免读取完成后弹层二次扩展');
   for (const title of ['配置备份', '操作耗时', '界面日志']) {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
