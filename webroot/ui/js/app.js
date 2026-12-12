@@ -4306,6 +4306,7 @@ function renderTools(el) {
           [...seg.children].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
         }
       }) : null;
+      if (seg) seg.classList.add('anchor-mode-seg');
       // 初始显示状态必须显式设定：可视化模式隐藏文本区、纯文本模式隐藏（空的）可视化区。
       // 此前漏设 → 弹层一打开文本框就裸露在可视化区下方，切到「文本」再切回才消失。
       if (seg) tBox.hidden = true; else vWrap.hidden = true;
@@ -4360,6 +4361,7 @@ function renderTools(el) {
       const tBox = h('div', { style: 'margin-top:12px' }, tTa);
       const seg = viz ? segCtl([['visual', '可视化'], ['text', '文本']], 'visual',
         (v) => { vBox.hidden = v !== 'visual'; tBox.hidden = v !== 'text'; }) : null;
+      if (seg) seg.classList.add('anchor-mode-seg');
       // 初始显示状态与定义块弹层同理：可视化模式隐藏文本区，纯文本模式隐藏可视化区
       if (seg) tBox.hidden = true; else vBox.hidden = true;
       const close = openSheet(`编辑引用行 L${r.line}`,
@@ -4503,12 +4505,11 @@ function renderTools(el) {
       body.append(h('div', { class: 'empty', text: '配置里还没有 YAML 锚点；点「＋ 新建锚点」建顶层定义块，或去各面板编辑器的「YAML 锚点」区配继承/引用' }));
     }
     graph.anchors.forEach(a => {
-      const refRows = a.refs.slice(0, 6).map(r => h('div', { class: 'anc-ref' },
+      const refRows = a.refs.map(r => h('div', { class: 'anc-ref' },
         h('span', { class: 'anc-ref-kind', text: r.merge ? '继承' : '引用' }),
         h('span', { class: 'anc-ref-path', text: r.path, title: r.path, onclick: () => jumpTo(r.line) }),
         h('span', { class: 'anc-ln', text: 'L' + r.line, onclick: () => jumpTo(r.line) }),
         h('button', { class: 'anc-mini', text: '编辑', title: '编辑这一行引用（可视化/文本）', onclick: (ev) => { ev.stopPropagation(); refEditSheet(a, r); } })));
-      if (a.refs.length > 6) refRows.push(h('div', { class: 'anc-more', text: `… 共 ${a.refs.length} 处引用` }));
       body.append(h('div', { class: 'anc-item' },
         h('div', { class: 'anc-head' },
           h('code', { class: 'anc-name', text: '&' + a.name, title: '&' + a.name }),
