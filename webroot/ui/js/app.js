@@ -3268,6 +3268,7 @@ function renderDashboard(el) {
 // 二维码占地也不小，默认收起工具页才一眼扫得完。存模块级变量而不是 DOM 上：工具页仍有
 // 整页重建的路径（内容代数变化），状态挂 DOM 会被重建冲掉，用户展开一次就自己合上了。
 let toolsCoreOpen = false, toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
+let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = false;
 
 // ================= 配置源码弹层（顶栏「配置源码」按钮） =================
 // 源码编辑器从「工具页里的一张折叠卡」提为全局单例：DOM 只建一次，反复开关弹层不丢
@@ -4620,6 +4621,23 @@ function renderTools(el) {
   // 浏览器 / 热点共享设备访问
   el.append(webAccessCard());
 
+  // 配置备份、操作耗时、界面日志：卡片展开时现读数据，确保每次打开都是最新结果。
+  const makeLiveToolsCard = (title, isOpen, setOpen, loadLatest) => {
+    const c = card(), body = h('div', {});
+    body.hidden = !isOpen();
+    const toggle = cardToggle(isOpen(), () => setCardOpen(!isOpen()));
+    const head = h('div', { class: 'card-head' }, h('h3', { text: title }), toggle);
+    const setCardOpen = open => {
+      setOpen(!!open);
+      head.style.marginBottom = open ? '' : '0';
+      syncToggleBtn(toggle, !!open);
+      animateCollapseBody(body, !!open, () => { if (open) void loadLatest(); });
+    };
+    head.style.marginBottom = isOpen() ? '' : '0';
+    c.append(head, body);
+    bindCollapsibleCard(c, head, body, toggle, () => setCardOpen(!isOpen()));
+    return { card: c, body };
+  };
   // 网络匹配与备份恢复卡片
   el.append(netMatchCard());
   const bk = card();
@@ -4673,12 +4691,13 @@ function renderTools(el) {
       if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('默认配置已加入草稿，点顶部「保存」应用；服务运行中将重启');
     }, '取消', true) });
   bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, manualBackupBtn, bkRestore, bkDefault), bkListBox);
-  el.append(bk);
+  const backupFold = makeLiveToolsCard('配置备份', () => toolsBackupOpen, v => { toolsBackupOpen = v; }, loadBackupList);
+  backupFold.body.append(...bk.childNodes);
+  el.append(backupFold.card);
   el._reloadBackupList = loadBackupList;
-  const onConfigSaved = () => { void loadBackupList(); };
+  const onConfigSaved = () => { if (toolsBackupOpen) void loadBackupList(); };
   window.addEventListener('mihomo-config-saved', onConfigSaved);
   el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
-  void loadBackupList();
 
   const actionTraceBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
   const actionTraceCard = card();
@@ -4687,14 +4706,15 @@ function renderTools(el) {
     actionTraceBox.textContent = String(r?.stdout || '').trim() || '暂无记录；请先在主页操作一次总开关或重启服务。';
   };
   actionTraceCard.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px' },
-    h('button', { class: 'btn sm', text: '读取耗时', onclick: readActionTrace }),
     h('button', { class: 'btn sm', text: '复制耗时', onclick: async () => { await readActionTrace(); await copyText(actionTraceBox.textContent); uiToast('已复制'); } })), actionTraceBox);
-  el.append(actionTraceCard);
+  const actionFold = makeLiveToolsCard('操作耗时', () => toolsActionTraceOpen, v => { toolsActionTraceOpen = v; }, readActionTrace);
+  actionFold.body.append(...actionTraceCard.childNodes);
+  el.append(actionFold.card);
 
   // 界面日志（排障用）：磁盘 run/webui.log 与浏览器缓存两处，任取其一都能看
   const lg = card();
   const lgBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap;word-break:break-all',
-    text: '点击「查看日志」加载。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
+    text: '展开卡片时自动加载最新日志。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
   const loadLog = async () => {
     await flushUiLogNow();
     let disk = '';
@@ -4712,7 +4732,6 @@ function renderTools(el) {
     lgBox.textContent = parts.join('\n');
   };
   lg.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' },
-    h('button', { class: 'btn sm', text: '查看日志', onclick: loadLog }),
     h('button', { class: 'btn sm', text: '复制日志', onclick: async () => {
       await loadLog();
       await copyText(`【Mihomo Box 界面日志】\n模块: ${state.moduleVersion || '未知'}\nUA: ${navigator.userAgent}\n\n${lgBox.textContent}`);
@@ -4724,7 +4743,9 @@ function renderTools(el) {
       uiToast('已清空');
     }, '取消', true) }),
   ), lgBox);
-  el.append(lg);
+  const logFold = makeLiveToolsCard('界面日志', () => toolsUiLogOpen, v => { toolsUiLogOpen = v; }, loadLog);
+  logFold.body.append(...lg.childNodes);
+  el.append(logFold.card);
 
   // 关于
   const about = card();

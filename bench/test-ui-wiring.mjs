@@ -362,6 +362,12 @@ const strip = (src) => {
   ok(app.includes("h3', { text: '锚点管理' })"), '锚点卡片名恢复为锚点管理');
   ok(app.includes("h3', { text: '面板服务' })"), '面板服务卡片名恢复为面板服务');
   ok(app.includes("h3', { text: '资源管理' })"), '资源管理卡片名恢复为资源管理');
+  for (const title of ['配置备份', '操作耗时', '界面日志']) {
+    ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
+  }
+  ok(app.includes('animateCollapseBody(body, !!open, () => { if (open) void loadLatest(); })'), '工具数据卡展开时刷新最新内容');
+  ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
+  ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
   ok(app.includes('animateCollapseBody'), '所有折叠卡共用展开动画');
   for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
     ok(app.includes(`animateCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入展开动画`);
