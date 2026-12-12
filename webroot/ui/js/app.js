@@ -1176,11 +1176,12 @@ async function openDashboardConnections() {
         h('div', { class: 'dashboard-connection-head' },
           h('strong', { text: dest, title: dest }),
           h('span', { text: conn.start ? new Date(conn.start).toLocaleTimeString() : `连接 ${index + 1}` })),
-        h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || m.network || '网络未知'} · ${source}` }),
+        h('div', { class: 'dashboard-connection-meta', text: `${m.inboundName || m.inboundType || '入站未知'} · ${m.type || '类型未知'} · ${source}` }),
+        h('div', { class: 'dashboard-connection-meta', text: `协议：${String(m.network || '未知').toUpperCase()}` }),
         h('div', { class: 'dashboard-connection-meta', text: `下载 ${fmtBytes(conn.download)} · 上传 ${fmtBytes(conn.upload)}` }),
         h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
         conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
-        m.process ? h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process}${m.processPath ? ' · ' + m.processPath : ''}` }) : null);
+        h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process || m.processPath || '未知'}${m.process && m.processPath ? ' · ' + m.processPath : ''}` }));
       rows.append(row);
     });
     search.dispatchEvent(new Event('input'));
