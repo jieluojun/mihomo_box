@@ -1104,8 +1104,11 @@ function paintTrafficCard(refs) {
     if (refs.dnEl.textContent !== '—') refs.dnEl.textContent = '—';
     if (refs.upEl.textContent !== '—') refs.upEl.textContent = '—';
     setUnit(refs.dnEl, ''); setUnit(refs.upEl, '');
-    if (refs.tagConns && refs.tagConns.textContent === '连接 —' && n && n.conns != null) {
-      refs.tagConns.textContent = '连接 ' + n.conns;
+    if (n) {
+      if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
+      if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
+      if (refs.tagUp) refs.tagUp.textContent = '上传 ' + fmtBytes(n.tx_total);
+      if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
     }
     return;
   }
@@ -1117,6 +1120,7 @@ function paintTrafficCard(refs) {
     setUnit(refs.dnEl, dn.unit); setUnit(refs.upEl, up.unit);
     if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
     if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
+    if (refs.tagUp) refs.tagUp.textContent = '上传 ' + fmtBytes(n.tx_total);
     if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
   }
   // sparkline：rx 序列 → 面积 + 折线。采样点不足时只画已有点，不会画出假波形。
@@ -2950,8 +2954,9 @@ function renderDashboard(el) {
     // 标签值直接建成元素引用（不用 index 去猜）：三个 tag 的文本各自由 paint 写入。
     const tagTotal = h('span', { class: 'tag', text: '累计 —' });
     const tagDown = h('span', { class: 'tag', text: '下载 —' });
+    const tagUp = h('span', { class: 'tag', text: '上传 —' });
     const tagConns = h('button', { type: 'button', class: 'tag traffic-connections', text: '连接 —', onclick: () => { void openDashboardConnections(); } });
-    const tags = h('div', { class: 'tags' }, tagTotal, tagDown, tagConns);
+    const tags = h('div', { class: 'tags' }, tagTotal, tagDown, tagUp);
     const svg = h('div', { class: 'sv', 'aria-hidden': 'true', html:
       '<svg viewBox="0 0 100 36" preserveAspectRatio="none">'
       + '<defs><linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">'
@@ -2964,7 +2969,8 @@ function renderDashboard(el) {
     trafficCard.append(h('div', { class: 'lead' },
       h('div', { class: 'li orange', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg>' }),
       h('div', { class: 'm' },
-        h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }),
+        h('div', { class: 'traffic-title-row' },
+          h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }), tagConns),
         h('div', { class: 'spd' },
           h('span', { class: 'dn' }, dnEl, 'B/s'),
           h('span', {}, upEl, 'B/s'),
@@ -2973,7 +2979,7 @@ function renderDashboard(el) {
     // 把最新读数画上去（初始用缓存值，避免重绘后曲线闪空）。
     // trafficRefs 是模块级的「当前页引用」，重绘时整体换掉：旧卡的 DOM 已被替换，
     // 定时器下一拍自然写新卡，不需要做解绑（isConnected 兜底）。
-    trafficRefs = { dnEl, upEl, tagTotal, tagDown, tagConns, svg };
+    trafficRefs = { dnEl, upEl, tagTotal, tagDown, tagUp, tagConns, svg };
     paintTrafficCard(trafficRefs);
     // 不进主页也先把采样环挂起来（内部按 current/可见性自行让路）；内核未运行时不采样。
     if (running) startNetLoop(); else stopNetLoop();

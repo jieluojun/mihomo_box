@@ -673,7 +673,9 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 }
 .lead .ip.pending { color: var(--text-3); font-size: 17px; }
 .tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-.traffic-connections { border: 0; cursor: pointer; font: inherit; }
+.traffic-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.traffic-title-row > .k { min-width: 0; margin: 0; }
+.traffic-connections { flex: none; margin: 0; border: 0; cursor: pointer; font: inherit; }
 .traffic-connections:active { color: var(--accent); }
 .dashboard-connection-list { display: flex; flex-direction: column; gap: 9px; max-height: min(62vh, 560px); overflow: auto; }
 .dashboard-connections-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
