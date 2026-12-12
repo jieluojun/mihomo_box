@@ -392,6 +392,7 @@ const strip = (src) => {
   ok(proxyPage.includes('function animateProxyNodeBody(body, open)'), '代理组使用不触发高度测量的轻量动画');
   ok(proxyPage.includes('animateProxyNodeBody(body, isThis)'), '代理组节点面板展开 / 收起播放轻量动画');
   ok(proxyPage.includes("typeof body.animate !== 'function'"), '代理组动画兼容不支持 Web Animations 的 WebView');
+  ok(proxyPage.includes('body._proxyFoldOpen = false;') && proxyPage.includes('body.hidden = true;'), '关闭双列代理浮层时强制收起并同步节点面板状态');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

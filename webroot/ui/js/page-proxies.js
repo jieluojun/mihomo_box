@@ -1012,16 +1012,21 @@ export function closeProxyModal() {
     else if (card.closest('.proxy-modal-body')) card.remove();
     refreshCardNowMarquee(card);
     const name = card.dataset.proxyGroup;
-
-    if (openGroups.has(name)) {
-      setOpenGroups([]);
-      const body = card.querySelector('.proxy-node-body');
-      if (body) body.hidden = true;
-      const btn = card.querySelector('.proxy-group-toggle');
-      if (btn) syncCollapseButton(btn, false, name);
-      card.classList.remove('is-open');
+    const body = card.querySelector('.proxy-node-body');
+    if (body) {
+      body._proxyFoldOpen = false;
+      body._proxyFoldRev = (body._proxyFoldRev || 0) + 1;
+      if (body._proxyFoldAnimation) {
+        try { body._proxyFoldAnimation.cancel(); } catch (_) {}
+        body._proxyFoldAnimation = null;
+      }
+      body.hidden = true;
     }
+    const btn = card.querySelector('.proxy-group-toggle');
+    if (btn) syncCollapseButton(btn, false, name);
+    card.classList.remove('is-open');
   });
+  if (openGroups.size) setOpenGroups([]);
   modal.hidden = true;
   syncProxyModalLock(modal);
 }
