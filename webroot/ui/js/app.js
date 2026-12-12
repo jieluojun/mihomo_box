@@ -1139,19 +1139,33 @@ let trafficRefs = null;
 
 // 主页实时流量卡连接数入口：展示控制器当前活动连接及路由详情。
 async function openDashboardConnections() {
-  const body = h('div', { class: 'dashboard-connection-list' }, note('正在读取活动连接…'));
+  const search = h('input', { type: 'search', class: 'dashboard-connection-search', placeholder: '搜索连接、IP、进程或规则', hidden: true });
+  const rows = h('div', { class: 'dashboard-connection-rows' }, note('正在读取活动连接…'));
+  const body = h('div', { class: 'dashboard-connection-list' }, search, rows);
   const close = openSheet('活动连接', body);
+  const title = document.querySelector('#sheetContent > h3');
+  if (title) {
+    title.classList.add('dashboard-connections-title');
+    title.append(h('button', { type: 'button', class: 'btn sm circle dashboard-connection-search-btn', title: '搜索连接', 'aria-label': '搜索连接',
+      html: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>',
+      onclick: () => { search.hidden = !search.hidden; if (search.hidden) { search.value = ''; search.dispatchEvent(new Event('input')); } else search.focus(); }
+    }));
+  }
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    rows.querySelectorAll('.dashboard-connection-item').forEach(row => { row.hidden = !!query && !row.textContent.toLocaleLowerCase().includes(query); });
+  });
   const closeBtn = h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: close });
   setSheetFooter(closeBtn);
   try {
     const result = await getConnections();
     const connections = Array.isArray(result?.connections) ? result.connections : [];
-    body.replaceChildren();
+    rows.replaceChildren();
     if (!connections.length) {
-      body.append(note('当前没有活动连接。'));
+      rows.append(note('当前没有活动连接。'));
       return;
     }
-    body.append(note(`当前活动连接：${connections.length} 条`));
+    rows.append(note(`当前活动连接：${connections.length} 条`));
     connections.forEach((conn, index) => {
       const m = conn?.metadata || {};
       const host = m.host || m.destinationIP || '未知目标';
@@ -1167,10 +1181,11 @@ async function openDashboardConnections() {
         h('div', { class: 'dashboard-connection-route', text: chains.length ? chains.join(' → ') : '路由链暂无信息' }),
         conn.rule ? h('div', { class: 'dashboard-connection-meta', text: `规则：${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` }) : null,
         m.process ? h('div', { class: 'dashboard-connection-meta', text: `进程：${m.process}${m.processPath ? ' · ' + m.processPath : ''}` }) : null);
-      body.append(row);
+      rows.append(row);
     });
+    search.dispatchEvent(new Event('input'));
   } catch (e) {
-    body.replaceChildren(note('读取活动连接失败，请稍后重试。'));
+    rows.replaceChildren(note('读取活动连接失败，请稍后重试。'));
   }
 }
 
