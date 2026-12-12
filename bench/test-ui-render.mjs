@@ -279,7 +279,7 @@ if (coreCard) {
   toggle?.click();
   ok(coreBody && !coreBody.hidden, '点击资源管理卡头后应展开');
   ok(/内核三选一/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
-  ok(txt(coreBody).includes('下载本地面板'), '资源管理底部提供本地面板下载');
+  ok(txt(coreBody).includes('下载 / 更新本地面板'), '资源管理底部提供本地面板下载');
   ok(!txt(coreBody).includes('环境自检'), '内核管理页面不再显示环境自检');
   ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '移除下载加速与 Geo 数据标题');
 }

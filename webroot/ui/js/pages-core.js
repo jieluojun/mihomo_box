@@ -2,7 +2,6 @@
 // 内核管理：下载 / 切换 / 导入 / Geo 数据
 // ============================================================
 import { h, state, badge, note, groupTitle, card, ntoast, confirmSheet, openSheet, closeSheet, setSheetFooter, cmdline, switchCtl, shell, uiToast, parseJsonLoose, REMOTE, WORKDIR } from './core.js';
-import { restartService } from './mihomo-api.js';
 
 let busyFlag = false;
 function busy(v, msg) {
@@ -523,33 +522,26 @@ export function renderCore(el) {
   el.append(geo);
 
   // ---------- 本地面板下载 ----------
-  // Mihomo 会在启动时按 external-ui-url 下载面板；通过当前保存配置的重启来触发，
-  // 不额外实现一套不一致的下载器。草稿未保存时拒绝执行，避免使用旧 URL/目录。
+  // 与内核 / Geo 共用同一后台任务进度界面；URL 和安装路径均取当前配置。
+  // 配置草稿尚未保存时不启动，确保后端执行的参数与面板显示一致。
   const panelDownload = card();
   const panelUrl = String(state.cfg['external-ui-url'] || '').trim();
   const panelDir = String(state.cfg['external-ui'] || 'ui').trim();
   const panelPath = panelDir.startsWith('/') ? panelDir : `${WORKDIR}/${panelDir || 'ui'}`;
   panelDownload.append(
-    h('div', { class: 'f-label' }, '按当前 Mihomo 配置下载外部面板',
-      h('div', { class: 'f-desc', text: `保存目录：${panelPath}` })),
-    h('div', { class: 'f-desc', style: 'margin-top:6px;word-break:break-all', text: panelUrl || '未配置 external-ui-url' }));
-  const panelBtn = h('button', { class: 'btn pri sm', text: '下载本地面板', onclick: () => {
-    if (busyFlag || panelBtn.disabled) return;
+    h('div', { class: 'f-label' }, '本地面板',
+      h('div', { class: 'f-desc', text: `下载地址：${panelUrl || '未配置'}\n保存路径：${panelPath}` })));
+  const panelBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新本地面板', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => {
     if (state.dirty) { uiToast('配置有未保存的修改，请先保存后再下载本地面板'); return; }
     if (!panelUrl || !panelDir) { uiToast('请先在配置中设置 external-ui-url 和 external-ui'); return; }
     try { const u = new URL(panelUrl); if (!['http:', 'https:'].includes(u.protocol)) throw new Error(); }
     catch (_) { uiToast('external-ui-url 不是有效的 HTTP(S) 地址'); return; }
-    confirmSheet('下载本地面板',
-      `将重启 Mihomo，并按当前配置从 external-ui-url 下载面板到 ${panelPath}。继续吗？`,
-      '重启并下载', async () => {
-        panelBtn.disabled = true;
-        try {
-          await restartService();
-          uiToast('已触发本地面板下载；Mihomo 重启后会按配置获取面板');
-          await refresh();
-        } catch (e) { uiToast('触发面板下载失败：' + (e?.message || String(e)), 4500); }
-        finally { panelBtn.disabled = false; }
-      });
+    return runTask(`download-panel ${shq(panelUrl)} ${shq(panelDir)}`, {
+      title: '本地面板下载', statusCmd: 'download-panel-status', cancelCmd: 'download-panel-cancel',
+      cancelText: '取消下载', infoLabel: '镜像：', doneToast: '✅ 本地面板下载完成',
+      uptodateToast: '✅ 本地面板已是最新，无需下载', refresh: false, waitStarted: true,
+      stages: { downloading: '正在下载本地面板…', unpacking: '正在解压并安装面板…', done: '✅ 本地面板已下载并安装', uptodate: '✅ 本地面板已是最新，无需下载' },
+    });
   } });
   panelDownload.append(h('div', { style: 'margin-top:10px' }, panelBtn));
   el.append(panelDownload);

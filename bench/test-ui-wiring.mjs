@@ -363,7 +363,7 @@ const strip = (src) => {
   ok(app.includes("h3', { text: '资源管理' })"), '内核卡片标题改为资源管理');
   const corePage = sources.get('pages-core.js') || '';
   ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
-  ok(corePage.includes("text: '下载本地面板'"), '资源管理内含本地面板下载入口');
+  ok(corePage.includes("text: '下载 / 更新本地面板'") && corePage.includes("download-panel-status"), '资源管理内含后台进度式本地面板下载入口');
 }
 
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------

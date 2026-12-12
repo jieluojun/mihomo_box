@@ -506,6 +506,11 @@ GEO_STATUS=$RUNDIR/geo.status
 GEO_LOG=$RUNDIR/geo_download.log
 GEO_PID=$RUNDIR/geo.pid
 GEO_FETCH_PID=$RUNDIR/geo.fetch.pid
+PANEL_STATUS=$RUNDIR/panel_download.status
+PANEL_LOG=$RUNDIR/panel_download.log
+PANEL_PID=$RUNDIR/panel_download.pid
+PANEL_FETCH_PID=$RUNDIR/panel_download.fetch.pid
+PANEL_STAGE=$RUNDIR/panel_download.stage
 US_PID=$RUNDIR/us.pid
 US_STATUS=$RUNDIR/update_subs.status
 US_LOG=$RUNDIR/update_subs.log
@@ -760,6 +765,12 @@ geo_emit() {
   mv "$GEO_STATUS.tmp" "$GEO_STATUS" 2>/dev/null
 }
 geo_pid_of() { cat $GEO_PID 2>/dev/null; }
+panel_emit() {
+  printf '{"stage":"%s","percent":%s,"loaded":%s,"total":%s,"mirror":"%s","err":"%s"}\n' \
+    "$(json_str "$1")" "$(json_num "$2")" "$(json_num "$3")" "$(json_num "$4")" "$(json_str "$5")" "$(json_str "$6")" > "$PANEL_STATUS.tmp" 2>/dev/null
+  mv "$PANEL_STATUS.tmp" "$PANEL_STATUS" 2>/dev/null
+}
+panel_pid_of() { cat "$PANEL_PID" 2>/dev/null; }
 
 # 限时执行：$1=秒数，其余为命令。超时返回 124。
 # 内核 `-t` 校验偶发卡在网络初始化，卡住会让上层一直等下去，必须兜住。
@@ -1943,6 +1954,129 @@ download_geo() {
   echo $! > "$GEO_PID"
   echo "started $(geo_pid_of)"
   return 0
+}
+
+# ---- 本地外部面板下载入口（后台任务 + 进度） ----
+download_panel() {
+  case "$1" in http://*|https://*) : ;; *) echo 'ERR: 无效的面板下载 URL'; return 1 ;; esac
+  [ -n "$2" ] || { echo 'ERR: 未配置 external-ui 路径'; return 1; }
+  case "$2" in *'..'*) echo 'ERR: external-ui 路径不能包含 ..'; return 1 ;; esac
+  case "$2" in /*) _dp_target="$2" ;; *) _dp_target="$WORKDIR/$2" ;; esac
+  while [ "$_dp_target" != / ] && [ "${_dp_target%/}" != "$_dp_target" ]; do _dp_target=${_dp_target%/}; done
+  case "$_dp_target" in ''|/|"$WORKDIR"|"$WORKDIR/"|/data|/data/adb|/data/adb/mihomo_box)
+    echo 'ERR: 拒绝将面板解压到危险目录'; return 1 ;;
+  esac
+  if [ -f "$PANEL_PID" ] && kill -0 "$(panel_pid_of)" 2>/dev/null; then echo 'ALREADY_RUNNING'; return 1; fi
+  rm -f "$PANEL_PID" "$PANEL_STATUS" "$PANEL_STAGE" "$RUNDIR"/panel_download.*.tmp
+  : > "$PANEL_LOG"
+  nohup sh "$0" _panel-run "$1" "$2" >> "$PANEL_LOG" 2>&1 &
+  echo $! > "$PANEL_PID"
+  echo "started $(panel_pid_of)"
+}
+
+panel_unzip() {
+  if command -v unzip >/dev/null 2>&1; then unzip "$@"
+  elif have_busybox && applet_has "$BUSYBOX" unzip; then "$BUSYBOX" unzip "$@"
+  elif applet_has toybox unzip; then toybox unzip "$@"
+  else return 127
+  fi
+}
+
+_panel_run() {
+  _pd_url="$1"; _pd_dir="$2"
+  panel_emit downloading 0 0 0 '' ''
+  if ! have_http; then panel_emit error 0 0 0 '' "$(http_missing_msg)"; rm -f "$PANEL_PID"; exit 1; fi
+  case "$_pd_dir" in *'..'*) panel_emit error 0 0 0 '' 'external-ui 路径不能包含 ..'; rm -f "$PANEL_PID"; exit 1 ;; esac
+  case "$_pd_dir" in /*) _pd_target="$_pd_dir" ;; *) _pd_target="$WORKDIR/$_pd_dir" ;; esac
+  while [ "$_pd_target" != / ] && [ "${_pd_target%/}" != "$_pd_target" ]; do _pd_target=${_pd_target%/}; done
+  case "$_pd_target" in ''|/|"$WORKDIR"|"$WORKDIR/"|/data|/data/adb|/data/adb/mihomo_box)
+    panel_emit error 0 0 0 '' '拒绝将面板解压到危险目录'; rm -f "$PANEL_PID"; exit 1 ;;
+  esac
+
+  # 默认配置可能已把 GitHub 原地址包在已选镜像前缀里。剥出原始地址后，
+  # 仍先按模块的镜像列表重试，最后保留配置 URL 作为兜底。
+  _pd_base="$_pd_url"
+  case "$_pd_url" in
+    https://v6.gh-proxy.org/https://github.com/*) _pd_base=${_pd_url#https://v6.gh-proxy.org/} ;;
+    https://ghfast.top/https://github.com/*) _pd_base=${_pd_url#https://ghfast.top/} ;;
+    https://gh-proxy.com/https://github.com/*) _pd_base=${_pd_url#https://gh-proxy.com/} ;;
+    https://ghproxy.net/https://github.com/*) _pd_base=${_pd_url#https://ghproxy.net/} ;;
+    https://github.moeyy.xyz/https://github.com/*) _pd_base=${_pd_url#https://github.moeyy.xyz/} ;;
+  esac
+  if is_github_url "$_pd_base"; then _pd_entries=$(mirror_candidates 2>/dev/null)
+  else _pd_entries='配置链接 -'; fi
+  case "$_pd_entries" in *配置原链接*) : ;; *) _pd_entries="$_pd_entries
+配置原链接 -" ;; esac
+
+  _pd_tmp="$RUNDIR/panel_download.$$.tmp"
+  _pd_stage=''; _pd_backup=''; _pd_ok=0
+  _pd_oldifs=$IFS; IFS='
+'
+  case $- in *f*) _pd_noglob=1 ;; *) _pd_noglob=0; set -f ;; esac
+  for _pd_entry in $_pd_entries; do
+    [ -n "$_pd_entry" ] || continue
+    _pd_name=${_pd_entry%% *}
+    _pd_prefix=$(cand_prefix "$_pd_entry") || continue
+    if [ "$_pd_name" = '配置原链接' ]; then _pd_full="$_pd_url"
+    else _pd_full="${_pd_prefix}${_pd_base}"; fi
+    rm -f "$_pd_tmp"
+    echo "尝试 [$_pd_name] $_pd_full" >> "$PANEL_LOG"
+    start_fetcher "$_pd_full" "$_pd_tmp"
+    _pd_fetch=$FETCH_PID
+    echo "$_pd_fetch" > "$PANEL_FETCH_PID"
+    panel_emit downloading 0 0 0 "$_pd_name" ''
+    while kill -0 "$_pd_fetch" 2>/dev/null; do
+      _pd_bytes=0; [ -f "$_pd_tmp" ] && _pd_bytes=$(wc -c < "$_pd_tmp" 2>/dev/null || echo 0)
+      case "$_pd_bytes" in *[!0-9]*) _pd_bytes=0 ;; esac
+      panel_emit downloading 0 "$_pd_bytes" 0 "$_pd_name" ''
+      sleep 1
+    done
+    wait "$_pd_fetch"; _pd_rc=$?
+    rm -f "$PANEL_FETCH_PID"
+    if [ "$_pd_rc" = 0 ] && [ -s "$_pd_tmp" ]; then
+      if panel_unzip -t "$_pd_tmp" >/dev/null 2>> "$PANEL_LOG"; then _pd_ok=1; break; fi
+    fi
+    echo "下载/ZIP 校验失败: $_pd_name (rc=$_pd_rc)" >> "$PANEL_LOG"
+  done
+  [ "$_pd_noglob" = 1 ] || set +f; IFS=$_pd_oldifs
+  if [ "$_pd_ok" != 1 ]; then
+    rm -f "$_pd_tmp" "$PANEL_FETCH_PID"
+    panel_emit error 0 0 0 '' '下载失败或压缩包校验失败，请检查下载日志和 external-ui-url'
+    rm -f "$PANEL_PID"; exit 1
+  fi
+
+  _pd_parent=${_pd_target%/*}; [ -n "$_pd_parent" ] || _pd_parent=/
+  mkdir -p "$_pd_parent" || { panel_emit error 0 0 0 '' '无法创建 external-ui 目录'; rm -f "$PANEL_PID"; exit 1; }
+  _pd_stage="$_pd_parent/.panel-stage.$$"; _pd_backup="$_pd_parent/.panel-backup.$$"
+  echo "$_pd_stage" > "$PANEL_STAGE"
+  rm -rf "$_pd_stage" "$_pd_backup"; mkdir -p "$_pd_stage" || { panel_emit error 0 0 0 '' '无法创建解压暂存目录'; rm -f "$PANEL_PID" "$PANEL_STAGE"; exit 1; }
+  panel_emit unpacking 99 0 0 '' ''
+  if ! panel_unzip -oq "$_pd_tmp" -d "$_pd_stage" 2>> "$PANEL_LOG"; then
+    rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' '面板 ZIP 解压失败'; rm -f "$PANEL_PID"; exit 1
+  fi
+  _pd_source="$_pd_stage"; _pd_top=''; _pd_count=0; _pd_dirs=0
+  for _pd_item in "$_pd_stage"/* "$_pd_stage"/.[!.]* "$_pd_stage"/..?*; do
+    [ -e "$_pd_item" ] || continue
+    _pd_count=$((_pd_count + 1))
+    if [ -d "$_pd_item" ]; then _pd_dirs=$((_pd_dirs + 1)); _pd_top="$_pd_item"; else _pd_top=''; fi
+  done
+  if [ "$_pd_count" = 1 ] && [ "$_pd_dirs" = 1 ] && [ -f "$_pd_top/index.html" ]; then _pd_source="$_pd_top"; fi
+  if [ ! -f "$_pd_source/index.html" ]; then
+    rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' 'ZIP 内未找到面板根目录 index.html'; rm -f "$PANEL_PID"; exit 1
+  fi
+  if [ -e "$_pd_target" ]; then
+    mv "$_pd_target" "$_pd_backup" || { rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' '无法暂存旧面板目录'; rm -f "$PANEL_PID"; exit 1; }
+  fi
+  if mv "$_pd_source" "$_pd_target"; then
+    rm -rf "$_pd_backup" "$_pd_stage"; rm -f "$_pd_tmp"
+    panel_emit done 100 0 0 "$_pd_name" ''
+    echo 'OK: 本地面板下载并安装完成' >> "$PANEL_LOG"
+    rm -f "$PANEL_PID"; exit 0
+  fi
+  [ ! -e "$_pd_backup" ] || mv "$_pd_backup" "$_pd_target" 2>/dev/null
+  rm -rf "$_pd_stage"; rm -f "$_pd_tmp"
+  panel_emit error 0 0 0 '' '安装面板目录失败，已尝试恢复旧目录'
+  rm -f "$PANEL_PID"; exit 1
 }
 
 # jsdelivr 的 GitHub 镜像地址 → 等价的 github.com raw 地址（供加速镜像套前缀）；
@@ -12160,6 +12294,21 @@ case "$cmd" in
   get)        get_setting "$1" "$2" ;;
   download-geo)  download_geo ;;
   _geo-run)      _geo_run ;;
+  download-panel) download_panel "$@" ;;
+  _panel-run)    _panel_run "$@" ;;
+  download-panel-status)
+    if [ -f "$PANEL_PID" ] && kill -0 "$(panel_pid_of)" 2>/dev/null; then
+      [ -f "$PANEL_STATUS" ] && cat "$PANEL_STATUS" || echo '{"stage":"downloading","percent":0,"loaded":0,"total":0}'
+    else
+      [ -f "$PANEL_STATUS" ] && cat "$PANEL_STATUS" || echo '{"stage":"idle","percent":0,"loaded":0,"total":0}'
+    fi ;;
+  download-panel-cancel)
+    if [ -f "$PANEL_FETCH_PID" ]; then _pk=$(cat "$PANEL_FETCH_PID" 2>/dev/null); [ -n "$_pk" ] && kill -9 "$_pk" 2>/dev/null; fi
+    [ -f "$PANEL_PID" ] && kill -9 "$(panel_pid_of)" 2>/dev/null
+    [ -f "$PANEL_STAGE" ] && rm -rf "$(cat "$PANEL_STAGE" 2>/dev/null)"
+    rm -f "$PANEL_PID" "$PANEL_FETCH_PID" "$PANEL_STAGE" "$RUNDIR"/panel_download.*.tmp
+    panel_emit cancelled 0 0 0 '' '已取消'
+    echo 'cancelled' ;;
   download-geo-status)
     if [ -f "$GEO_PID" ] && kill -0 "$(geo_pid_of)" 2>/dev/null; then
       [ -f "$GEO_STATUS" ] && cat "$GEO_STATUS" || echo '{"stage":"downloading","percent":0,"loaded":0,"total":0}'
