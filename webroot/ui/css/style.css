@@ -1921,7 +1921,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-toggle { flex: none; white-space: nowrap; }
 .proxy-node-body { padding: 0 12px 12px; border-top: .5px solid var(--sep); }
 .proxy-node-body.collapse-grid-body { padding: 0; }
-.proxy-node-body > .collapse-body-inner { padding: 0 12px 12px; }
+.proxy-node-body > .collapse-body-inner > .proxy-node-grid {
+  margin: 0 12px;
+  padding-bottom: 12px;
+}
 /* ---------- 节点卡（zashboard 版式：名称一行 + 类型/延迟一行） ---------- */
 .proxy-node-grid {
   display: grid;
