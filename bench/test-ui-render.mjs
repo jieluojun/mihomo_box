@@ -326,6 +326,8 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
   const appSrc = fs.readFileSync(path.join(UI, 'js/app.js'), 'utf8');
   ok(!/runModeDuringTakeoverRestart|preserveAcrossRestart/.test(appSrc),
     '运行模式不应在接管方式操作期间引入额外的运行态覆盖逻辑');
+  ok(/#hero \.chip\s*\{[^}]*text-align:\s*center/.test(css),
+    '主页运行时长、混合端口和代理模式的标签与数值应居中显示');
   ok(/\.seg:not\(\.has-ind\) button\.on\s*\{[^}]*box-shadow:/.test(css),
     '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
   ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)

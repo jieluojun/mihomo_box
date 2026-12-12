@@ -629,7 +629,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 #hero .chip {
   min-width: 0; overflow: hidden;
   background: var(--fill); border-radius: 17px; padding: 7px 9px;
-  display: block; font-weight: inherit; font-size: inherit;
+  display: block; font-weight: inherit; font-size: inherit; text-align: center;
   white-space: nowrap;
 }
 #hero .chip .k {
