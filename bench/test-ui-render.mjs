@@ -326,6 +326,10 @@ okEq(qa('#page-proxies .po-bar-seg').length, 0,
     '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
   ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)
     && /@keyframes egress-refresh-spin/.test(css), '出口 IP 刷新图标应使用可重复旋转动画');
+  ok(/\.egress-ip-card \.egress-label[^}]*font-size:\s*15px/.test(css)
+    && /\.egress-ip-card \.egress-ip\s*\{[^}]*font-size:\s*15px/.test(css),
+    '国内/国外 IP 与中文出口标签应同为 15px');
+  ok(/\.egress-ip-card \.egress-rows[^}]*gap:\s*0/.test(css), '国内出口与国外出口之间不留间距');
   ok(/\.bd\s*\{[^}]*min-height:\s*19px/.test(css),
     'PID / CPU / MEM 胶囊应有统一最小高度');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),

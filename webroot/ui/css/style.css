@@ -699,13 +699,13 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 
 /* 国内 / 国外出口 IP：上下两行呈现 IP 与运营商，刷新钮垂直居中靠右 */
 .egress-ip-card .egress-layout { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 110px; }
-.egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 12px; }
+.egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 0; }
 .egress-ip-card .egress-row { min-width: 0; display: grid; gap: 3px; }
 .egress-ip-card .egress-ip-line,
 .egress-ip-card .egress-provider-line { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-.egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 13px; font-weight: 650; }
-.egress-ip-card .egress-ip { min-width: 0; font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.egress-ip-card .egress-ip.pending { color: var(--text-3); font-size: 14px; font-weight: 500; }
+.egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 15px; font-weight: 650; }
+.egress-ip-card .egress-ip { min-width: 0; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.egress-ip-card .egress-ip.pending { color: var(--text-3); font-size: 15px; font-weight: 500; }
 .egress-ip-card .egress-provider-label { flex: none; color: var(--text-3); font-size: 11px; }
 .egress-ip-card .egress-isp { min-width: 0; color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
 .egress-ip-card .egress-region { color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
