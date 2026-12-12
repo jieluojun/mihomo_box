@@ -1,6 +1,6 @@
 import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
-import { controller, patchMode, getConfigs, getConnections, restartService } from './mihomo-api.js';
+import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
 // Mihomo Box WebUI — 主程序
@@ -1069,6 +1069,8 @@ let netNextAt = 0;      // 退避到期时刻：失败越多次隔得越久，�
 let netEverReady = false; // 是否至少拿到过一次有效基线（决定能不能显示数字）
 let netBaseline = null;    // { ms, rx, tx }：上一次采样，随 net-speed 参数回传给脚本
 let netTimer = null;
+let trafficUnsubscribe = null;
+let trafficStreamConnected = false;
 
 // 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
 function fmtBps(n) {
@@ -1310,11 +1312,24 @@ const NET_POLL_MS = 2000;
 const NET_BACKOFF_MS = () => Math.min(30000, NET_POLL_MS * Math.pow(2, Math.min(netFails, 4)));
 function startNetLoop() {
   if (netTimer || DEMO) return;
+  trafficStreamConnected = false;
+  trafficUnsubscribe = subscribeTraffic(sample => {
+    const rx = Math.max(0, Number(sample.down) || 0), tx = Math.max(0, Number(sample.up) || 0);
+    netSamples.push(rx);
+    if (netSamples.length > 24) netSamples.shift();
+    netEverReady = true; netFails = 0; netNextAt = 0;
+    lastNet = { rx_bps: rx, tx_bps: tx,
+      rx_total: Number(sample.downTotal) || 0, tx_total: Number(sample.upTotal) || 0,
+      conns: lastNet ? lastNet.conns : null, at: Date.now() };
+    paintTrafficCard(trafficRefs);
+  }, connected => { trafficStreamConnected = connected; });
   const tick = async () => {
     if (panelForeground || current !== 'page-dashboard'
       || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
     if (netNextAt && Date.now() < netNextAt) return;
-    const n = await fetchNetSpeedOnce();
+    // Zashboard-style /traffic push is the primary path. Keep the existing sampler
+    // only as a fallback while the WebSocket is unavailable; it also refreshes counts.
+    const n = trafficStreamConnected ? lastNet : await fetchNetSpeedOnce();
     // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
     // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
     if (current === 'page-dashboard' && Number(state.status?.running)) {
@@ -1332,6 +1347,8 @@ function startNetLoop() {
 }
 function stopNetLoop() {
   if (netTimer) { clearInterval(netTimer); netTimer = null; }
+  if (trafficUnsubscribe) { trafficUnsubscribe(); trafficUnsubscribe = null; }
+  trafficStreamConnected = false;
 }
 
 let modeRequestId = 0;
