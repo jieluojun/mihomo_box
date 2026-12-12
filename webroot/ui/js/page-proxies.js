@@ -1596,10 +1596,19 @@ function groupCard(group, dict, pIndex) {
           } else if (!isThis) forceHideProxyNodeBody(body);
           else animateProxyNodeBody(body, true);
         } else {
-          // 单列保留原位，以自然高度过渡呈现 zashboard 风格的垂直展开/收起。
-          animateCollapseBody(body, isThis, () => {
-            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-          });
+          const grid = body.querySelector('.proxy-node-grid');
+          if (isThis && !grid?._nodesBuilt) {
+            // 首次展开的节点仍在分帧懒挂载：只淡入、保持自然高度，避免高度动画
+            // 按第一批节点定高，后续批次被裁切，动画结束后再突然全部出现。
+            animateProxyNodeBody(body, true);
+            if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+          } else if (!isThis && !grid?._nodesBuilt) {
+            // 首次挂载期间迅速收起：立即隐藏，挂载继续在后台完成，供下次平滑展开。
+            forceHideProxyNodeBody(body);
+          } else {
+            // 节点已完整挂载后，单列使用自然高度过渡。
+            animateCollapseBody(body, isThis);
+          }
         }
       }
       if (dualMode && isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
