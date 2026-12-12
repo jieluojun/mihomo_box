@@ -2133,8 +2133,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .home-sk { pointer-events: none; user-select: none; }
 .home-sk, .home-sk * { color: transparent !important; }
 .home-sk .btn[disabled] { opacity: 1; }
-.home-sk .dot, .home-sk .switch, .home-sk .egress-icon { background: var(--fill); }
-.home-sk .egress-icon svg { visibility: hidden; }
+.home-sk .dot, .home-sk .switch { background: var(--fill); }
 .home-sk .switch { border-radius: 999px; }
 .home-sk-text { position: relative; }
 .home-sk-text::after {
