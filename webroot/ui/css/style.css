@@ -2051,7 +2051,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   .proxy-node { transition: none; }
   .proxy-node-name.is-overflow .proxy-node-name-text { animation: none; }
   .proxy-group-now-clip.is-overflow .proxy-group-now-text { animation: none; }
-  .proxy-modal { animation: none; }
+  .proxy-modal, .proxy-menu { animation: none !important; }
 }
 
 /* ---------- 代理页骨架屏（首次读取 /proxies 期间） ---------- */
@@ -2113,6 +2113,16 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   box-shadow: var(--shadow-pop), 0 0 0 .5px var(--sep);
 }
 .proxy-menu[hidden] { display: none; }
+.proxy-menu.is-opening { animation: proxy-menu-in .26s cubic-bezier(.2,.8,.2,1) both; }
+.proxy-menu.is-closing { animation: proxy-menu-out .22s ease-in both; }
+@keyframes proxy-menu-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes proxy-menu-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.97); }
+}
 .proxy-menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px;
   padding: 8px 10px; border: 0; border-radius: 10px; background: transparent;

@@ -694,6 +694,8 @@ function renderShell(el) {
   deadCountEl = h('span', { class: 'badge proxy-filter-count', text: '0', hidden: true });
   const menuWrap = h('div', { class: 'proxy-menu-wrap' });
   const menu = h('div', { class: 'proxy-menu', role: 'menu', hidden: true });
+  let menuCloseTimer = 0;
+  let menuClosing = false;
   // 三枚按钮统一用 icon-btn 外观：与全局三键（源码/设置/主题）同尺寸同底色，
   // 它们在导航栏第一行紧挨着排，尺寸不一致会一眼看出高矮不齐。
   const menuBtn = h('button', {
@@ -719,14 +721,38 @@ function renderShell(el) {
     if (ev.key === 'Escape' && !menu.hidden) { closeMenu(); menuBtn.focus(); }
   };
   function closeMenu() {
-    if (menu.hidden) return;
-    menu.hidden = true;
+    if (menu.hidden || menuClosing) return;
     menuBtn.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', onDocDown, true);
     document.removeEventListener('keydown', onDocKey, true);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { menu.hidden = true; return; }
+    menuClosing = true;
+    menu.classList.remove('is-opening');
+    menu.classList.add('is-closing');
+    const finish = () => {
+      clearTimeout(menuCloseTimer); menuCloseTimer = 0;
+      menu.removeEventListener('animationend', finish);
+      menu._menuFinishClose = null;
+      menu.classList.remove('is-closing');
+      menu.hidden = true;
+      menuClosing = false;
+    };
+    menu._menuFinishClose = finish;
+    menu.addEventListener('animationend', finish);
+    menuCloseTimer = setTimeout(finish, 300);
   }
   function openMenu() {
+    clearTimeout(menuCloseTimer); menuCloseTimer = 0;
+    if (menu._menuFinishClose) menu.removeEventListener('animationend', menu._menuFinishClose);
+    menu._menuFinishClose = null;
+    menuClosing = false;
     menu.hidden = false;
+    menu.classList.remove('is-closing', 'is-opening');
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      menu.classList.add('is-opening');
+      menu.addEventListener('animationend', () => menu.classList.remove('is-opening'), { once: true });
+    }
     menuBtn.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onDocDown, true);
     document.addEventListener('keydown', onDocKey, true);
