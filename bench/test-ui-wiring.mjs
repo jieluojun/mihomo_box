@@ -365,7 +365,7 @@ const strip = (src) => {
   for (const title of ['配置备份', '操作耗时', '界面日志']) {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
-  ok(app.includes('animateCollapseBody(body, !!open, () => { if (open) void loadLatest(); })'), '工具数据卡展开时刷新最新内容');
+  ok(app.includes('animateLiveToolsBody(body, !!open);') && app.includes('if (open) void loadLatest();'), '工具数据卡使用无高度测量动画并在展开时刷新最新内容');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
   ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
   ok(app.includes('animateCollapseBody'), '所有折叠卡共用展开动画');
