@@ -3092,7 +3092,6 @@ function renderDashboard(el) {
   void connectionModeTracker.refresh();
 
   // ------- 快捷操作 -------
-  el.append(groupTitle('快捷操作'));
   const act = card();
   // 四键等分（.qa）：图标 + 两字短标签。比原来的两列大按钮省一半高度，
   // 也把「这一页最常用的四个动作」压在一眼里（示范站的排法）。
@@ -3130,7 +3129,6 @@ function renderDashboard(el) {
   el.append(act);
 
   // ------- 日志 -------
-  el.append(groupTitle('运行日志'));
   const logCard = card();
   const logBox = h('pre', { class: 'logbox dashboard-logbox', text: '日志加载中…' });
   let lastLogText = '';       // 上次渲染的文本，用于跳过无变化的重绘
