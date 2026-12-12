@@ -183,7 +183,7 @@ okEq(qa('#page-dashboard .lead').length, 1, '实时流量卡应保留 .lead 版�
 okEq(qa('#page-dashboard .egress-ip-card .egress-icon').length, 1, '出口 IP 卡应恢复左侧图标');
 okEq(qa('#page-dashboard .egress-row').length, 2, '出口 IP 卡应按上下布局显示国内和国外两行');
 okEq(qa('#page-dashboard .egress-provider-label').length, 0, '出口行不应再显示「运营商」标签文字');
-okEq(qa('#page-dashboard .egress-detail-line > .egress-isp').length, 2, '运营商应与地区信息同在 IP 下方一行');
+okEq(qa('#page-dashboard .egress-detail-line > .egress-detail').length, 2, '运营商与地区应合并为一段滚动详情文字');
 okEq(qa('#page-dashboard .egress-row > div').length, 4, '国内/国外各为 IP 行和运营商地区行，共两行');
 okEq(qa('#page-dashboard .egress-provider-line').length, 0, '不应将运营商另起一行');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');

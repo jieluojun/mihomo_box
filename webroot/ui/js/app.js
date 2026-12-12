@@ -1037,14 +1037,11 @@ function paintDashboardEgress(pair) {
     if (!row) continue;
     const info = pair && pair[key];
     const ip = row.querySelector('.egress-ip');
-    const isp = row.querySelector('.egress-isp');
-    const region = row.querySelector('.egress-region');
+    const detail = row.querySelector('.egress-detail');
     ip.textContent = info && info.ip ? info.ip : '检测失败';
     ip.classList.toggle('pending', !(info && info.ip));
-    isp.querySelector('.marquee-text').textContent = info && info.isp ? info.isp : '—';
-    region.querySelector('.marquee-text').textContent = info && info.region ? info.region : '';
-    observeMarqueeText(isp);
-    observeMarqueeText(region);
+    detail.querySelector('.marquee-text').textContent = [info && info.isp, info && info.region].filter(Boolean).join(' ') || '—';
+    observeMarqueeText(detail);
   }
 }
 
@@ -2855,8 +2852,7 @@ function renderDashboard(el) {
         h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
           h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
         h('div', { class: 'egress-detail-line' },
-          marqueeText(info ? (info.isp || '—') : '', 'egress-isp'),
-          marqueeText(info?.region || '', 'egress-region')));
+          marqueeText([info?.isp, info?.region].filter(Boolean).join(' '), 'egress-detail')));
     };
     const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
@@ -2872,7 +2868,7 @@ function renderDashboard(el) {
       h('div', { class: 'li blue egress-icon', 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>' }),
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       rf));
-    exitIpCard.querySelectorAll('.egress-detail-line .marquee').forEach(observeMarqueeText);
+    exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
     if (running && !DEMO) setTimeout(() => {
       if (exitIpCard.isConnected) void refreshDashboardEgress();
     }, 500);
