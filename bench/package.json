@@ -1,0 +1,13 @@
+{
+  "name": "mihomo-box-bench",
+  "private": true,
+  "description": "Regression harness dependencies for bench/test-ui-render.mjs (jsdom + esbuild). Not shipped in the module zip.",
+  "type": "module",
+  "scripts": {
+    "test": "node test-ui-wiring.mjs && node test-ui-render.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0"
+  }
+}

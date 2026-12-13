@@ -506,6 +506,12 @@ GEO_STATUS=$RUNDIR/geo.status
 GEO_LOG=$RUNDIR/geo_download.log
 GEO_PID=$RUNDIR/geo.pid
 GEO_FETCH_PID=$RUNDIR/geo.fetch.pid
+PANEL_STATUS=$RUNDIR/panel_download.status
+PANEL_LOG=$RUNDIR/panel_download.log
+PANEL_PID=$RUNDIR/panel_download.pid
+PANEL_FETCH_PID=$RUNDIR/panel_download.fetch.pid
+PANEL_META=$RUNDIR/panel_download.meta
+PANEL_STAGE=$RUNDIR/panel_download.stage
 US_PID=$RUNDIR/us.pid
 US_STATUS=$RUNDIR/update_subs.status
 US_LOG=$RUNDIR/update_subs.log
@@ -760,6 +766,12 @@ geo_emit() {
   mv "$GEO_STATUS.tmp" "$GEO_STATUS" 2>/dev/null
 }
 geo_pid_of() { cat $GEO_PID 2>/dev/null; }
+panel_emit() {
+  printf '{"stage":"%s","percent":%s,"loaded":%s,"total":%s,"mirror":"%s","err":"%s"}\n' \
+    "$(json_str "$1")" "$(json_num "$2")" "$(json_num "$3")" "$(json_num "$4")" "$(json_str "$5")" "$(json_str "$6")" > "$PANEL_STATUS.tmp" 2>/dev/null
+  mv "$PANEL_STATUS.tmp" "$PANEL_STATUS" 2>/dev/null
+}
+panel_pid_of() { cat "$PANEL_PID" 2>/dev/null; }
 
 # 限时执行：$1=秒数，其余为命令。超时返回 124。
 # 内核 `-t` 校验偶发卡在网络初始化，卡住会让上层一直等下去，必须兜住。
@@ -1945,6 +1957,151 @@ download_geo() {
   return 0
 }
 
+# ---- 面板远端版本指纹：利用 HTTP ETag / Last-Modified / Content-Length ----
+# 只有服务端提供稳定响应头且此前成功安装过同一 URL/路径时才跳过下载；
+# 无 curl 或服务端不提供这些头时安全回退为正常下载。
+panel_remote_fingerprint() {
+  _pr_url="$1"
+  command -v curl >/dev/null 2>&1 || return 1
+  _pr_headers=$(curl -fsSIL --connect-timeout 10 --max-time 30 -A 'mihomo-ksu' "$_pr_url" 2>/dev/null) || return 1
+  _pr_fp=$(printf '%s\n' "$_pr_headers" | tr -d '\r' | awk '{l=tolower($0)} l ~ /^etag:/{e=l} l ~ /^last-modified:/{m=l} l ~ /^content-length:/{c=l} END{if(e!="" || m!="" || c!="") print e "|" m "|" c}')
+  [ -n "$_pr_fp" ] || return 1
+  printf '%s' "$_pr_fp"
+}
+
+# ---- 本地外部面板下载入口（后台任务 + 进度） ----
+download_panel() {
+  case "$1" in http://*|https://*) : ;; *) echo 'ERR: 无效的面板下载 URL'; return 1 ;; esac
+  [ -n "$2" ] || { echo 'ERR: 未配置 external-ui 路径'; return 1; }
+  case "$2" in *'..'*) echo 'ERR: external-ui 路径不能包含 ..'; return 1 ;; esac
+  case "$2" in /*) _dp_target="$2" ;; *) _dp_target="$WORKDIR/$2" ;; esac
+  while [ "$_dp_target" != / ] && [ "${_dp_target%/}" != "$_dp_target" ]; do _dp_target=${_dp_target%/}; done
+  case "$_dp_target" in ''|/|"$WORKDIR"|"$WORKDIR/"|/data|/data/adb|/data/adb/mihomo_box)
+    echo 'ERR: 拒绝将面板解压到危险目录'; return 1 ;;
+  esac
+  if [ -f "$PANEL_PID" ] && kill -0 "$(panel_pid_of)" 2>/dev/null; then echo 'ALREADY_RUNNING'; return 1; fi
+  _dp_fp=$(panel_remote_fingerprint "$1" 2>/dev/null || true)
+  if [ -n "$_dp_fp" ] && [ -f "$_dp_target/index.html" ] \
+    && [ "$(sed -n '1p' "$PANEL_META" 2>/dev/null)" = "$1" ] \
+    && [ "$(sed -n '2p' "$PANEL_META" 2>/dev/null)" = "$2" ] \
+    && [ "$(sed -n '3p' "$PANEL_META" 2>/dev/null)" = "$_dp_fp" ]; then
+    panel_emit uptodate 100 0 0 '' ''
+    echo 'PANEL_UPTODATE'
+    return 0
+  fi
+  rm -f "$PANEL_PID" "$PANEL_STATUS" "$PANEL_STAGE" "$RUNDIR"/panel_download.*.tmp
+  : > "$PANEL_LOG"
+  nohup sh "$0" _panel-run "$1" "$2" "$_dp_fp" >> "$PANEL_LOG" 2>&1 &
+  echo $! > "$PANEL_PID"
+  echo "started $(panel_pid_of)"
+}
+
+panel_unzip() {
+  if command -v unzip >/dev/null 2>&1; then unzip "$@"
+  elif have_busybox && applet_has "$BUSYBOX" unzip; then "$BUSYBOX" unzip "$@"
+  elif applet_has toybox unzip; then toybox unzip "$@"
+  else return 127
+  fi
+}
+
+_panel_run() {
+  _pd_url="$1"; _pd_dir="$2"; _pd_fp="$3"
+  panel_emit downloading 0 0 0 '' ''
+  if ! have_http; then panel_emit error 0 0 0 '' "$(http_missing_msg)"; rm -f "$PANEL_PID"; exit 1; fi
+  case "$_pd_dir" in *'..'*) panel_emit error 0 0 0 '' 'external-ui 路径不能包含 ..'; rm -f "$PANEL_PID"; exit 1 ;; esac
+  case "$_pd_dir" in /*) _pd_target="$_pd_dir" ;; *) _pd_target="$WORKDIR/$_pd_dir" ;; esac
+  while [ "$_pd_target" != / ] && [ "${_pd_target%/}" != "$_pd_target" ]; do _pd_target=${_pd_target%/}; done
+  case "$_pd_target" in ''|/|"$WORKDIR"|"$WORKDIR/"|/data|/data/adb|/data/adb/mihomo_box)
+    panel_emit error 0 0 0 '' '拒绝将面板解压到危险目录'; rm -f "$PANEL_PID"; exit 1 ;;
+  esac
+
+  # 默认配置可能已把 GitHub 原地址包在已选镜像前缀里。剥出原始地址后，
+  # 仍先按模块的镜像列表重试，最后保留配置 URL 作为兜底。
+  _pd_base="$_pd_url"
+  case "$_pd_url" in
+    https://v6.gh-proxy.org/https://github.com/*) _pd_base=${_pd_url#https://v6.gh-proxy.org/} ;;
+    https://ghfast.top/https://github.com/*) _pd_base=${_pd_url#https://ghfast.top/} ;;
+    https://gh-proxy.com/https://github.com/*) _pd_base=${_pd_url#https://gh-proxy.com/} ;;
+    https://ghproxy.net/https://github.com/*) _pd_base=${_pd_url#https://ghproxy.net/} ;;
+    https://github.moeyy.xyz/https://github.com/*) _pd_base=${_pd_url#https://github.moeyy.xyz/} ;;
+  esac
+  if is_github_url "$_pd_base"; then _pd_entries=$(mirror_candidates 2>/dev/null)
+  else _pd_entries='配置链接 -'; fi
+  case "$_pd_entries" in *配置原链接*) : ;; *) _pd_entries="$_pd_entries
+配置原链接 -" ;; esac
+
+  _pd_tmp="$RUNDIR/panel_download.$$.tmp"
+  _pd_stage=''; _pd_backup=''; _pd_ok=0
+  _pd_oldifs=$IFS; IFS='
+'
+  case $- in *f*) _pd_noglob=1 ;; *) _pd_noglob=0; set -f ;; esac
+  for _pd_entry in $_pd_entries; do
+    [ -n "$_pd_entry" ] || continue
+    _pd_name=${_pd_entry%% *}
+    _pd_prefix=$(cand_prefix "$_pd_entry") || continue
+    if [ "$_pd_name" = '配置原链接' ]; then _pd_full="$_pd_url"
+    else _pd_full="${_pd_prefix}${_pd_base}"; fi
+    rm -f "$_pd_tmp"
+    echo "尝试 [$_pd_name] $_pd_full" >> "$PANEL_LOG"
+    start_fetcher "$_pd_full" "$_pd_tmp"
+    _pd_fetch=$FETCH_PID
+    echo "$_pd_fetch" > "$PANEL_FETCH_PID"
+    panel_emit downloading 0 0 0 "$_pd_name" ''
+    while kill -0 "$_pd_fetch" 2>/dev/null; do
+      _pd_bytes=0; [ -f "$_pd_tmp" ] && _pd_bytes=$(wc -c < "$_pd_tmp" 2>/dev/null || echo 0)
+      case "$_pd_bytes" in *[!0-9]*) _pd_bytes=0 ;; esac
+      panel_emit downloading 0 "$_pd_bytes" 0 "$_pd_name" ''
+      sleep 1
+    done
+    wait "$_pd_fetch"; _pd_rc=$?
+    rm -f "$PANEL_FETCH_PID"
+    if [ "$_pd_rc" = 0 ] && [ -s "$_pd_tmp" ]; then
+      if panel_unzip -t "$_pd_tmp" >/dev/null 2>> "$PANEL_LOG"; then _pd_ok=1; break; fi
+    fi
+    echo "下载/ZIP 校验失败: $_pd_name (rc=$_pd_rc)" >> "$PANEL_LOG"
+  done
+  [ "$_pd_noglob" = 1 ] || set +f; IFS=$_pd_oldifs
+  if [ "$_pd_ok" != 1 ]; then
+    rm -f "$_pd_tmp" "$PANEL_FETCH_PID"
+    panel_emit error 0 0 0 '' '下载失败或压缩包校验失败，请检查下载日志和 external-ui-url'
+    rm -f "$PANEL_PID"; exit 1
+  fi
+
+  _pd_parent=${_pd_target%/*}; [ -n "$_pd_parent" ] || _pd_parent=/
+  mkdir -p "$_pd_parent" || { panel_emit error 0 0 0 '' '无法创建 external-ui 目录'; rm -f "$PANEL_PID"; exit 1; }
+  _pd_stage="$_pd_parent/.panel-stage.$$"; _pd_backup="$_pd_parent/.panel-backup.$$"
+  echo "$_pd_stage" > "$PANEL_STAGE"
+  rm -rf "$_pd_stage" "$_pd_backup"; mkdir -p "$_pd_stage" || { panel_emit error 0 0 0 '' '无法创建解压暂存目录'; rm -f "$PANEL_PID" "$PANEL_STAGE"; exit 1; }
+  panel_emit unpacking 99 0 0 '' ''
+  if ! panel_unzip -oq "$_pd_tmp" -d "$_pd_stage" 2>> "$PANEL_LOG"; then
+    rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' '面板 ZIP 解压失败'; rm -f "$PANEL_PID"; exit 1
+  fi
+  _pd_source="$_pd_stage"; _pd_top=''; _pd_count=0; _pd_dirs=0
+  for _pd_item in "$_pd_stage"/* "$_pd_stage"/.[!.]* "$_pd_stage"/..?*; do
+    [ -e "$_pd_item" ] || continue
+    _pd_count=$((_pd_count + 1))
+    if [ -d "$_pd_item" ]; then _pd_dirs=$((_pd_dirs + 1)); _pd_top="$_pd_item"; else _pd_top=''; fi
+  done
+  if [ "$_pd_count" = 1 ] && [ "$_pd_dirs" = 1 ] && [ -f "$_pd_top/index.html" ]; then _pd_source="$_pd_top"; fi
+  if [ ! -f "$_pd_source/index.html" ]; then
+    rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' 'ZIP 内未找到面板根目录 index.html'; rm -f "$PANEL_PID"; exit 1
+  fi
+  if [ -e "$_pd_target" ]; then
+    mv "$_pd_target" "$_pd_backup" || { rm -rf "$_pd_stage"; rm -f "$_pd_tmp"; panel_emit error 0 0 0 '' '无法暂存旧面板目录'; rm -f "$PANEL_PID"; exit 1; }
+  fi
+  if mv "$_pd_source" "$_pd_target"; then
+    rm -rf "$_pd_backup" "$_pd_stage"; rm -f "$_pd_tmp"
+    if [ -n "$_pd_fp" ]; then printf '%s\n%s\n%s\n' "$_pd_url" "$_pd_dir" "$_pd_fp" > "$PANEL_META.tmp" && mv "$PANEL_META.tmp" "$PANEL_META"; fi
+    panel_emit done 100 0 0 "$_pd_name" ''
+    echo 'OK: 本地面板下载并安装完成' >> "$PANEL_LOG"
+    rm -f "$PANEL_PID"; exit 0
+  fi
+  [ ! -e "$_pd_backup" ] || mv "$_pd_backup" "$_pd_target" 2>/dev/null
+  rm -rf "$_pd_stage"; rm -f "$_pd_tmp"
+  panel_emit error 0 0 0 '' '安装面板目录失败，已尝试恢复旧目录'
+  rm -f "$PANEL_PID"; exit 1
+}
+
 # jsdelivr 的 GitHub 镜像地址 → 等价的 github.com raw 地址（供加速镜像套前缀）；
 # 其余地址原样返回（自定义直链/CDN 不套镜像）。
 # 例如 https://fastly.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat
@@ -2157,11 +2314,9 @@ _geo_run() {
   _go_fail=""
   _go_found=0
   _go_cleaned=0
-  # 本地 sha256 指纹缓存：记录上一轮实际下载到的哈希（key=文件名），
-  # 下次下载前先与远程 hash 比对，一致则跳过下载。
-  GEO_CACHE="$WORKDIR/.geo_hash"
-  _go_cached=$(cat "$GEO_CACHE" 2>/dev/null)
-  _go_cache_lines=""
+  # 不使用持久化的 .geo_hash 缓存；每次均直接计算本地文件哈希，
+  # 避免文件被外部修改后仍因旧缓存而误判为最新版。
+  rm -f "$WORKDIR/.geo_hash"
   # 三个远程 hash 并行抓取（各自走镜像回退）：之前逐个文件顺序「探测→下载→探测→下载…」，
   # 三个 hash 串行要等三轮，这里一轮并行压成「只等最慢的那一次」。抓不到就放弃比对
   # 直接下载（不误报最新），宁可重下也不让「开始下载」干等。
@@ -2204,28 +2359,16 @@ _geo_run() {
       geoip.dat)    _go_hash=$_fh_h2 ;;
       geosite.dat)  _go_hash=$_fh_h3 ;;
     esac
-    # 本地 hash：只有拿到了远程 hash 才有可比对象；没有就直接下载，绝不白算 sha256。
+    # 每次从本地文件直接计算 sha256，不信任任何旧缓存。
     _go_local=""
     if [ -n "$_go_hash" ] && [ -f "$_go_final" ]; then
-      case "$_go_cached" in
-        *"sha256(${_go_name})="*)
-          _go_cv=${_go_cached##*"sha256(${_go_name})="}
-          _go_cv=${_go_cv%%[!0-9a-fA-F]*}
-          case "$_go_cv" in
-            '') ;;
-            *) [ "${#_go_cv}" = "64" ] && _go_local="$_go_cv" ;;
-          esac
-          ;;
-      esac
-      [ -n "$_go_local" ] || _go_local=$(sha256_of "$_go_final")
+      _go_local=$(sha256_of "$_go_final")
     fi
     # 最新判断（哈希比对，跳过则免下载）：本地文件与远程 sha256 一致即跳过。
     # 取不到远程 hash（非 GitHub 源 / 设备无 sha256 工具）就放弃比对，宁可重下，
-    # 也不误报「最新」。已下载那份 hash 会持久化，下次启动无需重复抓取。
+    # 也不误报「最新」。本地文件哈希每次现算，不依赖旁路缓存文件。
     if [ -n "$_go_hash" ] && [ -n "$_go_local" ] && [ "$_go_hash" = "$_go_local" ]; then
       _go_found=$((_go_found + 1))
-      _go_cache_lines="$_go_cache_lines
-sha256(${_go_name})=${_go_hash}"
       echo "最新: $_go_name（sha256=$_go_hash 与本地一致，跳过下载）" >> "$GEO_LOG"
       geo_emit "downloading" "$(($_go_idx * 100 / 3))" "$_go_base" 0 "$_go_name ($_go_idx/3) · 已是最新" ""
       continue
@@ -2247,8 +2390,6 @@ sha256(${_go_name})=${_go_hash}"
         _go_fail="$_go_fail $_go_name"
       else
         echo "OK: $_go_name" >> "$GEO_LOG"
-        _go_cache_lines="$_go_cache_lines
-sha256(${_go_name})=${_go_local}"
       fi
     else
       rm -f "$_go_tmp"
@@ -2257,8 +2398,6 @@ sha256(${_go_name})=${_go_local}"
     fi
     geo_emit "downloading" "$(($_go_idx * 100 / 3))" "$_go_base" 0 "" ""
   done
-  # 把本轮结果落盘为下次的本地指纹缓存（无空行、最多 3 行）
-  printf '%s\n' "$_go_cache_lines" | sed '/^$/d' > "$GEO_CACHE" 2>/dev/null
   # 三个文件全部「哈希一致跳 download」→ 界面显示「已是最新，无需更新」。
   # 必须先于 done 分支判断：全最新时 _go_fail 也必然为空，否则会误报成 done。
   if [ "$_go_found" = "3" ]; then
@@ -12160,6 +12299,21 @@ case "$cmd" in
   get)        get_setting "$1" "$2" ;;
   download-geo)  download_geo ;;
   _geo-run)      _geo_run ;;
+  download-panel) download_panel "$@" ;;
+  _panel-run)    _panel_run "$@" ;;
+  download-panel-status)
+    if [ -f "$PANEL_PID" ] && kill -0 "$(panel_pid_of)" 2>/dev/null; then
+      [ -f "$PANEL_STATUS" ] && cat "$PANEL_STATUS" || echo '{"stage":"downloading","percent":0,"loaded":0,"total":0}'
+    else
+      [ -f "$PANEL_STATUS" ] && cat "$PANEL_STATUS" || echo '{"stage":"idle","percent":0,"loaded":0,"total":0}'
+    fi ;;
+  download-panel-cancel)
+    if [ -f "$PANEL_FETCH_PID" ]; then _pk=$(cat "$PANEL_FETCH_PID" 2>/dev/null); [ -n "$_pk" ] && kill -9 "$_pk" 2>/dev/null; fi
+    [ -f "$PANEL_PID" ] && kill -9 "$(panel_pid_of)" 2>/dev/null
+    [ -f "$PANEL_STAGE" ] && rm -rf "$(cat "$PANEL_STAGE" 2>/dev/null)"
+    rm -f "$PANEL_PID" "$PANEL_FETCH_PID" "$PANEL_STAGE" "$RUNDIR"/panel_download.*.tmp
+    panel_emit cancelled 0 0 0 '' '已取消'
+    echo 'cancelled' ;;
   download-geo-status)
     if [ -f "$GEO_PID" ] && kill -0 "$(geo_pid_of)" 2>/dev/null; then
       [ -f "$GEO_STATUS" ] && cat "$GEO_STATUS" || echo '{"stage":"downloading","percent":0,"loaded":0,"total":0}'
@@ -12272,6 +12426,293 @@ MH_HTTP_CLIENT_DIAGNOSTICS
   # 复用 fetch_one_stdout 的客户端回退链（curl → wget → toybox → busybox），
   # 超时口径与它一致（≤12s），收在执行桥 15s 上限内。
   # GitHub 地址先走镜像候选（国内直连常不通），其余直连；末尾恒留直连保底。
+  net-speed)
+    # 全机网速采样（主页「实时流量」卡用）：读 /proc/net/dev 各网卡累计字节，
+    # 与上一次采样对比得速率。**必须避开内核自己的连接**——内核与订阅/provider 的
+    # 流量不进 /proc/net/dev（那是网卡层，不是 socket 层），所以这里量的是「设备
+    # 实际进出流量」，正是用户想看的那个数。
+    #
+    # 为什么不用控制器 /traffic：那条流只在 zashboard 这类面板里有用，且要另开
+    # WebSocket；这里是「每 2 秒一次 HTTP 请求」的轮询模型，直接读 /proc 更省
+    # （一次内建 read + 一次算术，零 fork）。
+    #
+    # 采样状态存 run/net.sample：`<epoch_ms> <rx> <tx>`。手机上 /proc/net/dev 的
+    # 第 2 列就是 rx、第 10 列 tx（wlan0 / rmnet_data* / tun 都适用）；跳过 lo
+    # 与会话私有网卡不算——内核本机与自己的 loopback 流量不该混进「网速」。
+    # 时间戳用 /proc/uptime（毫秒分辨率、零 fork、所有设备都有）：网速在一次
+    # 2 秒轮询里要算差分，秒级精度会让 dt 落在 1999/2001 这种抖动上，速率跟着跳。
+    # 兜底顺序：/proc/uptime（毫秒）→ EPOCHREALTIME（bash/mksh）→ date +%s（秒）。
+    # IFS 是全局变量：本脚本别处有把 IFS 临时改成单个换行的写法，一旦某条路径没恢复，
+    # 本分支里所有 `read a b` / `for tok in $line` 都会失配——实测量到的是
+    # 「整行进第一个变量」，轻则 [0-9] 校验全不过（累计恒 0），重则 $(( )) 报
+    # Illegal number 把整条命令打挂。这里统一存旧值、置回默认空白、收尾恢复，
+    # 不再逐点依赖调用者的环境。
+    _ns_oifs=$IFS; IFS=' 	
+'
+    _ns_ms=""
+    if [ -r /proc/uptime ]; then
+      read -r _ns_ut _ 2>/dev/null < /proc/uptime
+      case "$_ns_ut" in
+        [0-9]*.[0-9][0-9])
+          _ns_s=${_ns_ut%%.*}; _ns_f=${_ns_ut#*.}
+          case "$_ns_f" in 0*) _ns_f=${_ns_f#0} ;; esac
+          [ -n "$_ns_f" ] || _ns_f=0
+          _ns_ms=$(( _ns_s * 1000 + _ns_f * 10 )) ;;
+      esac
+    fi
+    if [ -z "$_ns_ms" ]; then
+      case "${EPOCHREALTIME:-}" in
+        [0-9]*) _ns_ms=$(( ${EPOCHREALTIME%%.*} * 1000 )) ; ;;
+      esac
+    fi
+    [ -n "$_ns_ms" ] || _ns_ms=$(( $(date +%s 2>/dev/null || echo 0) * 1000 ))
+    # 解析 /proc/net/dev。两个坑都在这里，缺一个就整卡恒 0（真机踩过）：
+    #
+    # 坑一：**必须显式给 IFS**。`for tok in $line` 靠 IFS 切词，而 IFS 是全局变量，
+    #   本脚本别处有把 IFS 临时改成单个换行的写法。一旦上游某条路径没恢复默认值，这里就
+    #   按换行切——整行变成一个 token，第 1 列取到的是 " 500000000  300000 ..."，
+    #   过不了 [0-9] 校验，于是**每块网卡都被静默丢弃**，累加恒 0 而 update 不报错。
+    #   这里存旧值、置默认、用完恢复，不再依赖调用者的环境。
+    #
+    # 坑二：**/proc/net/dev 可能读不到**。KernelSU / Magisk 的执行桥若继承了应用
+    #   的 mount namespace，Android 的 hidepid / 网络命名空间隔离会让 /proc/net
+    #   整目录对非特权上下文不可见（读出来是空文件，不是报错——所以 while 循环
+    #   一次都不进，rx/tx 停在 0 且毫无提示）。此时回退到 sysfs：
+    #   /sys/class/net/<if>/statistics/{rx,tx}_bytes，走的是内核对每网卡的独立
+    #   计数器文件，不经 /proc，遮蔽影响不到。两条路都拿不到才认输写 0。
+    _ns_oifs=$IFS
+    ns_read() {
+    _ns_rx=0; _ns_tx=0; _ns_ifs=0
+    IFS=' '
+    while read -r _ns_line; do
+      case "$_ns_line" in
+        *:*) : ;;
+        *) continue ;;
+      esac
+      _ns_if=${_ns_line%%:*}
+      _ns_if=$(printf '%s' "$_ns_if" | tr -d ' \t')
+      case "$_ns_if" in
+        lo|sit0|ip6tnl0|dummy0) continue ;;   # 纯本地/隧道占位网卡：不是真实吞吐
+      esac
+      _ns_rest=${_ns_line#*:}
+      _ns_i=0; _ns_r=""; _ns_t=""
+      for _ns_tok in $_ns_rest; do
+        _ns_i=$((_ns_i + 1))
+        [ "$_ns_i" -eq 1 ] && _ns_r=$_ns_tok
+        [ "$_ns_i" -eq 9 ] && { _ns_t=$_ns_tok; break; }
+      done
+      case "$_ns_r" in ''|*[!0-9]*) continue ;; esac
+      case "$_ns_t" in ''|*[!0-9]*) _ns_t=0 ;; esac
+      _ns_rx=$((_ns_rx + _ns_r))
+      _ns_tx=$((_ns_tx + _ns_t))
+      _ns_ifs=$((_ns_ifs + 1))
+    done < /proc/net/dev 2>/dev/null
+    # sysfs 兜底：/proc/net/dev 一块网卡都没读到（不是「读到 0 字节」，而是根本没读到）
+    if [ "$_ns_ifs" -eq 0 ]; then
+      for _ns_dir in /sys/class/net/*; do
+        [ -d "$_ns_dir" ] || continue
+        _ns_if=${_ns_dir##*/}
+        case "$_ns_if" in
+          lo|sit0|ip6tnl0|dummy0) continue ;;
+        esac
+        _ns_r=""; _ns_t=""
+        [ -r "$_ns_dir/statistics/rx_bytes" ] && IFS= read -r _ns_r < "$_ns_dir/statistics/rx_bytes" 2>/dev/null
+        [ -r "$_ns_dir/statistics/tx_bytes" ] && IFS= read -r _ns_t < "$_ns_dir/statistics/tx_bytes" 2>/dev/null
+        case "$_ns_r" in ''|*[!0-9]*) continue ;; esac
+        case "$_ns_t" in ''|*[!0-9]*) _ns_t=0 ;; esac
+        _ns_rx=$((_ns_rx + _ns_r))
+        _ns_tx=$((_ns_tx + _ns_t))
+        _ns_ifs=$((_ns_ifs + 1))
+      done
+    fi
+    IFS=$_ns_oifs
+    }
+    ns_read
+    # ---- 基线来源，三条路按优先级试 ----
+    #
+    # 这条命令每次执行都是新 shell，算速率必须有个「上一次采样」。早先只依赖
+    # run/net.sample 这一个跨调用文件，真机上它没能落盘（RUNDIR 不可写 / 被
+    # 某个清理逻辑删掉 / 执行桥换了工作目录），于是每次调用都是「首帧」——
+    # ready 恒 0、速率恒 0，界面永远显示「—」，而连接数（走控制器）却正常，
+    # 表现成「只有网速这块坏了」。三条路任一成功即可：
+    #
+    #   ① 参数：`net-speed <ms> <rx> <tx>` —— 前端记住上一次读数并回传。
+    #      这是最可靠的一条：状态由调用方持有，不依赖服务端文件系统。
+    #   ② run/net.sample —— 跨调用文件（多页面/多标签共用时的快路径）。
+    #   ③ 同一次调用内自采：读两次 /proc/net/dev，中间 sleep 一个节拍。
+    #      sleep 支持小数（toybox 的 sleep 支持），0.25s 足够算出速率，且
+    #      仍在执行桥 8s 超时内。**最后手段**，因为它会拖慢这一次请求。
+    _ns_prx=""; _ns_ptx=""; _ns_pms=""
+    case "${1:-}${2:-}${3:-}" in
+      '') : ;;
+      *)
+        case "$1$2$3" in
+          *[!0-9]*) : ;;   # 含非数字：不信任，落到下一路
+          *)
+            _ns_pms=$1; _ns_prx=$2; _ns_ptx=$3
+            # 时间戳不能来自未来（时钟回拨 / 前端存了旧的），否则 dt 为负
+            [ "$_ns_pms" -le "$_ns_ms" ] 2>/dev/null || { _ns_pms=""; _ns_prx=""; _ns_ptx=""; }
+            ;;
+        esac ;;
+    esac
+    if [ -z "$_ns_pms" ] && [ -f "$RUNDIR/net.sample" ]; then
+      IFS=' ' read -r _ns_pms _ns_prx _ns_ptx 2>/dev/null < "$RUNDIR/net.sample"
+    fi
+    case "$_ns_pms" in ''|*[!0-9]*) _ns_pms="" ;; esac
+    case "$_ns_prx" in ''|*[!0-9]*) _ns_prx="" ;; esac
+    case "$_ns_ptx" in ''|*[!0-9]*) _ns_ptx="" ;; esac
+    # ③ 同一次调用内自采：前两条都没基线时，隔 0.25s 再读一次。
+    #    代价是这一次请求多花 250ms，但换来「首次打开就有数」，且完全不依赖
+    #    跨调用文件或前端状态 —— 在真机那种「文件写不进去、前端刚刷新」的
+    #    组合下，这是唯一一定能拿到速率的路。
+    if [ -z "$_ns_pms" ] && [ "$_ns_rx" -eq 0 ] && [ "$_ns_tx" -eq 0 ]; then
+      # 连网卡都一块没读到：自采也没意义（两次都读不到），不白等这 250ms
+      :
+    elif [ -z "$_ns_pms" ]; then
+      _ns_bms=$_ns_ms; _ns_brx=$_ns_rx; _ns_btx=$_ns_tx
+      sleep 0.25 2>/dev/null || sleep 1 2>/dev/null
+      ns_read
+      # 时间戳必须重取：sleep 之后用旧的那个会把 dt 算成 0
+      _ns_ms=""
+      if [ -r /proc/uptime ]; then
+        read -r _ns_ut _ 2>/dev/null < /proc/uptime
+        case "$_ns_ut" in
+          [0-9]*.[0-9][0-9])
+            _ns_s=${_ns_ut%%.*}; _ns_f=${_ns_ut#*.}
+            case "$_ns_f" in 0*) _ns_f=${_ns_f#0} ;; esac
+            [ -n "$_ns_f" ] || _ns_f=0
+            _ns_ms=$(( _ns_s * 1000 + _ns_f * 10 )) ;;
+        esac
+      fi
+      [ -n "$_ns_ms" ] || _ns_ms=$(( $(date +%s 2>/dev/null || echo 0) * 1000 ))
+      if [ "$_ns_ms" -gt "$_ns_bms" ] 2>/dev/null; then
+        _ns_pms=$_ns_bms; _ns_prx=$_ns_brx; _ns_ptx=$_ns_btx
+      fi
+    fi
+    # 写回本次采样（先写临时文件再 mv：并发请求不会读到半行）。
+    # 写不进去不算错——基线还能靠参数或自采，不该因此整条命令失败。
+    { printf '%s %s %s\n' "$_ns_ms" "$_ns_rx" "$_ns_tx" > "$RUNDIR/net.sample.$$" 2>/dev/null \
+        && mv -f "$RUNDIR/net.sample.$$" "$RUNDIR/net.sample" 2>/dev/null ; } 2>/dev/null
+    # 速率：bytes/s（整数）。首次采样没有基线 → 0，由前端显示「—」而不是 0.00
+    _ns_dl=0; _ns_ul=0; _ns_ok=0
+    if [ -n "$_ns_pms" ] && [ -n "$_ns_prx" ] && [ "$_ns_ms" -gt "$_ns_pms" ] 2>/dev/null; then
+      _ns_dt=$(( _ns_ms - _ns_pms ))
+      if [ "$_ns_dt" -ge 200 ] 2>/dev/null; then
+        _ns_drx=$(( _ns_rx - _ns_prx ))
+        _ns_dtx=$(( _ns_tx - _ns_ptx ))
+        # 计数器回绕/网卡热插拔会让差值变负：按 0 处理，别在界面上显示负数速度
+        [ "$_ns_drx" -lt 0 ] 2>/dev/null && _ns_drx=0
+        [ "$_ns_dtx" -lt 0 ] 2>/dev/null && _ns_dtx=0
+        _ns_dl=$(( _ns_drx * 1000 / _ns_dt ))
+        _ns_ul=$(( _ns_dtx * 1000 / _ns_dt ))
+        _ns_ok=1
+      fi
+    fi
+    # `ms` 是本命令自己的时钟（/proc/uptime 的毫秒数）。前端拿不到这个值
+    # ——它是「开机以来的毫秒」，跟 Date.now() 完全不是一个量级——所以必须由
+    # 这里吐出来，前端原样作为下一次调用的第一个参数回传，基线才对得上。
+    printf '{"ready":%s,"rx_bps":%s,"tx_bps":%s,"rx_total":%s,"tx_total":%s,"dt_ms":%s,"ms":%s}\n' \
+      "$_ns_ok" "$_ns_dl" "$_ns_ul" "$_ns_rx" "$_ns_tx" "$(( _ns_ms - ${_ns_pms:-$_ns_ms} ))" "$_ns_ms"
+    IFS=$_ns_oifs
+    exit 0 ;;
+  egress-ip)
+    # 出口 IP 与归属地（主页「出口 IP」卡）：从设备侧发一次请求，所以拿到的是
+    # **内核接管之后**的出口地址（而不是手机蜂窝/Wi-Fi 的地址）——这正是这块卡
+    # 存在的意义：确认分流真的把流量送出去了。
+    #
+    # 走 api 的同一个 curl（带 UA）打 ip-api（无需 key，返回 json 含 query /
+    # country / regionName / city / isp / as）。失败时退到 ipify 只取地址，
+    # 再退到 myip.ipip.net 的纯文本。三条都不通就明确报错，不编数据。
+    # 结果缓存 60 秒：这块卡不该每次心跳都发外网请求（耗流量、也可能被限流）。
+    _ei_cache="$RUNDIR/egress.cache"
+    _ei_ttl=60
+    if [ "$1" != "refresh" ] && [ -f "$_ei_cache" ]; then
+      # 取 mtime 用 stat -c %Y（与脚本其它地方一致，带 $BUSYBOX 兜底）。
+      # 早先写的是 date -r：toybox/busybox 的 date 大多不认 -r，
+      # 命令失败后两边都取 0 → 年龄恒为 0 → 缓存永远「新鲜」或恒不命中，
+      # 极端情况下还会因空串进 $(( )) 报错。任一环节取不到就当缓存过期。
+      _ei_now=$(date +%s 2>/dev/null)
+      _ei_mt=$(stat -c %Y "$_ei_cache" 2>/dev/null || "$BUSYBOX" stat -c %Y "$_ei_cache" 2>/dev/null)
+      # 两个值分别校验：拼接后用一个 case 判断会被冒号本身干扰
+      # （`1797006940:1797006940` 里没有「非数字非冒号」字符，却也不该走数值分支）。
+      case "$_ei_now" in ''|*[!0-9]*) _ei_age=-1 ;; *)      # 取不到 → 当作过期
+        case "$_ei_mt" in ''|*[!0-9]*) _ei_age=-1 ;; *)
+          _ei_age=$((_ei_now - _ei_mt)) ;;
+        esac ;;
+      esac
+      if [ "$_ei_age" -ge 0 ] && [ "$_ei_age" -lt "$_ei_ttl" ]; then
+        cat "$_ei_cache" 2>/dev/null; exit 0
+      fi
+    fi
+    detect_http >/dev/null 2>&1 || { echo "ERR: 无可用 HTTP 客户端" >&2; exit 1; }
+    # 三源**并行**竞速，取最先成功的。
+    #
+    # 早先是串行：ip-api（--max-time 10）失败才试 ipify，再失败试 ipip —— 手机上
+    # ip-api 常被 DNS 污染 / 限流，一次要干等到 10 秒超时，界面就一直转「正在
+    # 获取…」（真机截图里那块卡延迟 2229ms，就是因为 ip-api 慢但还没到失败）。
+    # 三个源信息量不同（ip-api 有归属地，另两个只有 IP），所以不是「谁先回谁算」：
+    # 给 ip-api 一个较短的独占窗口，超时后再让另外两个并行补位，并用先到的 IP
+    # 立刻出结果、慢到的归属地随后补上。
+    _ei_d=$RUNDIR/egress.race.$$
+    mkdir -p "$_ei_d" 2>/dev/null || _ei_d="${TMPDIR:-/tmp}/egress.race.$$" && mkdir -p "$_ei_d" 2>/dev/null
+    ( fetch_one_stdout 'http://ip-api.com/json/?lang=zh-CN&fields=status,message,query,country,regionName,city,isp,as' > "$_ei_d/api" 2>/dev/null ) & _ei_pid_api=$!
+    ( fetch_one_stdout 'https://api.ipify.org' > "$_ei_d/ipify" 2>/dev/null ) & _ei_pid_ipify=$!
+    ( fetch_one_stdout 'https://myip.ipip.net' > "$_ei_d/ipip" 2>/dev/null ) & _ei_pid_ipip=$!
+    # 等待节拍：优先 100ms（快速响应），不支持小数的 sleep 上退到 250ms。
+    # 先探测一次，避免在循环里反复失败重试。
+    if sleep 0.1 2>/dev/null; then _ei_tick=0.1; _ei_tick_ms=100; _ei_beat=40
+    else _ei_tick=0.25; _ei_tick_ms=250; _ei_beat=16; fi
+    _ei_waited=0
+    while [ "$_ei_waited" -lt "$_ei_beat" ]; do
+      # ip-api 优先：它有归属地。给它约 2 秒独占窗口，超了就接受另外两个源里
+      # 先到的纯 IP —— 不能让「没有归属地」变成「界面一直转圈」。
+      if [ -s "$_ei_d/api" ]; then break; fi
+      if [ $(( _ei_waited * _ei_tick_ms )) -ge 2000 ]; then
+        if [ -s "$_ei_d/ipify" ] || [ -s "$_ei_d/ipip" ]; then break; fi
+      fi
+      sleep "$_ei_tick" 2>/dev/null
+      _ei_waited=$((_ei_waited + 1))
+    done
+    # 收尸：此前用 `kill %1 %2 %3`，但非交互 shell 里 job spec 不可靠，
+    # kill 实际没有终止请求，后面的无参数 wait 便一直等到每个 curl 的 10s 超时。
+    # 用启动时保存的真实 PID 终止仍在运行的任务，再逐个 wait，避免 UI 卡住。
+    for _ei_pid in "$_ei_pid_api" "$_ei_pid_ipify" "$_ei_pid_ipip"; do
+      kill "$_ei_pid" 2>/dev/null
+    done
+    wait "$_ei_pid_api" 2>/dev/null
+    wait "$_ei_pid_ipify" 2>/dev/null
+    wait "$_ei_pid_ipip" 2>/dev/null
+    _ei_body=""
+    [ -s "$_ei_d/api" ] && _ei_body=$(cat "$_ei_d/api" 2>/dev/null)
+    case "$_ei_body" in
+      *'"query"'*)
+        printf '{"ok":1,"ip":"%s","region":"%s","isp":"%s","src":"ip-api"}\n' \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"query"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"country"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"regionName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"') $(printf '%s' "$_ei_body" | sed -n 's/.*"city"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          "$(printf '%s' "$_ei_body" | sed -n 's/.*"isp"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 | tr -d '\000-\037\\"')" \
+          > "$_ei_cache" 2>/dev/null
+        rm -rf "$_ei_d" 2>/dev/null
+        cat "$_ei_cache" 2>/dev/null; exit 0 ;;
+    esac
+    # ip-api 没成（超时 / 限流 / 被污染）：用竞速里先到的纯 IP。
+    # 这两个源只给地址、给不了归属地，但那也远好过让界面一直转圈。
+    _ei_ip=$(cat "$_ei_d/ipify" 2>/dev/null | tr -d ' \t\r\n')
+    case "$_ei_ip" in
+      ''|*[!0-9a-fA-F.:]*) _ei_ip="" ;;
+    esac
+    if [ -z "$_ei_ip" ]; then
+      # ipip 的正文是「IP: x.x.x.x  地址：…”几行中文，抠出第一段 IP
+      _ei_ip=$(cat "$_ei_d/ipip" 2>/dev/null | tr -d '\r')
+      _ei_ip=$(printf '%s' "$_ei_ip" | sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -1)
+    fi
+    rm -rf "$_ei_d" 2>/dev/null
+    case "$_ei_ip" in
+      [0-9a-fA-F]*)
+        printf '{"ok":1,"ip":"%s","region":"","isp":"","src":"ipify"}\n' "$_ei_ip" > "$_ei_cache" 2>/dev/null
+        cat "$_ei_cache" 2>/dev/null; exit 0 ;;
+    esac
+    echo "ERR: 出口 IP 获取失败（外网不可达或接口限流）" >&2
+    exit 1 ;;
   fetch-url)
     # dispatch 顶部已 cmd="$1"; shift —— 这里 URL 在 $1
     _fu_url="$1"

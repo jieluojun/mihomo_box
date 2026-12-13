@@ -59,6 +59,12 @@
     <div class="titles">
       <h1 id="pageTitle">主页</h1>
     </div>
+    <!-- 代理页专用操作区：⚡测速所有节点 / 〰节点匹配诊断 / ⋯显示选项菜单。
+         按钮由 page-proxies.js 的 renderShell 挂进来；显隐由 app.js showPage 按
+         当前页切换——仅停留在「代理」页时显示。
+         位置：排在全局三键（源码 / 设置 / 主题）**左侧**，与它们同一行、同样尺寸。
+         这样代理页的导航栏和别的页高度完全一致（切页时大标题不会上下跳）。 -->
+    <div class="appbar-slot" id="appbarProxyActions" hidden></div>
     <!-- 配置源码：紧靠设置按钮左侧。原来在「工具」页里当一张折叠卡，现在整张搬进
          这个按钮打开的弹层（任何页面都能一键改源码/传配置）。 -->
     <button class="icon-btn" id="srcBtn" aria-label="配置源码" title="配置源码">
@@ -69,16 +75,15 @@
     </button>
     <button class="icon-btn" id="themeBtn" aria-label="切换主题">
       <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <!-- 深色时切回月亮：两枚 svg 叠放，靠 data-theme 切换透明度 + 旋转（见 style.css #themeBtn） -->
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11z"/></svg>
     </button>
     </div>
-    <!-- 第二行：副标题横贯整条导航栏（不再挤在标题窄列里折行）；代理页那三个
-         专用按钮排在副标题右侧——即第一行全局按钮的正下方，与副标题同一行对齐。 -->
+    <!-- 第二行：只有副标题一行。代理页那三个专用按钮已挪进第一行（见上方
+         #appbarProxyActions）——它们原来单独占一行，把代理页的导航栏撑得比别的
+         页面高一截，切页时大标题会跟着跳。 -->
     <div class="appbar-sub">
       <div class="subtitle" id="pageSubtitle">内核运行状态</div>
-      <!-- 代理页专用操作区：⚡测速所有节点 / 〰节点匹配诊断 / ⋯显示选项菜单。
-           按钮由 page-proxies.js 的 renderShell 挂进来；显隐由 app.js showPage 按
-           当前页切换——仅停留在「代理」页时显示这三个功能按钮。 -->
-      <div class="appbar-slot" id="appbarProxyActions" hidden></div>
     </div>
   </header>
 
@@ -86,55 +91,81 @@
   <main id="pages">
     <!-- 首屏静态骨架：零 JS 即可与顶栏/底栏同帧绘制，JS 就绪后无缝替换为真实内容 -->
     <section class="page" id="page-dashboard" data-title="主页" data-sub="内核运行状态">
-      <!-- 与 renderDashboard 共用布局类：运行模式 → 状态/总开关 → 代理模式 → 快捷操作 → 日志。
-           占位文字只负责撑起真实行高；整块对辅助技术隐藏，按钮不可操作。 -->
-      <div class="card home-sk" data-home-skeleton="mode" aria-hidden="true">
-        <div class="card-head"><h3><span class="home-sk-text">运行模式</span></h3></div>
-        <div class="seg" style="width:100%;display:flex">
-          <button type="button" disabled style="flex:1">规则</button>
-          <button type="button" disabled style="flex:1">全局</button>
-          <button type="button" disabled style="flex:1">直连</button>
+      <!-- 首屏静态骨架：与 renderDashboard 的新版式一一对应（状态卡 → 出口 IP → 实时流量
+           → 模式卡 → 快捷四键 → 日志）。占位文字只负责撑起真实行高；整块对辅助技术隐藏，
+           按钮不可操作，JS 就绪后整块被真实内容替换。 -->
+      <div class="card hero home-sk" id="hero" data-home-skeleton="hero" aria-hidden="true">
+        <div class="hero-stream" aria-hidden="true">
+          <svg viewBox="0 0 240 200" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="stGrad1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0A7CFF" stop-opacity="0"/>
+                <stop offset="50%" stop-color="#0A7CFF" stop-opacity="0.09"/>
+                <stop offset="100%" stop-color="#0A7CFF" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <g class="stream-track">
+              <path fill="url(#stGrad1)" d="M0,26 Q30,14 60,26 T120,26 T180,26 T240,26 T300,26 T360,26 L360,54 Q330,66 300,54 T240,54 T180,54 T120,54 T60,54 T0,54 Z"/>
+              <path fill="url(#stGrad1)" d="M0,114 Q30,102 60,114 T120,114 T180,114 T240,114 T300,114 T360,114 L360,144 Q330,156 300,144 T240,144 T180,144 T120,144 T60,144 T0,144 Z"/>
+            </g>
+          </svg>
         </div>
-      </div>
-      <div class="card hero home-sk" data-home-skeleton="status" aria-hidden="true">
-        <div class="hero-heading">
-          <div class="hero-status-line">
-            <span class="hero-status-label home-sk-text">运行中</span>
-            <span class="dot"></span>
-            <span class="badge g">PID 00000</span>
-            <span class="badge b">CPU 0.0%</span>
-            <span class="badge b">MEM 0.0 MiB</span>
+        <div class="hero-top">
+          <div class="hero-info">
+            <div><span class="st-pill off"><span class="dot"></span><b>检测中</b></span></div>
+            <div class="bds"><span class="bd">PID 00000</span><span class="bd">CPU 0.0%</span><span class="bd">MEM 0.0 MiB</span></div>
+            <button type="button" disabled class="hsub hero-version"><span class="home-sk-text">内核版本信息</span></button>
           </div>
-          <button type="button" disabled class="hsub hero-version"><span class="home-sk-text">liuran001 · 内核版本信息</span></button>
+          <button type="button" disabled class="blob-sw" aria-label="内核总开关">
+            <div class="shape-box"><svg class="bg-svg" viewBox="0 0 100 100"><circle class="circle-path" cx="50" cy="50" r="44"/></svg></div>
+          </button>
         </div>
-        <div class="stats">
-          <div class="stat"><div class="k">代理模式</div><div class="v">待识别</div></div>
-          <div class="stat stat-uptime"><div class="k">运行时长</div><div class="v">00:00:00</div></div>
-          <div class="stat"><div class="k">混合端口</div><div class="v">7890</div></div>
-        </div>
-        <div class="big-toggle">
-          <div class="lbl"><span class="home-sk-text">总开关</span><div style="font-size:12px;color:var(--text-3);font-weight:400"><span class="home-sk-text">关闭停止代理与接管</span></div></div>
-          <div class="switch"></div>
+        <div class="chips">
+          <div class="chip chip-uptime"><div class="k">运行时长</div><div class="v">00:00:00</div></div>
+          <div class="chip"><div class="k">混合端口</div><div class="v">—</div></div>
+          <div class="chip"><div class="k">代理模式</div><div class="v">待识别</div></div>
         </div>
       </div>
-      <div class="card home-sk" data-home-skeleton="proxy-mode" aria-hidden="true">
-        <div class="card-head"><h3><span class="home-sk-text">代理模式</span></h3></div>
-        <div class="seg" style="width:100%;display:flex">
-          <button type="button" disabled style="flex:1">TUN</button>
-          <button type="button" disabled style="flex:1">eBPF</button>
-          <button type="button" disabled style="flex:1">Tproxy</button>
+
+      <div class="card std-h home-sk egress-ip-card" data-home-skeleton="egress" aria-hidden="true">
+        <div class="egress-layout">
+          <div class="egress-rows">
+            <div class="egress-row"><div class="egress-ip-line"><span class="egress-label home-sk-text">国内出口</span><span class="egress-ip pending home-sk-text">正在获取…</span></div><div class="egress-detail-line"><span class="egress-detail marquee home-sk-text"><span class="marquee-text">运营商名称 地区信息</span></span></div></div>
+            <div class="egress-row"><div class="egress-ip-line"><span class="egress-label home-sk-text">国外出口</span><span class="egress-ip pending home-sk-text">正在获取…</span></div><div class="egress-detail-line"><span class="egress-detail marquee home-sk-text"><span class="marquee-text">运营商名称 地区信息</span></span></div></div>
+          </div>
+          <button type="button" disabled class="rf" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg></button>
         </div>
       </div>
-      <div class="group-title home-sk" data-home-skeleton="actions-title" aria-hidden="true"><span class="home-sk-text">快捷操作</span></div>
+
+      <div class="card std-h home-sk" data-home-skeleton="traffic" aria-hidden="true">
+        <div class="lead">
+          <div class="m"><div class="k">实时流量</div>
+            <div class="spd"><span class="dn"><b>0.0</b>KB/s</span><span><b>0.0</b>KB/s</span>
+              <div class="sv"><svg viewBox="0 0 100 36" preserveAspectRatio="none"><path fill="none" stroke="#0A7CFF" stroke-width="1.6" vector-effect="non-scaling-stroke" d="M0,34 L100,34"/></svg></div>
+            </div>
+            <div class="tags"><span class="tag">累计 —</span><span class="tag">下载 —</span><span class="tag">连接 —</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card home-sk" data-home-skeleton="mode" aria-hidden="true">
+        <div class="mr"><span>运行模式</span>
+          <div class="seg"><button type="button" disabled>规则</button><button type="button" disabled>全局</button><button type="button" disabled>直连</button></div>
+        </div>
+        <div class="mr"><span>接管方式</span>
+          <div class="seg"><button type="button" disabled>TUN</button><button type="button" disabled>eBPF</button><button type="button" disabled>Tproxy</button></div>
+        </div>
+      </div>
+
       <div class="card home-sk" data-home-skeleton="actions" aria-hidden="true">
-        <div class="btn-grid keep2">
-          <button type="button" disabled class="btn">重启内核</button>
-          <button type="button" disabled class="btn">校验配置</button>
-          <button type="button" disabled class="btn">更新订阅</button>
-          <button type="button" disabled class="btn">外部面板</button>
+        <div class="qa">
+          <button type="button" disabled>重启</button>
+          <button type="button" disabled>校验</button>
+          <button type="button" disabled>订阅</button>
+          <button type="button" disabled>面板</button>
         </div>
       </div>
-      <div class="group-title home-sk" data-home-skeleton="logs-title" aria-hidden="true"><span class="home-sk-text">运行日志</span></div>
+
       <div class="card home-sk" data-home-skeleton="logs" aria-hidden="true">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
           <span style="font-size:13px;color:var(--text-3);flex:1"><span class="home-sk-text">mihomo 输出</span></span>
@@ -145,10 +176,12 @@
         <div class="logbox dashboard-logbox"></div>
       </div>
     </section>
-    <section class="page" id="page-config"    data-title="配置"   data-sub="全局 · DNS · 入站 · 代理 · 规则" hidden></section>
+    <section class="page" id="page-config"    data-title="配置"   data-sub="全局 · DNS · 入站 · 规则" hidden></section>
     <section class="page" id="page-proxies"   data-title="代理"   data-sub="代理组 · 节点" hidden></section>
-    <section class="page" id="page-core"      data-title="内核管理" data-sub="内核下载与切换" hidden></section>
-    <section class="page" id="page-tools"     data-title="工具"   data-sub="锚点 · 浏览器访问 · 备份 · 关于" hidden></section>
+    <!-- 内核管理不再占底栏一格：作为「工具」的子页进入（返回键/手势返回回工具页）。
+         页面本体的渲染逻辑（renderCore）完全不变。 -->
+    <section class="page sub" id="page-core" data-title="内核管理" data-sub="内核下载与切换" data-parent="page-tools" hidden></section>
+    <section class="page" id="page-tools"     data-title="工具"   data-sub="内核 · 锚点 · 浏览器访问 · 备份 · 关于" hidden></section>
 
     <!-- 子页面 -->
         <section class="page sub" id="page-c-general" data-title="全局配置" data-sub="模式 / API / 日志 / Geo" data-parent="page-config" hidden></section>
@@ -167,26 +200,33 @@
   </main>
 
   <!-- 底部导航 -->
+  <!-- 胶囊底栏：一枚流体滑块（#ind）挂在图标层之下，按压时充气放大、换页时流体滑到新位。
+       每个 tab 内层 .ct 是「图标 + 文字」整组，按压时按距离做微缩放（见 app.js）。 -->
   <nav class="tabbar" id="tabbar">
-    <button class="tab active" data-page="page-dashboard">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 4.5 9v11h15V9z"/><path d="M9 20v-6h6v6"/></svg>
-      <span>主页</span>
+    <div class="ind" id="ind" aria-hidden="true"></div>
+    <button class="tab active" data-page="page-dashboard" aria-label="主页">
+      <div class="ct">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 4.5 9v11h15V9z"/><path d="M9 20v-6h6v6"/></svg>
+        <span>主页</span>
+      </div>
     </button>
-    <button class="tab" data-page="page-proxies">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="17" cy="18" r="3"/><path d="M9.6 10.6 14.4 7.4M9.6 13.4l4.8 3.2"/></svg>
-      <span>代理</span>
+    <button class="tab" data-page="page-proxies" aria-label="代理">
+      <div class="ct">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="6" r="3"/><circle cx="17" cy="18" r="3"/><path d="M9.7 10.6l4.6-3.2M9.7 13.4l4.6 3.2"/></svg>
+        <span>代理</span>
+      </div>
     </button>
-    <button class="tab" data-page="page-config">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17.5 7H20M4 12h5.5M13 12h7M4 17h11.5M20 17h.01"/><circle cx="15.2" cy="7" r="2.4"/><circle cx="11" cy="12" r="2.4"/><circle cx="18" cy="17" r="2.4"/></svg>
-      <span>配置</span>
+    <button class="tab" data-page="page-config" aria-label="配置">
+      <div class="ct">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17.5 7H20M4 12h5.5M13 12h7M4 17h11.5M20 17h.01"/><circle cx="15.2" cy="7" r="2.4"/><circle cx="11" cy="12" r="2.4"/><circle cx="17.5" cy="17" r="2.4"/></svg>
+        <span>配置</span>
+      </div>
     </button>
-    <button class="tab" data-page="page-core">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12 2.8v2.2M12 19v2.2M2.8 12H5M19 12h2.2M6 2.8v2.2M18 2.8v2.2M6 19v2.2M18 19v2.2M2.8 6H5M19 6h2.2M2.8 18H5M19 18h2.2"/></svg>
-      <span>内核</span>
-    </button>
-    <button class="tab" data-page="page-tools">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0-6 6L3 18l3 3 5.7-5.7a4.6 4.6 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>
-      <span>工具</span>
+    <button class="tab" data-page="page-tools" aria-label="工具">
+      <div class="ct">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.6 4.6 0 0 0-6 6L3 18l3 3 5.7-5.7a4.6 4.6 0 0 0 6-6L14 13l-3-3 3.7-3.7z"/></svg>
+        <span>工具</span>
+      </div>
     </button>
   </nav>
 

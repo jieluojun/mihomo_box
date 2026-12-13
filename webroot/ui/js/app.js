@@ -1,11 +1,12 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
-import { controller, patchMode, getConfigs, getConnections, restartService } from './mihomo-api.js';
+import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
+import { loadState, saveState } from './executor.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
 // Mihomo Box WebUI — 主程序
 // ============================================================
-import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave } from './core.js';
+import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave, marqueeText, observeMarqueeText } from './core.js';
 import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnEscape } from './core.js';
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
 import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules } from './pages-flow.js';
@@ -99,6 +100,7 @@ function rerenderCurrentDeferred() {
     if (pageIsFresh(current) && current !== 'page-c-inbound') {
       if (current === 'page-dashboard') {
         startDashLogLoop(); refreshDashboardConnectionMode();   // 热缓存落地也立即采样
+        refreshDashboardEgress(); // 切换节点后回到主页即重新探测，不复用离开前的出口 IP
         // 复用旧 DOM 时按钮态是上一次渲染时的快照：每次落地都按当前护栏重算一次，
         // 别让「保存/重启期间渲染出来的禁用态」跟着缓存一起被复用。
         paintDashboardProxyModeSelection();
@@ -201,7 +203,17 @@ function histTrim(depth) {
   if (depth > 0) { try { history.go(-depth); } catch (e) { popSuppress = 0; } }
 }
 function syncTabActive(id) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === id));
+  // 底栏高亮用 .active（旧类名）与 .on（新 UI 的类名）双写：CSS 两条都认，
+  // 现有测试与手势返回路径都不必知道皮肤换过。
+  document.querySelectorAll('.tab').forEach(t => {
+    const on = t.dataset.page === id;
+    t.classList.toggle('active', on);
+    t.classList.toggle('on', on);
+  });
+  // 底栏滑块跟着走：手势返回、屏上返回、程序内 navTo 都不经过 tab 的 pointer 流程，
+  // 不在这里同步的话滑块会停在上一格（视觉上「高亮已换、药丸没动」）。
+  const i = tabIdx[id];
+  if (i !== undefined && typeof window.__tabIndSnap === 'function') window.__tabIndSnap(i);
 }
 histPin(current);   // 钉底：首个条目永远携带页 id，重载/回退后状态可复原
 window.addEventListener('popstate', (e) => {
@@ -254,11 +266,93 @@ document.getElementById('backBtn').onclick = () => {
     showPage(back);   // 兜底：无历史可弹（异常态）就地回父页
   }
 };
-// 正常点击切换：只挂 click。少掉 pointerdown 抢先触发，横向滑动掠过标签栏时不再误切页；
-// click 在滑动结束抬起手指且未产生横向位移时才会派发，天然防误触。
-document.querySelectorAll('.tab').forEach(t => {
+// ================= 底栏：流体滑块 + 按压充气 =================
+// 两段式反馈（新 UI 的触感来源）：
+//   按下 → 滑块在当前格「充气」（随时间做缓入放大，最长 13%/16%），底栏整体放大 2.4%/3.6%，
+//          被按的 tab 图标跟着微缩放大 + 上浮 1.2px；
+//   松手 → 若换了格，滑块带着残余的充气量滑到新格（位移 62ms 起手、落位带过冲），
+//          移动结束（240ms 后）再收回 1:1。没换格就直接收回。
+// 为什么用 rAF 而不是 CSS transition：充气量是「按住时长」的连续函数（1-e^(-t/260)），
+// 停在不同位置放大倍数不同，CSS 只能给固定目标值，按得久和刚按一下看起来没区别。
+const tabbarEl = document.getElementById('tabbar');
+const tabInd = document.getElementById('ind');
+const tabEls = [...document.querySelectorAll('#tabbar .tab')];
+let indIdx = 0;                 // 滑块当前停在第几格
+let inflateRaf = 0, pressingIdx = -1, pressT0 = 0;
+let curScaleX = 1, curScaleY = 1;
+let settleTimer = 0;
+
+function indMoveTo(i, sx, sy) {
+  if (!tabInd) return;
+  tabInd.style.transform = `translateX(${i * 100}%) scale(${(sx || 1).toFixed(4)},${(sy || 1).toFixed(4)})`;
+}
+function stopInflate() {
+  if (inflateRaf) { cancelAnimationFrame(inflateRaf); inflateRaf = 0; }
+}
+function tickInflate(now) {
+  if (pressingIdx < 0) return;
+  const p = 1 - Math.exp(-(now - pressT0) / 260);
+  curScaleX = 1 + 0.13 * p;
+  curScaleY = 1 + 0.16 * p;
+  indMoveTo(indIdx, curScaleX, curScaleY);
+  const ct = tabEls[pressingIdx] && tabEls[pressingIdx].querySelector('.ct');
+  if (ct) {
+    const ic = pressingIdx === indIdx ? (1 + 0.07 * p) : (0.95 + 0.11 * p);
+    ct.style.transform = `scale(${ic.toFixed(4)}) translateY(${(-1.2 * p).toFixed(2)}px)`;
+  }
+  inflateRaf = requestAnimationFrame(tickInflate);
+}
+// 滑块跳到某格时不播放「从左端滑过来」：切换前先把 transform 无过渡地设到目标位置。
+// .ind 的过渡只在换格时才有意义，这里靠一个瞬时 class 关掉它。
+function indSnap(i) {
+  indIdx = i;
+  if (!tabInd) return;
+  tabInd.classList.add('inflating');
+  indMoveTo(i);
+  // 下一帧再恢复过渡属性（不然关掉过渡会被延续到未来的位移上）
+  requestAnimationFrame(() => tabInd.classList.remove('inflating'));
+}
+
+tabEls.forEach((t, i) => {
+  t.addEventListener('pointerdown', () => {
+    clearTimeout(settleTimer);
+    stopInflate();
+    pressingIdx = i;
+    pressT0 = performance.now();
+    t.classList.add('press');
+    if (tabbarEl) tabbarEl.classList.add('dock-press');
+    if (tabInd) tabInd.classList.add('inflating');
+    inflateRaf = requestAnimationFrame(tickInflate);
+  });
+  const release = (isClick) => {
+    if (pressingIdx !== i) return;
+    stopInflate();
+    pressingIdx = -1;
+    t.classList.remove('press');
+    if (tabbarEl) tabbarEl.classList.remove('dock-press');
+    if (tabInd) tabInd.classList.remove('inflating');
+    const ct = t.querySelector('.ct');
+    if (ct) ct.style.transform = 'scale(1)';
+    if (isClick && i !== indIdx) {
+      // 换格：带着残余充气量滑过去，240ms 后收回（这段过冲就是「跟手」的观感）
+      const d = Math.abs(i - indIdx);
+      indIdx = i;
+      indMoveTo(i, Math.max(curScaleX, 1 + 0.04 * d), Math.max(curScaleY * 0.97, 1));
+      settleTimer = setTimeout(() => { indMoveTo(indIdx); curScaleX = curScaleY = 1; }, 240);
+    } else {
+      indMoveTo(indIdx);
+      curScaleX = curScaleY = 1;
+    }
+  };
+  t.addEventListener('pointerup', () => release(true));
+  t.addEventListener('pointerleave', () => release(false));
+  t.addEventListener('pointercancel', () => release(false));
+  // 正常点击切换：只挂 click。少掉 pointerdown 抢先触发，横向滑动掠过标签栏时不再误切页；
+  // click 在滑动结束抬起手指且未产生横向位移时才会派发，天然防误触。
   t.addEventListener('click', () => navTo(t.dataset.page));
 });
+if (tabInd) { tabInd.style.transform = 'translateX(0)'; }
+window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不经点击的切页）
 
 // ================= 主题 =================
 const themeBtn = document.getElementById('themeBtn');
@@ -394,6 +488,9 @@ if (srcBtn) srcBtn.onclick = () => openSourceSheet();
 
 const modSettingsBtn = document.getElementById('modSettingsBtn');
 if (modSettingsBtn) modSettingsBtn.onclick = () => {
+  modSettingsBtn.classList.remove('gear-spin');
+  void modSettingsBtn.offsetWidth;
+  modSettingsBtn.classList.add('gear-spin');
   const st = state.status || {};
   const asOn = st.autostart !== 'false';       // 默认开启（后端 get_setting autostart true）
   const hsOn = st.hotspot_proxy !== 'false';   // 默认开启
@@ -419,7 +516,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 与 TUN 热点 / Tproxy 的「当前状态：…」同款样式：单独一行、跟说明文字同字号同色，
   // 与说明文字之间留 10px 上间距（不是紧贴在说明最后一行下面）。
   const APN_LINE_STYLE = STATUS_LINE_STYLE;
-  const apnStatus = h('div', { class: STATUS_LINE_CLASS, style: APN_LINE_STYLE, text: '首选 APN：读取中…' });
+  const apnStatus = h('div', { class: `${STATUS_LINE_CLASS} mod-settings-apn-status`, style: APN_LINE_STYLE, text: '首选 APN：读取中…' });
   // Android 的 APN protocol 取值是 IP / IPV6 / IPV4V6（老 ROM 也有 IPV4）：
   // 「IP」就是仅 IPv4，直接印 IP 会让人以为没读出来。
   const apnProtoName = v => {
@@ -601,12 +698,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 后只补读一次，撞进这两个窗口里文案就停在 standby/pending 或旧状态，弹层此后
   // 再无人刷新 —— 只能取消重开。改为一小段轮询：读到目标终态才收手（弹层被换/
   // 关闭即停，最多约 14 秒，覆盖后端 12×0.5s 的对账重试 + 热缓存 TTL 余量）。
-  const tproxyReached = (want) => {
-    const stn = state.status || {};
-    const s = String(stn.tproxy_state || '');
-    if (want) return stn.tproxy === 'true' && (/^on:/.test(s) || /^holding:/.test(s));
-    return stn.tproxy !== 'true' || s === 'off';
-  };
+  // 判据见 tproxyReached()（主页「接管方式」共用同一套）
   const pollTpStatus = (want, deadline) => {
     stopTpPoll();
     const step = async () => {
@@ -888,6 +980,568 @@ let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
+
+// ============================================================
+// 主页新增数据源：出口 IP / 实时网速
+// ------------------------------------------------------------
+// 两块新卡片（示范站的「出口 IP」「实时流量」）都要真实数据：
+//   · 出口 IP  ← 浏览器直连 IPIP / ip.sb（国内/国外，切换节点后刷新）
+//   · 实时网速 ← mihomo.sh net-speed（/proc/net/dev 差分，量的是设备实际吞吐）
+// 两者都是「轻量读数」，与 res（CPU/内存）同一口径：单飞、作废旧 epoch、不整页重绘，
+// 只定点写文本。缓存放在模块级，整页重绘后能立刻画出旧值，不闪空态。
+// ============================================================
+
+let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
+let egressBusy = false;
+let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
+window.addEventListener('mihomo-proxy-node-changed', () => { egressNeedsRefresh = true; });
+
+async function fetchEgressJson(url, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
+
+// 国内 / 国外出口均在浏览器直连检测接口：与 Zashboard 网络信息页一致，
+// 避免国外出口再经设备命令桥和多级探测回退，减少首屏等待。
+async function readForeignEgress() {
+  const j = await fetchEgressJson('https://api.ip.sb/geoip');
+  if (!j || typeof j.ip !== 'string' || !j.ip.trim()) throw new Error('ip.sb 数据无效');
+  const region = [j.country, j.region, j.city, j.organization || j.asn_organization].filter(Boolean).join(' ');
+  return { ip: j.ip.trim(), region, isp: '' };
+}
+async function readEgressPair() {
+  if (DEMO || egressBusy) return null;
+  egressBusy = true;
+  try {
+    const [domestic, foreign] = await Promise.all([
+      fetchEgressJson('https://myip.ipip.net/json').then(j => {
+        if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
+        const location = (j.data.location || []).filter(Boolean);
+        return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
+      }).catch(e => ({ error: String(e?.message || e) })),
+      readForeignEgress().catch(e => ({ error: String(e?.message || e) })),
+    ]);
+    return { domestic, foreign };
+  } catch (e) {
+    uiLog('warn', '国内/国外出口 IP 检测失败', String(e && e.message || e));
+    return null;
+  } finally { egressBusy = false; }
+}
+
+function paintDashboardEgress(pair) {
+  const card = document.querySelector('#page-dashboard .egress-ip-card');
+  if (!card) return;
+  for (const key of ['domestic', 'foreign']) {
+    const row = card.querySelector(`[data-egress="${key}"]`);
+    if (!row) continue;
+    const info = pair && pair[key];
+    const ip = row.querySelector('.egress-ip');
+    const detail = row.querySelector('.egress-detail');
+    ip.textContent = info && info.ip ? info.ip : '检测失败';
+    ip.classList.toggle('pending', !(info && info.ip));
+    detail.querySelector('.marquee-text').textContent = [info && info.isp, info && info.region].filter(Boolean).join(' ') || '—';
+    observeMarqueeText(detail);
+  }
+}
+
+async function refreshDashboardEgress(force = false) {
+  if (DEMO || (!force && !egressNeedsRefresh)) return false;
+  const card = document.querySelector('#page-dashboard .egress-ip-card');
+  if (!card) return false;
+  egressNeedsRefresh = false;
+  card.querySelectorAll('.egress-ip').forEach(el => { el.textContent = '正在获取…'; el.classList.add('pending'); });
+  card.querySelectorAll('.egress-detail .marquee-text').forEach(el => { el.textContent = '—'; });
+  const pair = await readEgressPair();
+  if (!pair) { paintDashboardEgress(null); return false; }
+  lastEgress = pair;
+  // 请求期间卡片可能因状态更新被重建；paint 函数始终重新查询当前卡片。
+  paintDashboardEgress(pair);
+  return !!(pair.domestic?.ip || pair.foreign?.ip);
+}
+
+// 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
+const netSamples = [];
+let lastNet = null;             // { rx_bps, tx_bps, rx_total, tx_total, at }
+let netBusy = false;
+let netFails = 0;
+let netNextAt = 0;      // 退避到期时刻：失败越多次隔得越久，但不会永久停摆
+let netEverReady = false; // 是否至少拿到过一次有效基线（决定能不能显示数字）
+let netBaseline = null;    // { ms, rx, tx }：上一次采样，随 net-speed 参数回传给脚本
+let netTimer = null;
+let trafficUnsubscribe = null;
+let trafficStreamConnected = false;
+
+// 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
+function fmtBps(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1024 * 1024) return { num: (v / 1024 / 1024).toFixed(2), unit: 'MB/s' };
+  if (v >= 1024) return { num: (v / 1024).toFixed(1), unit: 'KB/s' };
+  return { num: v.toFixed(0), unit: 'B/s' };
+}
+
+// 累计字节 → 人类可读（GB / MB / KB）
+function fmtBytes(n) {
+  const v = Math.max(0, Number(n) || 0);
+  if (v >= 1024 ** 3) return (v / 1024 ** 3).toFixed(2) + ' GB';
+  if (v >= 1024 ** 2) return (v / 1024 ** 2).toFixed(1) + ' MB';
+  if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+  return v.toFixed(0) + ' B';
+}
+
+// 把流量卡的元素填上最新读数（传 null 表示「保持当前 DOM 不动」，重绘后首帧用）
+function paintTrafficCard(refs) {
+  if (!refs || !refs.dnEl || !refs.dnEl.isConnected) return;
+  const n = lastNet;
+  // 一次基线都没拿到 ≠ 网速是 0。早先直接把 0 写上去，真机上（脚本不可用 /
+  // /proc/net/dev 读不到）那张卡会理直气壮地显示「0 B/s」，用户无从知道是
+  // 「真的没流量」还是「根本没采到」。没数据时显示「—」，与同卡三枚 tag 的
+  // 口径一致（连接数取不到也是「—」）。
+  // 单位是紧随其后的文本节点，占位时一并清空，否则会显示「— B/s」。
+  const setUnit = (el, u) => {
+    if (el && el.nextSibling && el.nextSibling.nodeType === 3
+      && el.nextSibling.nodeValue !== u) el.nextSibling.nodeValue = u;
+  };
+  if (!n || !netEverReady) {
+    if (refs.dnEl.textContent !== '—') refs.dnEl.textContent = '—';
+    if (refs.upEl.textContent !== '—') refs.upEl.textContent = '—';
+    setUnit(refs.dnEl, ''); setUnit(refs.upEl, '');
+    if (n) {
+      if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
+      if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
+      if (refs.tagUp) refs.tagUp.textContent = '上传 ' + fmtBytes(n.tx_total);
+      if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
+    }
+    return;
+  }
+  if (n) {
+    const dn = fmtBps(n.rx_bps), up = fmtBps(n.tx_bps);
+    // 数字与单位分两个文本节点：只改数字，单位跟着量级切（B/s → KB/s → MB/s）
+    refs.dnEl.textContent = dn.num;
+    refs.upEl.textContent = up.num;
+    setUnit(refs.dnEl, dn.unit); setUnit(refs.upEl, up.unit);
+    if (refs.tagTotal) refs.tagTotal.textContent = '累计 ' + fmtBytes(n.rx_total + n.tx_total);
+    if (refs.tagDown) refs.tagDown.textContent = '下载 ' + fmtBytes(n.rx_total);
+    if (refs.tagUp) refs.tagUp.textContent = '上传 ' + fmtBytes(n.tx_total);
+    if (refs.tagConns) refs.tagConns.textContent = '连接 ' + (n.conns == null ? '—' : n.conns);
+  }
+  // sparkline：rx 序列 → 面积 + 折线。采样点不足时只画已有点，不会画出假波形。
+  if (refs.svg) {
+    const pts = netSamples.slice(-24);
+    const ln = refs.svg.querySelector('.spark-line');
+    const ar = refs.svg.querySelector('.spark-area');
+    if (ln && ar && pts.length >= 2) {
+      const max = Math.max(1, ...pts);
+      const xy = pts.map((v, i) => [ (i / (pts.length - 1)) * 100, 34 - (v / max) * 30 ]);
+      const d = 'M' + xy.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' L');
+      ln.setAttribute('d', d);
+      ar.setAttribute('d', d + ' L100,36 L0,36 Z');
+    }
+  }
+}
+
+// 当前页上的流量卡引用（每次重绘更新；null = 页面上没有这张卡）
+let trafficRefs = null;
+
+// 主页实时流量卡连接数入口：展示控制器当前活动连接及路由详情。
+async function openDashboardConnections() {
+  const icon = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  const tabs = h('div', { class: 'zconn-tabs' });
+  const activeTab = h('button', { type: 'button', class: 'zconn-tab active', text: '活跃 0' });
+  const allTab = h('button', { type: 'button', class: 'zconn-tab', text: '全部 ▾' });
+  const tabMenu = h('div', { class: 'zconn-tab-menu', hidden: true },
+    h('button', { type: 'button', text: '全部连接', onclick: () => { viewMode = 'all'; tabMenu.hidden = true; syncTabs(); renderRows(); } }),
+    h('button', { type: 'button', text: '已关闭连接', onclick: () => { viewMode = 'closed'; tabMenu.hidden = true; syncTabs(); renderRows(); } }));
+  tabs.append(activeTab, allTab, tabMenu);
+  let viewMode = 'active';
+  const syncTabs = () => {
+    activeTab.classList.toggle('active', viewMode === 'active');
+    allTab.classList.toggle('active', viewMode !== 'active');
+    allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ▾`;
+  };
+  const sort = selectCtl([['host', '主机'], ['time', '连接时间'], ['download', '下载量'], ['upload', '上传量']], 'host', { title: '排序字段' });
+  sort.classList.add('zconn-select');
+  sort.setAttribute('aria-label', '排序字段');
+  const savedConnectionSettings = loadState('dashboard-connection-settings', {});
+  let descending = true, paused = false;
+  let quickFilterEnabled = !!savedConnectionSettings.quickFilterEnabled;
+  let searchAllFields = !!savedConnectionSettings.searchAllFields;
+  let hideDetails = !!savedConnectionSettings.hideDetails;
+  let groupBy = ['none', 'host', 'inbound', 'rule'].includes(savedConnectionSettings.groupBy) ? savedConnectionSettings.groupBy : 'none';
+  let hideRegex = typeof savedConnectionSettings.hideRegex === 'string' ? savedConnectionSettings.hideRegex : '';
+  let connections = [], closedConnections = [];
+  const saveConnectionSettings = () => saveState('dashboard-connection-settings', {
+    quickFilterEnabled, searchAllFields, hideDetails, groupBy, hideRegex,
+  });
+  const collapsedGroups = new Set();
+  const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
+  const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
+  const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
+  const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
+  const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
+  filterBtn.classList.toggle('selected', searchAllFields);
+  filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
+  filterBtn.setAttribute('aria-label', filterBtn.title);
+  const linkPath = '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>';
+  const unlinkPath = `${linkPath}<path d="m3 3 18 18"/>`;
+  const linkBtn = mkButton('link-toggle', '隐藏匹配连接', linkPath);
+  linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
+  linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
+  linkBtn.setAttribute('aria-label', linkBtn.title);
+  linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
+  const pauseBtn = mkButton('no-highlight', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
+  const closeAllBtn = mkButton('danger no-highlight', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
+  groupsBtn.hidden = true;
+  const controls1 = h('div', { class: 'zconn-control-row' }, sort, sortBtn, groupsBtn, settingsBtn, linkBtn, pauseBtn, closeAllBtn);
+  const sourceFilter = selectCtl([['', '全部']], '', { title: '筛选来源 IP' });
+  sourceFilter.classList.add('zconn-select', 'zconn-inbound');
+  sourceFilter.setAttribute('aria-label', '筛选来源 IP');
+  const search = h('input', { type: 'search', class: 'zconn-search', placeholder: '搜索 | Regex', 'aria-label': '搜索连接（支持正则）' });
+  const clear = h('button', { type: 'button', class: 'zconn-clear', text: '×', title: '清除搜索' });
+  const searchBox = h('div', { class: 'zconn-search-box' }, h('span', { class: 'zconn-search-icon', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>') }), search, clear);
+  const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, sourceFilter, searchBox));
+  const rows = h('div', { class: 'zconn-rows' }, note('正在读取活动连接…'));
+  const body = h('div', { class: 'dashboard-connection-list zconn-list' }, controls, rows);
+  body.classList.toggle('zconn-hide-details', hideDetails);
+  const close = openSheet('活动连接', body);
+  const title = document.querySelector('#sheetContent > h3');
+  if (title) title.classList.add('dashboard-connections-title');
+  let timer = 0, busy = false;
+  const stop = () => { if (timer) clearInterval(timer); timer = 0; };
+  const closeTabMenuOutside = e => { if (!tabs.contains(e.target)) tabMenu.hidden = true; };
+  const closeSheetNow = () => { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); close(); };
+  setSheetFooter(h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeSheetNow }));
+  const connectionInboundLabel = metadata => {
+    const candidates = [metadata?.inboundName, metadata?.inbound, metadata?.inboundUser, metadata?.inboundPort, metadata?.inboundType]
+      .map(value => String(value ?? '').trim()).filter(value => value && value !== '0');
+    if (candidates.length) return candidates[0];
+    return '入站未知';
+  };
+  const renderRows = () => {
+    const q = search.value.trim(); let re = null, hideRe = null;
+    if (q) { try { re = new RegExp(q, 'i'); search.classList.remove('invalid'); } catch (_) { search.classList.add('invalid'); } }
+    if (quickFilterEnabled && hideRegex.trim()) { try { hideRe = new RegExp(hideRegex, 'i'); } catch (_) {} }
+    const sourceRows = viewMode === 'active' ? connections : viewMode === 'closed' ? closedConnections : [...connections, ...closedConnections];
+    groupsBtn.hidden = groupBy === 'none';
+    const rowsToShow = [...sourceRows].sort((a, b) => {
+      const ma = a.metadata || {}, mb = b.metadata || {}; let n;
+      if (sort.value === 'time') n = Date.parse(a.start || 0) - Date.parse(b.start || 0);
+      else if (sort.value === 'download') n = Number(a.download || 0) - Number(b.download || 0);
+      else if (sort.value === 'upload') n = Number(a.upload || 0) - Number(b.upload || 0);
+      else n = String(ma.host || ma.destinationIP || '').localeCompare(String(mb.host || mb.destinationIP || ''), undefined, { numeric: true });
+      return descending ? -n : n;
+    });
+    rows.replaceChildren(h('div', { class: 'zconn-count', text: `${viewMode === 'closed' ? '已关闭' : '活跃'}连接 ${rowsToShow.length}` }));
+    if (!rowsToShow.length) rows.append(note(viewMode === 'closed' ? '暂无已关闭连接。' : '当前没有活动连接。'));
+    let lastGroup = null;
+    rowsToShow.forEach((conn, i) => {
+      const m = conn.metadata || {}, host = m.host || m.destinationIP || '未知目标';
+      const inboundLabel = connectionInboundLabel(m);
+      const groupLabel = groupBy === 'host' ? host : groupBy === 'inbound' ? inboundLabel : groupBy === 'rule' ? (conn.rule || '无规则') : '';
+      const groupId = `${groupBy}:${groupLabel}`;
+      if (groupBy !== 'none' && groupLabel !== lastGroup) {
+        lastGroup = groupLabel;
+        rows.append(h('button', { type: 'button', class: 'zconn-group', 'aria-expanded': String(!collapsedGroups.has(groupId)),
+          onclick: e => { if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId); else collapsedGroups.add(groupId); e.currentTarget.setAttribute('aria-expanded', String(!collapsedGroups.has(groupId))); renderRows(); } },
+          h('span', {}, groupBy === 'host' ? '主机' : groupBy === 'inbound' ? '入站' : '规则', h('strong', { text: groupLabel })),
+          h('span', { class: 'zconn-group-count', text: String(rowsToShow.filter(x => { const xm=x.metadata||{}; return (groupBy==='host'?(xm.host||xm.destinationIP||'未知目标'):groupBy==='inbound'?connectionInboundLabel(xm):(x.rule||'无规则'))===groupLabel; }).length) })));
+      }
+      const inCollapsedGroup = groupBy !== 'none' && collapsedGroups.has(groupId);
+      const destination = m.destinationPort ? `${host}:${m.destinationPort}` : host;
+      const from = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
+      const via = Array.isArray(conn.chains) ? conn.chains : (Array.isArray(m.chains) ? m.chains : []);
+      // Zashboard 的连接副标题对应 metadata.type（例如 Inner），而非 inboundUser（可能是 0）。
+      const incoming = m.type || '未知';
+      const time = conn.start ? new Date(conn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `连接 ${i + 1}`;
+      const bytes = h('span', { class: 'zconn-bytes' },
+        h('span', { class: 'down', html: `${icon('<path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/>')} ${fmtBytes(conn.download || 0)}` }),
+        h('span', { class: 'up', html: `${icon('<path d="M12 21V9m-5 5 5-5 5 5M5 5h14"/>')} ${fmtBytes(conn.upload || 0)}` }));
+      const closeOne = h('button', { class: 'zconn-close', type: 'button', hidden: !!conn._zClosed, title: '关闭连接', 'aria-label': `关闭 ${destination}`,
+        html: icon('<path d="m6 6 12 12M18 6 6 18"/>'), onclick: async e => {
+          e.stopPropagation(); try { await controller.request('DELETE', '/connections/' + encodeURIComponent(String(conn.id))); uiToast('已关闭连接'); void refresh(); } catch (_) { uiToast('关闭连接失败'); }
+        } });
+      const routeLine = h('div', { class: 'zconn-route-line' }, h('span', { class: 'zconn-chain', title: via.join(' → '), text: via.length ? via.join('  ›  ') : '—' }),
+        h('span', { class: 'zconn-speed', text: `↓ ${fmtBytes(conn.downloadSpeed || 0)}/s` }), closeOne);
+      const rule = conn.rule ? `RuleSet: ${conn.rule}${conn.rulePayload ? ' · ' + conn.rulePayload : ''}` : '—';
+      const proc = [m.process, m.processPath].filter((v, n, a) => v && a.indexOf(v) === n).join(' · ') || '—';
+      const visibleSearch = [destination, incoming, m.network, via.join(' '), rule, proc].join(' ');
+      const allSearch = [visibleSearch, host, from, m.type, m.processPath].join(' ');
+      const haystack = searchAllFields ? allSearch : visibleSearch;
+      const matches = !q || !re || re.test(haystack);
+      const hideByRegex = !!(hideRe && hideRe.test(allSearch));
+      const hidden = inCollapsedGroup || (sourceFilter.value && sourceFilter.value !== String(m.sourceIP || '未知来源')) || (q && re && !matches) || hideByRegex;
+      const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
+        h('div', { class: 'zconn-card-head' }, h('strong', { text: destination, title: destination }), h('time', { text: time })),
+        h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
+        routeLine,
+        h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
+        h('div', { class: 'zconn-card-meta', text: proc }));
+      row.title = `${from} · ${m.type || '连接'}`;
+      row.onclick = () => {
+        let detailMode = 'overview';
+        const detailPane = h('div', { class: 'zconn-detail-pane' });
+        const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
+        const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
+        const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
+        tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
+        const paintDetail = () => {
+          [overviewTab, rawTab, flowTab, proxyTab].forEach((b, i) => b.classList.toggle('active', ['overview', 'raw', 'flow', 'proxies'][i] === detailMode));
+          const detailRows = [['目标', destination], ['来源', from], ['入站', incoming], ['协议', String(m.network || '未知').toUpperCase()],
+            ['类型', m.type || '未知'], ['下载', fmtBytes(conn.download || 0)], ['上传', fmtBytes(conn.upload || 0)],
+            ['代理链', via.join(' → ') || '—'], ['规则', rule], ['进程', proc]]
+            .map(([k, v]) => h('div', { class: 'zconn-detail-row' }, h('span', { text: k }), h('strong', { text: v })));
+          const flow = h('div', { class: 'zconn-detail-flow' },
+            h('div', { text: `↓ 下载总量  ${fmtBytes(conn.download || 0)}` }),
+            h('div', { text: `↑ 上传总量  ${fmtBytes(conn.upload || 0)}` }),
+            h('div', { text: `↓ 下载速率  ${fmtBytes(conn.downloadSpeed || 0)}/s` }),
+            h('div', { text: `↑ 上传速率  ${fmtBytes(conn.uploadSpeed || 0)}/s` }));
+          const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
+            h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
+          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(conn, null, 2) })
+            : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : h('div', { class: 'zconn-detail-grid' }, ...detailRows));
+        };
+        paintDetail();
+        const detailClose = openChildSheet('连接详情', tabsDetail, detailPane);
+        setSheetFooter(h('button', { type: 'button', class: 'btn block', text: '返回连接', onclick: detailClose }));
+      };
+      rows.append(row);
+    });
+  };
+  const refresh = async () => {
+    if (busy || paused || !close.isCurrent()) return;
+    busy = true;
+    try {
+      const result = await getConnections();
+      if (!close.isCurrent()) return;
+      const latest = Array.isArray(result?.connections) ? result.connections : [];
+      const activeIds = new Set(latest.map(c => String(c.id)));
+      const liveIds = new Set(connections.map(c => String(c.id)));
+      const newlyClosed = connections.filter(c => !activeIds.has(String(c.id)) && liveIds.has(String(c.id)))
+        .map(c => ({ ...c, _zClosed: true, _zClosedAt: Date.now() }));
+      if (newlyClosed.length) closedConnections = [...newlyClosed, ...closedConnections].slice(0, 100);
+      closedConnections = closedConnections.filter(c => Date.now() - c._zClosedAt < 30 * 60 * 1000);
+      connections = latest;
+      activeTab.textContent = `活跃 ${connections.length}`;
+      allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
+      const sourceIPs = [...new Set([...connections, ...closedConnections].map(c => String(c.metadata?.sourceIP || '未知来源')))].sort();
+      const old = sourceFilter.value;
+      sourceFilter.setOptions([['', '全部'], ...sourceIPs.map(ip => [ip, ip])]);
+      sourceFilter.value = sourceIPs.includes(old) ? old : '';
+      renderRows();
+    }
+    catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
+    finally { busy = false; }
+  };
+  search.oninput = renderRows; sourceFilter.onchange = renderRows; sort.onchange = renderRows;
+  clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
+  sortBtn.onclick = () => { descending = !descending; sortBtn.classList.toggle('selected', !descending); renderRows(); };
+  groupsBtn.onclick = () => {
+    const labels = [...new Set(connections.map(c => { const m=c.metadata||{}; return groupBy==='host'?(m.host||m.destinationIP||'未知目标'):groupBy==='inbound'?connectionInboundLabel(m):(c.rule||'无规则'); }))];
+    const ids = labels.map(label => `${groupBy}:${label}`);
+    if (ids.length && ids.every(id => collapsedGroups.has(id))) ids.forEach(id => collapsedGroups.delete(id));
+    else ids.forEach(id => collapsedGroups.add(id));
+    renderRows();
+  };
+  settingsBtn.onclick = () => {
+    const groupCtl = selectCtl([['none', '不分组'], ['host', '主机'], ['inbound', '入站'], ['rule', '规则']], groupBy, { title: '连接分组' });
+    groupCtl.classList.add('zconn-settings-select');
+    groupCtl.onchange = () => { groupBy = groupCtl.value; collapsedGroups.clear(); saveConnectionSettings(); renderRows(); };
+    const hideRule = h('button', { type: 'button', class: `btn block ${hideDetails ? 'pri' : ''}`, text: hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情', onclick: e => {
+      hideDetails = !hideDetails; saveConnectionSettings(); e.currentTarget.classList.toggle('pri', hideDetails);
+      e.currentTarget.textContent = hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情'; body.classList.toggle('zconn-hide-details', hideDetails);
+    } });
+    const closeSettings = openChildSheet('连接设置', h('div', { class: 'zconn-settings' },
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '连接分组'), h('div', { class: 'f-ctl' }, groupCtl)),
+      h('div', { class: 'f-desc', text: '按主机、入站或规则归类连接；重新刷新时保留当前分组设置。' }),
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '隐藏匹配 Regex'),
+        h('div', { class: 'f-ctl' }, h('input', { type: 'text', class: 'zconn-hide-regex', value: hideRegex, placeholder: '例如：广告|追踪', oninput: e => {
+          hideRegex = e.target.value;
+          saveConnectionSettings();
+          renderRows();
+        } }))),
+      h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '扩展详情'), h('div', { class: 'f-ctl' }, hideRule))));
+    setSheetFooter(h('button', { class: 'btn pri block', text: '完成', onclick: closeSettings }));
+  };
+  filterBtn.onclick = () => {
+    searchAllFields = !searchAllFields;
+    saveConnectionSettings();
+    filterBtn.classList.toggle('selected', searchAllFields);
+    filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
+    filterBtn.setAttribute('aria-label', filterBtn.title);
+    renderRows();
+  };
+  linkBtn.onclick = () => {
+    quickFilterEnabled = !quickFilterEnabled;
+    saveConnectionSettings();
+    linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
+    linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
+    linkBtn.setAttribute('aria-label', linkBtn.title);
+    linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
+    renderRows();
+  };
+  pauseBtn.onclick = () => {
+    paused = !paused;
+    pauseBtn.innerHTML = icon(paused ? '<path d="M8 5v14l11-7z"/>' : '<path d="M8 5v14M16 5v14"/>');
+    pauseBtn.title = paused ? '恢复自动刷新' : '暂停自动刷新';
+    pauseBtn.setAttribute('aria-label', pauseBtn.title);
+    pauseBtn.classList.remove('selected');
+    if (!paused) void refresh();
+  };
+  activeTab.onclick = () => { viewMode = 'active'; tabMenu.hidden = true; syncTabs(); renderRows(); };
+  allTab.onclick = () => { tabMenu.hidden = !tabMenu.hidden; };
+  document.addEventListener('pointerdown', closeTabMenuOutside, true);
+  closeAllBtn.onclick = async () => { try { await controller.request('DELETE', '/connections'); uiToast('已关闭全部连接'); void refresh(); } catch (_) { uiToast('关闭全部连接失败'); } };
+  void refresh(); timer = setInterval(() => { if (!close.isCurrent()) { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); } else void refresh(); }, 2000);
+}
+
+
+// 取一次网速读数（单飞）。连接数顺带算一个：主页那张卡上「连接 N」用得上，
+// 但只在控制器可用时取，失败就不写（显示「—」而不是 0）。
+//
+// 采样基线走「前端持有 + 参数回传」：脚本每次执行都是新 shell，算速率必须有
+// 上一次读数。早先完全依赖服务端的 run/net.sample 文件，真机上它没能落盘，
+// 于是每次调用都是首帧 —— ready 恒 0、界面永远「—」，而连接数（走控制器）
+// 正常，表现成「只有网速坏了」。现在把上一次采样随参数带过去：
+//     net-speed <ms> <rx> <tx>
+// 脚本会校验（非数字 / 未来时间戳一律不信任），不信任时自己 sleep 250ms 自采。
+// 带了基线就不用等那 250ms —— 常态下这条请求仍然是一次 read。
+// 主数据源：控制器 /connections 的 downloadTotal / uploadTotal。
+//
+// 这是内核自己累计的字节数，取一次常规 HTTP 请求就有，**不经过 shell 执行桥、
+// 不碰任何落盘文件**。真机上「连接 N」一直正常刷新（同一份 /connections），
+// 而 net-speed 恒 0 —— 差别就在后者要走设备文件系统。既然用户要的是「实时
+// 流量」，内核自己的计数比网卡层差分更贴近实际，且在这台设备上确定可用。
+//
+// 需要两次采样才能算速率，基线放在前端内存里（不入 localStorage：切页重载后
+// 重新建立基线即可，2 秒就回来了）。
+let connBase = null;   // { rx, tx, at }
+
+async function fetchNetSpeedFromController() {
+  if (DEMO) return null;
+  const d = await getConnections();      // 已有 4s 超时
+  const rxTotal = Number(d && d.downloadTotal);
+  const txTotal = Number(d && d.uploadTotal);
+  if (!isFinite(rxTotal) || !isFinite(txTotal)) return null;
+  const conns = Array.isArray(d && d.connections) ? d.connections.length : null;
+  const now = Date.now();
+  let rx = 0, tx = 0, ok = 0;
+  if (connBase) {
+    const dt = (now - connBase.at) / 1000;
+    // dt 太小（连点刷新）算出来的速率会被放大成噪音；<400ms 就沿用上次读数
+    if (dt >= 0.4) {
+      const drx = rxTotal - connBase.rx, dtx = txTotal - connBase.tx;
+      // 内核重启会把这些计数清零：差值变负时按 0 处理，不显示负数速率
+      rx = drx < 0 ? 0 : Math.round(drx / dt);
+      tx = dtx < 0 ? 0 : Math.round(dtx / dt);
+      ok = 1;
+    } else if (lastNet) {
+      rx = lastNet.rx_bps; tx = lastNet.tx_bps; ok = 1;
+    }
+  }
+  connBase = { rx: rxTotal, tx: txTotal, at: now };
+  if (!ok) return { rx_bps: 0, tx_bps: 0, rx_total: rxTotal, tx_total: txTotal, conns, ready: 0 };
+  return { rx_bps: rx, tx_bps: tx, rx_total: rxTotal, tx_total: txTotal, conns, ready: 1 };
+}
+
+async function fetchNetSpeedOnce() {
+  if (DEMO || netBusy) return null;
+  netBusy = true;
+  try {
+    // 首选控制器：纯 HTTP，已在真机验证可用。
+    let j = null;
+    try {
+      j = await fetchNetSpeedFromController();
+    } catch (e) {
+      j = null;    // 控制器不可用（内核没起 / 面板令牌被拒）→ 落到 shell 采样
+    }
+    if (!j) {
+      // 兜底：设备侧 /proc 采样（网卡层差分）。控制器挂了时它量的是全机流量，
+      // 仍然有意义；基线用脚本吐出的设备时钟回传，不依赖它落盘的文件。
+      let base = '';
+      const s = netBaseline;
+      if (s && s.ms > 0 && Date.now() - s.at < 15000) base = ` ${s.ms} ${s.rx} ${s.tx}`;
+      const r = await cmdline('net-speed' + base, { timeout: 8000 });
+      j = parseJsonLoose(r && r.stdout);
+    }
+    if (!j) { netFails++; netNextAt = Date.now() + NET_BACKOFF_MS(); return null; }
+    netFails = 0; netNextAt = 0;
+    const rx = Number(j.rx_bps) || 0;
+    const tx = Number(j.tx_bps) || 0;
+    // 只有真正拿到基线（ready=1）才入序列：首帧没有基线时入 0 会把曲线拽出一个坑
+    if (Number(j.ready) === 1) {
+      netEverReady = true;
+      netSamples.push(rx);
+      if (netSamples.length > 24) netSamples.shift();
+    }
+    const rxTotal = Number(j.rx_total) || 0, txTotal = Number(j.tx_total) || 0;
+    // shell 采样路径才需要维护设备时钟基线（控制器路径的基线在 connBase）
+    const devMs = Number(j.ms);
+    if (devMs > 0) netBaseline = { ms: devMs, rx: rxTotal, tx: txTotal, at: Date.now() };
+    // 连接数：控制器路径顺手带回来，比另发一次 /connections 更省
+    const connsNow = (j.conns != null) ? j.conns : (lastNet ? lastNet.conns : null);
+    lastNet = { rx_bps: rx, tx_bps: tx, rx_total: rxTotal,
+      tx_total: txTotal, conns: connsNow, at: Date.now() };
+    return lastNet;
+  } catch (e) {
+    netFails++; netNextAt = Date.now() + NET_BACKOFF_MS();
+    return null;
+  } finally { netBusy = false; }
+}
+
+// 网速轮询（2 秒一拍）：与 CPU/内存的资源轮询同一套让路条件——非主页 / 页面不可见 /
+// 面板前台 / 正在滑动或切页，一律跳过本轮（不烧桥、不抢帧）。
+//
+// 失败退避而不是永久停摆：早先写成「连续失败 3 次就 return 到底」，靠下一次整页
+// 重绘才重新拉起。真机上这会让心电图**再也不出现**——只要开头三次赶上执行桥忙
+// （刚打开面板、内核正在重启、脚本还没装好），这张卡就永久停在 0，用户只能靠
+// 切页/下拉侥幸恢复。改成 2s→4s→8s→…→30s 封顶，恢复后立刻回到 2s。
+const NET_POLL_MS = 2000;
+const NET_BACKOFF_MS = () => Math.min(30000, NET_POLL_MS * Math.pow(2, Math.min(netFails, 4)));
+function startNetLoop() {
+  if (netTimer || DEMO) return;
+  trafficStreamConnected = false;
+  trafficUnsubscribe = subscribeTraffic(sample => {
+    const rx = Math.max(0, Number(sample.down) || 0), tx = Math.max(0, Number(sample.up) || 0);
+    netSamples.push(rx);
+    if (netSamples.length > 24) netSamples.shift();
+    netEverReady = true; netFails = 0; netNextAt = 0;
+    lastNet = { rx_bps: rx, tx_bps: tx,
+      rx_total: Number(sample.downTotal) || 0, tx_total: Number(sample.upTotal) || 0,
+      conns: lastNet ? lastNet.conns : null, at: Date.now() };
+    paintTrafficCard(trafficRefs);
+  }, connected => { trafficStreamConnected = connected; });
+  const tick = async () => {
+    if (panelForeground || current !== 'page-dashboard'
+      || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
+    if (netNextAt && Date.now() < netNextAt) return;
+    // Zashboard-style /traffic push is the primary path. Keep the existing sampler
+    // only as a fallback while the WebSocket is unavailable; it also refreshes counts.
+    const n = trafficStreamConnected ? lastNet : await fetchNetSpeedOnce();
+    // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
+    // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
+    if (current === 'page-dashboard' && Number(state.status?.running)) {
+      getConnections().then(d => {
+        const list = d && Array.isArray(d.connections) ? d.connections : null;
+        if (list && lastNet) lastNet.conns = list.length;
+        paintTrafficCard(trafficRefs);
+      }).catch(() => {});
+    } else {
+      paintTrafficCard(trafficRefs);
+    }
+  };
+  netTimer = setInterval(tick, NET_POLL_MS);
+  void tick();
+}
+function stopNetLoop() {
+  if (netTimer) { clearInterval(netTimer); netTimer = null; }
+  if (trafficUnsubscribe) { trafficUnsubscribe(); trafficUnsubscribe = null; }
+  trafficStreamConnected = false;
+}
+
 let modeRequestId = 0;
 
 const connectionModeTracker = createConnectionModeTracker({
@@ -1160,7 +1814,7 @@ function resBadge(kind, st) {
       ? 'mihomo 进程 CPU 占用（当前为生命期均值，稍后换成实时值）'
       : 'mihomo 进程 CPU 占用（实时窗口差分，每 2 秒刷新）')
     : 'mihomo 进程常驻内存（RSS，每 2 秒刷新）';
-  return h('span', { class: 'badge b', dataset: { [kind]: '1' }, text: resText(kind, st), title });
+  return h('span', { class: 'bd', dataset: { [kind]: '1' }, text: resText(kind, st), title });
 }
 function paintResources() {
   const st = state.status;
@@ -1547,7 +2201,11 @@ let configTestBusy = false;
 function syncConfigTestButtons() {
   document.querySelectorAll('[data-config-test]').forEach(button => {
     button.disabled = configTestBusy;
-    button.textContent = configTestBusy ? '校验中…' : '校验配置';
+    // .qa 的按钮是「图标 + 文字」两段结构：不能整颗 textContent 覆盖（会把图标吃掉）。
+    // 有 .lbl 就只改那一段；老式纯文字按钮仍走整颗替换。
+    const lbl = button.querySelector('.lbl');
+    if (lbl) lbl.textContent = configTestBusy ? '校验中' : '校验';
+    else button.textContent = configTestBusy ? '校验中…' : '校验配置';
     button.setAttribute('aria-busy', String(configTestBusy));
   });
 }
@@ -1613,7 +2271,10 @@ let lastLivePid = '';              // 最近一次非空 pid：二次 cue 时 st
 function syncServiceRestartButtons() {
   document.querySelectorAll('[data-service-restart]').forEach(button => {
     button.disabled = serviceRestartBusy;
-    button.textContent = serviceRestartBusy ? '重启中…' : '重启服务';
+    // 同上：.qa 按钮保留图标，只换文字节点
+    const lbl = button.querySelector('.lbl');
+    if (lbl) lbl.textContent = serviceRestartBusy ? '重启中' : '重启';
+    else button.textContent = serviceRestartBusy ? '重启中…' : '重启服务';
     button.setAttribute('aria-busy', String(serviceRestartBusy));
   });
 }
@@ -2022,6 +2683,21 @@ function configuredProxyModeLabel(cfg) {
   if (tunOn && ebpfOn) return 'tun/ebpf';
   return tunOn ? 'tun' : ebpfOn ? 'ebpf' : '无';
 }
+// Tproxy 是否「真的在接管」。后端 status 里有两处相关字段：
+//   tproxy        : 模块设置项（"true" / "false"），只表示用户打开了开关
+//   tproxy_state  : 运行态短串 off | standby | pending | on:port=… | holding:port=…
+// 只看设置项会把「开了但规则还没装上」（standby/pending）也算成已接管；
+// 只看短串又会在热缓存里短暂回落成旧值。两个一起判才准：
+//   开启 → 设置项为 true 且短串已到 on:/holding:；
+//   关闭 → 设置项不是 true，或短串明确是 off。
+// （这段判据原先内联在 Tproxy 开关的轮询里，主页「接管方式」要用同一套，抽出来共用。）
+function tproxyReached(want, st) {
+  const stn = st || state.status || {};
+  const s = String(stn.tproxy_state || '');
+  if (want) return stn.tproxy === 'true' && (/^on:/.test(s) || /^holding:/.test(s));
+  return stn.tproxy !== 'true' || s === 'off';
+}
+
 function proxyModeLabel(st) {
   // clearDirty runs after writing, before restart ACK: old status must not undo the pending choice.
   if (proxyModeBusy && proxyModeTarget) return proxyModeTarget;
@@ -2033,8 +2709,13 @@ function proxyModeLabel(st) {
     return draft === '无' && (on(st?.tproxy) || st?.proxy_mode === 'tproxy') ? 'tproxy' : draft;
   }
   if (['tun', 'ebpf', 'tproxy', 'none'].includes(st?.proxy_mode)) return st.proxy_mode === 'none' ? '无' : st.proxy_mode;
-  if (st && on(st.tproxy)) return 'tproxy';
-  return configuredProxyModeLabel(state.cfg);
+  // TUN / eBPF 是 YAML 入站，Tproxy 是模块级 iptables 接管，两者互斥。
+  // 若 YAML 侧没有 tun/ebpf，而 Tproxy 确实在接管，就应选中 Tproxy ——
+  // 老写法只看 st.tproxy（模块设置项），开了但规则未就绪时也会误判成已接管。
+  const cfgMode = configuredProxyModeLabel(state.cfg);
+  if (cfgMode !== '无') return cfgMode;
+  if (tproxyReached(true, st)) return 'tproxy';
+  return cfgMode;
 }
 // 主页「代理模式」卡的按钮态必须随时可从当前护栏重算：
 // 卡片是在某一次渲染时按当时的 svcBusy / serviceRestartBusy / serviceRestartChain /
@@ -2166,6 +2847,86 @@ function dashboardProxyModeCard(st) {
   return box;
 }
 
+// 内核总开关：启停 mihomo 内核（无守护进程，不会自动拉起或停止）。
+// 主页的圆形总开关（blob-sw）与旧版 switchCtl 共用这一段：一个动作两处入口，
+// 逻辑（在途保护、乐观渲染、快照补位、静默窗、收尾校正）一个字都不分叉——
+// 否则「圆钮和列表开关行为不一致」这种事迟早出现。
+// 调用方负责在调用前做护栏检查与回弹（圆钮不需要回弹，它没有勾选态可回弹）。
+async function doToggleCore(v, el) {
+  if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { uiToast('操作正在进行，请稍候', 2200); return; }   // 在途再点：直接挡掉，不排队
+  if (v && !state.status?.[currentCoreKey() + '_exists']) {
+    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboard(el); return;
+  }
+  // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
+  // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
+  uiToast(v ? '正在启动内核…' : '正在停止内核…', 1800);
+  beginOpToast();
+  svcBusy = true;
+  // ★启停在途保护（与重启 cue 同一套）：作废在途旧回包 + 开静默窗 + 记乐观
+  //   目标态。空窗里旧状态/未起核回包与目标矛盾一律不收（gapReject），状态
+  //   卡片稳定停在目标面不再横跳；只有 start-json/stop-json 带回的权威结果
+  //   （action_rc）才翻面校正。
+  statusEpoch++;
+  opTargetRunning = v ? 1 : 0;
+  restartQuietUntil = Date.now() + 20000;
+  try {
+    // ★即时渲染：按下的瞬间就把服务状态翻到目标值并整卡重绘——运行状态、
+    //   说明文案、徽章同步响应，不再干等启停命令返回（实机启停 1~2 秒里界面
+    //   一直挂着旧状态，看起来像「面板慢」，其实动作早就完成了）。命令返回后
+    //   再用带回的权威状态校正；失败会自动翻回并 toast 原因（refreshStatus 内）。
+    if (state.status) {
+      state.status.running = v ? 1 : 0;
+      if (!v) {
+        state.status.pid = '';   // 停止：pid/时长立即回空态
+        state.status.uptime = '';
+        state.status.uptime_sec = 0;
+        upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
+      }
+      renderDashboard(el);
+    }
+    // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
+    // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
+    // 失效，把新内核的代理组立即拉上屏。
+    if (v) markCoreStarting();   // 启动宽限：代理页在控制器就绪前静默等待，不弹红字
+    invalidateProxyData();
+    // ★快照补位（仅启动）：并发一路轻量 res 探测，内核一活就把 pid/运行时长/
+    //  资源徽标立即上屏（详见 quickResPaint），不干等 start-json 整条返回。
+    const quick = v ? quickResPaint(el) : Promise.resolve();
+    const configToken = v ? captureServiceConfigToken() : null;
+    const actionStarted = performance.now();
+    const r = await cmdline(v ? 'start-json' : 'stop-json', { timeout: 75000 });
+    const ack = parseJsonLoose(r && r.stdout);
+    if (v) applyServiceConfigSnapshot(ack, configToken);
+    uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
+    await refreshStatus(false, false, r);
+    quick.catch(() => {});   // 补位循环自行退出；异常不外抛
+    // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
+    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
+    if (!failed && !!state.status?.running === !!v) {
+      toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
+    }
+    // 启动成功：内核刚就绪，补拉一次最新数据（延迟历史/选中项/可用性）。
+    // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
+    // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
+    if (!failed && v) refreshProxyDataSoft();
+  } catch (e) {
+    // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
+    // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
+    // 乐观面多挂 2.5 秒静默窗。
+    opTargetRunning = null;
+    restartQuietUntil = 0;
+    uiToast((v ? '启动失败：' : '停止失败：') + (e?.message || String(e)), 5000);
+    refreshStatus(false, false).catch(() => {});
+  } finally {
+    svcBusy = false;
+    // 权威结果已经 refreshStatus 落面：清目标、静默窗收短到 2.5s，让心跳把
+    // 延迟/资源照常对齐；失败翻回也走同一条收尾。
+    opTargetRunning = null;
+    restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
+    renderDashboard(el);
+  }
+}
+
 // Dashboard shows only the build identifier; full diagnostics remain available on tap.
 function compactCoreVersion(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim()
@@ -2182,6 +2943,46 @@ function showFullCoreVersion(source, version) {
     text: source + '\n' + version,
   }));
   setSheetFooter(h('button', { class: 'btn block', text: '关闭', onclick: close }));
+}
+
+// 运行态「液体波浪圆」路径 —— 与新 UI 原型逐点一致的花形。
+//
+// ★ 形状公式（拟合原型验证，最大误差 0.006px）：
+//     极坐标 r(θ) = 39.4 + 7.2 × (1 + cos(10θ)) / 2
+//   18 个尖角（θ 每 36° 一个 r=46.6），相邻尖角之间向内凹陷到 r=39.4。
+//   **不是** 18 个凸起的花瓣：那样每瓣都朝外鼓，整体读作一个圆；
+//   这里的观感是「尖角 + 内凹弧」的徽章，正是原型里那枚锯齿花形。
+//
+// ★ 必须用密集折线而不是平滑贝塞尔：
+//   早期用 Catmull-Rom 把 18 个采样点转成三次贝塞尔，曲线把尖角全摸圆了，
+//   渲染出来就是一块圆角方块（与原型对比图里最明显的差异）。
+//   相邻点间隔 2°（~1.4px），视觉上已平滑，但尖角得以保留。
+//
+// 点数固定为 180（半度一步取整为 2°，整圈 360°/2°），在模块加载时算一次。
+const WAVE_PATH = (() => {
+  const N = 180, R_MIN = 39.4, R_MAX = 46.6, LOBES = 10;
+  const pt = (i) => {
+    const th = (i / N) * Math.PI * 2;
+    const r = R_MIN + (R_MAX - R_MIN) * (1 + Math.cos(LOBES * th)) / 2;
+    return `${(50 + r * Math.cos(th)).toFixed(2)},${(50 + r * Math.sin(th)).toFixed(2)}`;
+  };
+  let d = `M${pt(0)}`;
+  for (let i = 1; i < N; i++) d += ` L${pt(i)}`;
+  return d + 'Z';
+})();
+
+// 当前内核的键与显示名。后端 status.core 只会是 official / jieluojun / liuran001
+// （空值兜底为 liuran001，与脚本 core_path 的选择逻辑一致）。
+// 早先工具页入口卡把键拼成了 'jueluojun'（少个 i），于是永远落到 liuran001 分支：
+// 真机上跑着 jieluojun 内核，卡片却写「liuran001 · 已安装 1 个本地版本」。
+// 抽成一处，主页状态卡与工具页入口卡共用，避免再各写一份字符串表。
+const CORE_LABELS = { official: 'MetaCubeX 官方', jieluojun: 'jieluojun', liuran001: 'liuran001' };
+function currentCoreKey(st) {
+  const c = (st || state.status || {}).core;
+  return c === 'official' || c === 'jieluojun' ? c : 'liuran001';
+}
+function currentCoreName(st) {
+  return CORE_LABELS[currentCoreKey(st)];
 }
 
 function renderDashboard(el) {
@@ -2220,8 +3021,8 @@ function renderDashboard(el) {
   const starting = !live && !!st.running;
   const running = live || starting;
   // 与脚本 core_path 同一套选择：official / jieluojun 之外（含空值）一律按 liuran001
-  const coreKey = st.core === 'official' || st.core === 'jieluojun' ? st.core : 'liuran001';
-  const coreName = { official: 'MetaCubeX 官方', jieluojun: 'jieluojun', liuran001: 'liuran001' }[coreKey];
+  const coreKey = currentCoreKey(st);
+  const coreName = currentCoreName(st);
   const curVer = st.current_ver || st[coreKey + '_ver'] || '';
   const coreInstalled = st[coreKey + '_exists'];
 
@@ -2232,116 +3033,187 @@ function renderDashboard(el) {
   // Inner（内核自身连接）与 Mixed/Socks/HTTP（lo 或局域网回注）都不算接管。
   const modeStatVal = h('div', { class: 'v', text: connectionModeTracker.getLabel(), dataset: { connectionProxyMode: '1' } });
 
-  // ------- 状态卡 -------
-  const hero = h('div', { class: 'card hero' });
-  hero.append(
-    h('div', { class: 'hero-heading' },
-      h('div', { class: 'hero-status-line' },
-        h('span', { class: 'hero-status-label', text: starting ? '启动中' : (running ? '运行中' : '已停止') }),
-        h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
-        running && st.pid ? badge('PID ' + st.pid, 'g') : null,
-        running && st.pid ? resBadge('cpu', st) : null,
-        running && st.pid ? resBadge('mem', st) : null),
-      h('button', {
-        type: 'button', class: 'hsub hero-version',
-        text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
-        title: curVer ? coreName + ' · ' + curVer : '',
-        disabled: !curVer,
-        'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
-        onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
-      })),
+  // ======== 状态卡（#hero）：波浪流背景 + 状态胶囊 + 圆形总开关 + 三枚 chips ========
+  // 与旧版差异（版式来源见示范站）：状态从「20px 粗体 + 三格统计」改成
+  //   「小胶囊（状态）+ 资源徽章行 + 三枚 chips」，把最大的视觉面积让给圆形总开关；
+  // 三格统计（代理模式/运行时长/混合端口）改为底部 chips，运行时长多分一点宽度。
+  const hero = h('div', { class: `card hero${running ? '' : ' stopped'}`, id: 'hero' });
 
-    h('div', { class: 'stats' },
-      h('div', { class: 'stat' }, h('div', { class: 'k', text: '代理模式' }), modeStatVal),
-      h('div', { class: 'stat stat-uptime' }, h('div', { class: 'k', text: '运行时长' }), h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
-      h('div', { class: 'stat' }, h('div', { class: 'k', text: '混合端口' }), h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') }))),
+  // 背景波浪流：两圈错速的竖向渐变条带，右侧 34% 宽 + 左侧遮罩淡出。
+  // 纯装饰，aria-hidden；内核停止时由 .stopped 降到 35% 透明度（不消失，保留质感）。
+  hero.append(h('div', { class: 'hero-stream', 'aria-hidden': 'true', html: `
+    <svg viewBox="0 0 240 200" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="stGrad1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0A7CFF" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#0A7CFF" stop-opacity="0.09"/>
+          <stop offset="100%" stop-color="#0A7CFF" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="stGrad2" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0A7CFF" stop-opacity="0"/>
+          <stop offset="50%" stop-color="#0A7CFF" stop-opacity="0.065"/>
+          <stop offset="100%" stop-color="#0A7CFF" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <g class="stream-track">
+        <path fill="url(#stGrad1)" d="M0,26 Q30,14 60,26 T120,26 T180,26 T240,26 T300,26 T360,26 L360,54 Q330,66 300,54 T240,54 T180,54 T120,54 T60,54 T0,54 Z"/>
+        <path fill="url(#stGrad1)" d="M0,114 Q30,102 60,114 T120,114 T180,114 T240,114 T300,114 T360,114 L360,144 Q330,156 300,144 T240,144 T180,144 T120,144 T60,144 T0,144 Z"/>
+      </g>
+      <g class="stream-track slow">
+        <path fill="url(#stGrad2)" d="M0,68 Q30,80 60,68 T120,68 T180,68 T240,68 T300,68 T360,68 L360,98 Q330,86 300,98 T240,98 T180,98 T120,98 T60,98 T0,98 Z"/>
+        <path fill="url(#stGrad2)" d="M0,158 Q30,170 60,158 T120,158 T180,158 T240,158 T300,158 T360,158 L360,186 Q330,174 300,186 T240,186 T180,186 T120,186 T60,186 T0,186 Z"/>
+      </g>
+    </svg>` }));
 
-    // 主开关：直接启停 mihomo 内核（无守护进程，不会自动拉起或停止）
-    h('div', { class: 'big-toggle' },
-      h('div', { class: 'lbl' }, '总开关', h('div', { style: 'font-size:12px;color:var(--text-3);font-weight:400', text: running ? '关闭停止代理与接管' : '开启启动 mihomo 内核' })),
-      (() => {
-        let sw;
-        sw = switchCtl(running, async (v) => {
-          if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { sw.querySelector('input').checked = !v; return; }   // 在途再点：弹回，不排队
-          if (v && !coreInstalled) { uiToast('请先到「内核」页下载内核', 3000); renderDashboard(el); return; }
-          // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
-          // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
-          uiToast(v ? '正在启动内核…' : '正在停止内核…', 1800);
-          beginOpToast();
-          svcBusy = true;
-          // ★启停在途保护（与重启 cue 同一套）：作废在途旧回包 + 开静默窗 + 记乐观
-          //   目标态。空窗里旧状态/未起核回包与目标矛盾一律不收（gapReject），状态
-          //   卡片稳定停在目标面不再横跳；只有 start-json/stop-json 带回的权威结果
-          //   （action_rc）才翻面校正。
-          statusEpoch++;
-          opTargetRunning = v ? 1 : 0;
-          restartQuietUntil = Date.now() + 20000;
-          try {
-            // ★即时渲染：按下的瞬间就把服务状态翻到目标值并整卡重绘——运行状态、
-            //   说明文案、徽章同步响应，不再干等启停命令返回（实机启停 1~2 秒里界面
-            //   一直挂着旧状态，看起来像「面板慢」，其实动作早就完成了）。命令返回后
-            //   再用带回的权威状态校正；失败会自动翻回并 toast 原因（refreshStatus 内）。
-            if (state.status) {
-              state.status.running = v ? 1 : 0;
-              if (!v) {
-                state.status.pid = '';   // 停止：pid/时长立即回空态
-                state.status.uptime = '';
-                state.status.uptime_sec = 0;
-                upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
-              }
-              renderDashboard(el);
-            }
-            // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
-            // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
-            // 失效，把新内核的代理组立即拉上屏。
-            if (v) markCoreStarting();   // 启动宽限：代理页在控制器就绪前静默等待，不弹红字
-            invalidateProxyData();
-            // ★快照补位（仅启动）：并发一路轻量 res 探测，内核一活就把 pid/运行时长/
-            //  资源徽标立即上屏（详见 quickResPaint），不干等 start-json 整条返回。
-            const quick = v ? quickResPaint(el) : Promise.resolve();
-            const configToken = v ? captureServiceConfigToken() : null;
-            const actionStarted = performance.now();
-            const r = await cmdline(v ? 'start-json' : 'stop-json', { timeout: 75000 });
-            const ack = parseJsonLoose(r && r.stdout);
-            if (v) applyServiceConfigSnapshot(ack, configToken);
-            uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
-            await refreshStatus(false, false, r);
-            quick.catch(() => {});   // 补位循环自行退出；异常不外抛
-            // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
-            const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
-            if (!failed && !!state.status?.running === !!v) {
-              toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
-            }
-            // 启动成功：内核刚就绪，补拉一次最新数据（延迟历史/选中项/可用性）。
-            // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
-            // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
-            if (!failed && v) refreshProxyDataSoft();
-          } catch (e) {
-            // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
-            // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
-            // 乐观面多挂 2.5 秒静默窗。
-            opTargetRunning = null;
-            restartQuietUntil = 0;
-            uiToast((v ? '启动失败：' : '停止失败：') + (e?.message || String(e)), 5000);
-            refreshStatus(false, false).catch(() => {});
-          } finally {
-            svcBusy = false;
-            // 权威结果已经 refreshStatus 落面：清目标、静默窗收短到 2.5s，让心跳把
-            // 延迟/资源照常对齐；失败翻回也走同一条收尾。
-            opTargetRunning = null;
-            restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
-            renderDashboard(el);
-          }
-        });
-        return sw;
-      })()),
-  );
+  // 状态胶囊：运行中（绿）/ 启动中 / 已停止（灰）。含一个会呼吸的小圆点。
+  const stPill = h('span', { class: `st-pill${running ? '' : ' off'}` },
+    h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
+    h('b', { text: starting ? '启动中' : (running ? '运行中' : '已停止') }));
+  // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
+  const bds = h('div', { class: 'bds' },
+    running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
+    running && st.pid ? resBadge('cpu', st) : null,
+    running && st.pid ? resBadge('mem', st) : null);
+  // 内核版本：胶囊行下方一行小字，点开看完整版本（原版式在状态行右侧，现在单独成行）
+  const verBtn = h('button', {
+    type: 'button', class: 'hsub hero-version',
+    text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
+    title: curVer ? coreName + ' · ' + curVer : '',
+    disabled: !curVer,
+    'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
+    onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
+  });
+
+  // 圆形总开关（液体波）：静止时是实心圆，开启时换成波浪圆并持续慢转。
+  // 开关与「总开关」语义一致：直接启停 mihomo 内核（无守护进程，不会自动拉起/停止）。
+  // 关闭态仍然可点（灰圆），点即启动——不再需要先找到别处的开关。
+  const blobBtn = h('button', {
+    type: 'button', class: `blob-sw${running ? ' on' : ' off'}`,
+    'aria-label': running ? '关闭内核' : '启动内核',
+    'aria-pressed': String(running),
+  },
+    h('div', { class: 'shape-box', 'aria-hidden': 'true', html: `
+      <svg class="bg-svg" viewBox="0 0 100 100">
+        <circle class="circle-path" cx="50" cy="50" r="44"/>
+        <path class="wave-path" d="__WAVE__"/>
+      </svg>` }),
+    h('span', { class: 'ic', 'aria-hidden': 'true', html: running
+      // 运行中：双竖线（暂停语义）；停止：播放三角
+      ? '<svg viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.8" height="14" rx="1.6"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.6"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M8.5 5.6a1.4 1.4 0 0 1 2.1-1.2l8.2 5.4a1.4 1.4 0 0 1 0 2.4l-8.2 5.4a1.4 1.4 0 0 1-2.1-1.2z"/></svg>' }));
+  blobBtn.querySelector('.wave-path').setAttribute('d', WAVE_PATH);
+
+  // 点击 = 走与旧版总开关完全相同的启停流程（把 checked 语义换成目标值 v）。
+  // 这里只接管「按下」：真正启停成功后 renderDashboard 会重建整卡，按钮状态随之刷新。
+  blobBtn.addEventListener('click', () => {
+    if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) {
+      uiToast(dashboardProxyModeGuardMessage() || '操作正在进行，请稍候', 2600); return;
+    }
+    const v = !running;
+    if (v && !coreInstalled) { uiToast('请先到「工具 → 内核」下载内核', 3000); return; }
+    void doToggleCore(v, el);
+  });
+
+  hero.append(h('div', { class: 'hero-top' },
+    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds, verBtn),
+    blobBtn,
+  ));
+
+  // ======== 国内 / 国外出口 IP 信息卡 ========
+  const exitIpCard = h('div', { class: 'card std-h egress-ip-card' });
+  {
+    const cachedPair = egressNeedsRefresh ? null : lastEgress;
+    const makeRow = (key, label) => {
+      const info = cachedPair && cachedPair[key];
+      return h('div', { class: 'egress-row', dataset: { egress: key } },
+        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
+          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
+        h('div', { class: 'egress-detail-line' },
+          marqueeText([info?.isp, info?.region].filter(Boolean).join(' ') || '—', 'egress-detail')));
+    };
+    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
+      html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
+    rf.addEventListener('click', async () => {
+      if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
+      rf.disabled = true; rf.classList.add('spin');
+      try {
+        const ok = await refreshDashboardEgress(true);
+        uiToast(ok ? '出口 IP 已刷新' : '获取出口 IP 失败', ok ? 1800 : 3000);
+      } finally { rf.disabled = false; rf.classList.remove('spin'); }
+    });
+    exitIpCard.append(h('div', { class: 'egress-layout' },
+      h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
+      rf));
+    exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
+    if (running && !DEMO) setTimeout(() => {
+      if (exitIpCard.isConnected) void refreshDashboardEgress();
+    }, 500);
+  }
+
+  // ======== 实时流量卡（.lead 版式 + sparkline）========
+  // 数值来自设备侧 `net-speed`（/proc/net/dev 差分），与主页心跳同频刷新（见 paintNetSpeed）。
+  // sparkline 保留最近 24 个采样点，画成面积 + 折线（与示范站同款）。内核未运行时
+  // 不给假波形：数字与曲线一起停住，并在标签上说明。
+  const trafficCard = h('div', { class: 'card std-h' });
+  {
+    const dnEl = h('b', { text: '0.00' });
+    const upEl = h('b', { text: '0.0' });
+    // 标签值直接建成元素引用（不用 index 去猜）：三个 tag 的文本各自由 paint 写入。
+    const tagTotal = h('span', { class: 'tag', text: '累计 —' });
+    const tagDown = h('span', { class: 'tag', text: '下载 —' });
+    const tagUp = h('span', { class: 'tag', text: '上传 —' });
+    const tagConns = h('button', { type: 'button', class: 'tag traffic-connections', text: '连接 —', onclick: () => { void openDashboardConnections(); } });
+    const tags = h('div', { class: 'tags' }, tagTotal, tagDown, tagUp);
+    const svg = h('div', { class: 'sv', 'aria-hidden': 'true', html:
+      '<svg viewBox="0 0 100 36" preserveAspectRatio="none">'
+      + '<defs><linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">'
+      + '<stop offset="0" stop-color="#0A7CFF" stop-opacity=".35"/>'
+      + '<stop offset="1" stop-color="#0A7CFF" stop-opacity="0"/>'
+      + '</linearGradient></defs>'
+      + '<path class="spark-area" fill="url(#sparkGrad)"/>'
+      + '<path class="spark-line" fill="none" stroke="#0A7CFF" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+      + '</svg>' });
+    trafficCard.append(h('div', { class: 'lead' },
+      h('div', { class: 'm' },
+        h('div', { class: 'traffic-title-row' },
+          h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }), tagConns),
+        h('div', { class: 'spd' },
+          h('span', { class: 'dn' }, dnEl, 'B/s'),
+          h('span', {}, upEl, 'B/s'),
+          svg),
+        tags)));
+    // 把最新读数画上去（初始用缓存值，避免重绘后曲线闪空）。
+    // trafficRefs 是模块级的「当前页引用」，重绘时整体换掉：旧卡的 DOM 已被替换，
+    // 定时器下一拍自然写新卡，不需要做解绑（isConnected 兜底）。
+    trafficRefs = { dnEl, upEl, tagTotal, tagDown, tagUp, tagConns, svg };
+    paintTrafficCard(trafficRefs);
+    // 不进主页也先把采样环挂起来（内部按 current/可见性自行让路）；内核未运行时不采样。
+    if (running) startNetLoop(); else stopNetLoop();
+  }
+
+  // 三枚 chips：运行时长 / 混合端口 / 代理模式（原「三格统计」的字段，一个不少）
+  hero.append(h('div', { class: 'chips' },
+    h('div', { class: 'chip chip-uptime' },
+      h('div', { class: 'k', text: '运行时长' }),
+      h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
+    h('div', { class: 'chip' },
+      h('div', { class: 'k', text: '混合端口' }),
+      h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') })),
+    h('div', { class: 'chip' },
+      h('div', { class: 'k', text: '代理模式' }),
+      modeStatVal),
+  ));
+
+  // 统计卡渲染完立即填一次运行时长与 CPU/内存（后续由 1 秒心跳 + 5 秒状态心跳接管）
+  requestAnimationFrame(() => { paintUptime(); paintResources(); });
   // 统计卡渲染完立即填一次运行时长与 CPU/内存（后续由 1 秒心跳 + 5 秒状态心跳接管）
   requestAnimationFrame(() => { paintUptime(); paintResources(); });
 
-  // ------- 模式切换（仅通过外部面板控制 API，不写配置、不重载内核）-------
+  // ------- 模式卡：一行运行模式 + 一行接管方式（同一张卡，.mr 行版式）-------
+  // 旧版是两张独立卡片，各自带卡头标题；新 UI 把「同一类开关」并到一张卡的 .mr 行里，
+  // 标签在左（58px 定宽）、分段控件占满剩余宽度。字段与交互逻辑完全沿用旧版：
+  // 运行模式走控制器 API（PATCH /configs），接管方式走配置草稿 + 重启。
   const modeCard = card();
-  modeCard.append(h('div', { class: 'card-head' }, h('h3', { text: '运行模式' })));
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
   let curMode = st.mode || state.cfg.mode || 'rule';
@@ -2411,44 +3283,64 @@ function renderDashboard(el) {
     b.addEventListener('click', () => doSwitchMode(v, b));
     return b;
   });
-  modeCard.append(h('div', { class: 'seg', style: 'width:100%;display:flex' }, modeBtns));
-  // 运行模式卡置顶：这是主页上最常按的控件（改模式），放在最上面不用滚；
-  // 状态卡（运行态/版本/端口/总开关）退到第二张。两者都建好后一起挂载，
-  // paintUptime 的 requestAnimationFrame 在挂载之后才跑，取不到元素的问题不存在。
-  el.append(modeCard, hero, dashboardProxyModeCard(st));
+  const modeSeg = h('div', { class: 'seg', style: 'width:100%;display:flex' }, modeBtns);
+  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
+  // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
+  // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
+  const pmCard = dashboardProxyModeCard(st);
+  const pmSeg = pmCard.querySelector('.seg');
+  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
+  // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
+  // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
+  const syncSegs = () => { segSync(pmSeg); };
+  requestAnimationFrame(() => requestAnimationFrame(syncSegs));
+  // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
+  // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
+  // 取不到元素的问题不存在。
+  el.append(hero, exitIpCard, trafficCard, modeCard);
+  // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
+  // 这样首次采样被页面切换/滚动让路时不会露出初始化的 0.00 假数据。
+  paintTrafficCard(trafficRefs);
   void connectionModeTracker.refresh();
 
   // ------- 快捷操作 -------
-  el.append(groupTitle('快捷操作'));
   const act = card();
-  const btn = (text, cls, fn) => h('button', { class: `btn ${cls || ''}`, text, onclick: fn });
-  // keep2：窄屏下也保持两列（普通 btn-grid 在 <520px 会被降级为单列）。
-  // 排列顺序即 DOM 顺序：重启+校验 一行，更新订阅+外部面板 一行。
-  act.append(h('div', { class: 'btn-grid keep2' },
-    h('button', {
-      class: 'btn', 'data-service-restart': '1',
-      text: serviceRestartBusy ? '重启中…' : '重启服务',
-      disabled: serviceRestartBusy, 'aria-busy': String(serviceRestartBusy),
-      onclick: restartDashboardService,
+  // 四键等分（.qa）：图标 + 两字短标签。比原来的两列大按钮省一半高度，
+  // 也把「这一页最常用的四个动作」压在一眼里（示范站的排法）。
+  // 文案保持两字是有意的：四列在 360px 窄屏上每格只有 ~76px，三字会被压断行。
+  const qaBtn = (label, iconSvg, fn, opts = {}) => h('button', {
+    type: 'button', class: opts.cls || '', title: opts.title || label,
+    'aria-label': opts.title || label,
+    disabled: !!opts.disabled, 'aria-busy': opts.busy ? 'true' : null,
+    dataset: opts.dataset || {},
+    onclick: fn,
+  }, h('span', { html: iconSvg, 'aria-hidden': 'true' }), h('span', { class: 'lbl', text: label }));
+  const icon = {
+    restart: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+    update: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
+    panel: '<svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  };
+  act.append(h('div', { class: 'qa' },
+    qaBtn(serviceRestartBusy ? '重启中' : '重启', icon.restart, restartDashboardService, {
+      disabled: serviceRestartBusy, busy: serviceRestartBusy,
+      title: serviceRestartBusy ? '重启中…' : '重启模块服务', dataset: { serviceRestart: '1' },
     }),
-    h('button', {
-      class: 'btn', 'data-config-test': '1',
-      text: configTestBusy ? '校验中…' : '校验配置',
-      disabled: configTestBusy, 'aria-busy': String(configTestBusy),
-      onclick: checkDashboardConfig,
+    qaBtn(configTestBusy ? '校验中' : '校验', icon.check, checkDashboardConfig, {
+      disabled: configTestBusy, busy: configTestBusy,
+      title: configTestBusy ? '校验中…' : '校验配置', dataset: { configTest: '1' },
     }),
-    btn('更新订阅', '', async () => {
+    qaBtn('订阅', icon.update, async () => {
       if (!running) { uiToast('内核未运行'); return; }
       showUpdateAllProviders();
-    }),
+    }, { title: '更新所有订阅' }),
     // 内嵌打开：WebUI 不导航，返回时主页原地还在（不再整页重载）。
     // 内核运行时外部面板会自动下载（metacubexd），层内另有「新窗口」可开真标签页。
-    btn('外部面板', '', () => openExternalPanel(st)),
+    qaBtn('面板', icon.panel, () => openExternalPanel(st), { title: '打开外部面板' }),
   ));
   el.append(act);
 
   // ------- 日志 -------
-  el.append(groupTitle('运行日志'));
   const logCard = card();
   const logBox = h('pre', { class: 'logbox dashboard-logbox', text: '日志加载中…' });
   let lastLogText = '';       // 上次渲染的文本，用于跳过无变化的重绘
@@ -2566,7 +3458,8 @@ function renderDashboard(el) {
 // 两张大卡的展开状态：默认收起 —— 锚点面板会按锚点数量摊很长、浏览器访问卡的地址列表 +
 // 二维码占地也不小，默认收起工具页才一眼扫得完。存模块级变量而不是 DOM 上：工具页仍有
 // 整页重建的路径（内容代数变化），状态挂 DOM 会被重建冲掉，用户展开一次就自己合上了。
-let toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
+let toolsCoreOpen = false, toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
+let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = false;
 
 // ================= 配置源码弹层（顶栏「配置源码」按钮） =================
 // 源码编辑器从「工具页里的一张折叠卡」提为全局单例：DOM 只建一次，反复开关弹层不丢
@@ -2615,10 +3508,13 @@ function syncSrcEditor() {
   const { area, checkValid, syncGutter } = srcEditor;
   if (area.value !== sourceAreaValue()) {
     const top = area.scrollTop, left = area.scrollLeft;
+    if (srcEditor.recordUndo) srcEditor.recordUndo(area.value);
     area.value = state.raw;
+    if (srcEditor.setUndoCurrent) srcEditor.setUndoCurrent(area.value);
     area.scrollTop = top; area.scrollLeft = left;
   }
   checkValid(); syncGutter(true);
+  if (srcEditor.syncUndo) srcEditor.syncUndo();
 }
 
 // 配置文件诊断：三方对比「①面板内存 ②桥接实时读取 ③设备端磁盘」，
@@ -2725,7 +3621,7 @@ function ensureSrcEditor() {
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
-    validBadge.textContent = state.cfgError ? 'YAML 错误' : 'YAML 合法';
+    validBadge.textContent = state.cfgError ? 'YAML 错误' : 'YAML 合规';
     validBadge.title = state.cfgError || '';
   };
   // 行号同步：行数只在内容变化时重算；滚动路径 O(1) 仅跟 scrollTop。
@@ -2742,7 +3638,14 @@ function ensureSrcEditor() {
   // 重挂后放回去 —— 关掉再打开仍停在刚才看的那一行。
   let lastTop = 0;
   // 全局草稿接口保留输入中的文本；160ms 合并校验，点别处/保存时同步完成校验。
-  area.addEventListener('input', () => { editConfigSource(area.value); syncGutter(true); });
+  area.addEventListener('input', () => {
+    if (!undoGroupTimer) recordUndo(lastUndoValue, lastUndoSelection);
+    clearTimeout(undoGroupTimer);
+    undoGroupTimer = setTimeout(() => { undoGroupTimer = 0; }, 650);
+    lastUndoValue = area.value;
+    rememberUndoSelection();
+    editConfigSource(area.value); syncGutter(true); if (srcEditor.syncUndo) srcEditor.syncUndo();
+  });
   area.addEventListener('change', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
@@ -2750,6 +3653,18 @@ function ensureSrcEditor() {
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
+  const cleanUndoBaseline = state.dirty ? null : area.value;
+  const undoHistory = [];
+  let lastUndoValue = area.value, undoGroupTimer = 0;
+  let lastUndoSelection = { start: area.selectionStart || 0, end: area.selectionEnd || 0, top: area.scrollTop, left: area.scrollLeft };
+  const currentUndoSelection = () => ({ start: area.selectionStart || 0, end: area.selectionEnd || 0, top: area.scrollTop, left: area.scrollLeft });
+  const rememberUndoSelection = () => { lastUndoSelection = currentUndoSelection(); };
+  const recordUndo = (previous, selection = currentUndoSelection()) => {
+    if (!undoHistory.length || undoHistory[undoHistory.length - 1].value !== previous)
+      undoHistory.push({ value: previous, ...selection });
+    if (undoHistory.length > 100) undoHistory.shift();
+  };
+  ['select', 'keyup', 'click', 'touchend'].forEach(type => area.addEventListener(type, rememberUndoSelection));
   syncGutter(true);
 
   // 整理字段顺序 / 上传配置文件
@@ -2779,7 +3694,8 @@ function ensureSrcEditor() {
           uiToast('整理后验证失败：' + verifyErr, 4000);
           return;
         }
-        area.value = tidied;
+        recordUndo(area.value); clearTimeout(undoGroupTimer); undoGroupTimer = 0;
+        area.value = tidied; lastUndoValue = tidied;
         editConfigSource(tidied);
         syncGutter(true);
         uiToast('✅ 已按官方规范整理配置字段顺序', 2600);
@@ -2788,6 +3704,32 @@ function ensureSrcEditor() {
       }
     }
   });
+
+  const undoBtn = h('button', {
+    class: 'btn sm circle', title: '回退上一步修改', 'aria-label': '回退上一步修改', hidden: true,
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M5.6 13a8 8 0 1 0 2.1-6L3 12"/></svg>',
+    onclick: () => {
+      clearTimeout(undoGroupTimer); undoGroupTimer = 0;
+      const previous = undoHistory.pop();
+      if (!previous) return;
+      area.value = previous.value; lastUndoValue = previous.value;
+      if (cleanUndoBaseline != null && previous.value === cleanUndoBaseline) {
+        applyConfigText(previous.value);
+        undoHistory.length = 0;
+      } else {
+        editConfigSource(previous.value); flushConfigSource();
+      }
+      try { area.focus({ preventScroll: true }); } catch (_) { area.focus(); }
+      const start = Math.max(0, Math.min(previous.start, area.value.length));
+      const end = Math.max(start, Math.min(previous.end, area.value.length));
+      area.setSelectionRange(start, end);
+      area.scrollTop = previous.top; area.scrollLeft = previous.left;
+      rememberUndoSelection();
+      syncGutter(true); syncUndo();
+      uiToast('已回退上一步修改');
+    }
+  });
+  const syncUndo = () => { undoBtn.hidden = undoHistory.length === 0; };
 
   const upBtn = h('button', {
     class: 'btn sm circle', title: '上传配置文件', 'aria-label': '上传配置文件',
@@ -2869,6 +3811,8 @@ function ensureSrcEditor() {
     const reload = async () => {
       await loadConfig();
       syncSrcEditor();
+      undoHistory.length = 0; lastUndoValue = area.value;
+      syncUndo();
       // loadConfig 只更新配置模型；当前配置页的 DOM 需要就地重绘，否则仍显示旧值，
       // 直到用户切换页面触发重新渲染才会同步。
       rerenderCurrent();
@@ -2882,12 +3826,13 @@ function ensureSrcEditor() {
   const saveBtn = h('button', { class: 'btn pri', text: '💾 保存配置', onclick: async () => {
     flushSrcEditor(); flushConfigSource();
     await saveConfig();      // 与顶部保存共用：备份、写入失败保留草稿、热重载询问
+    if (!state.dirty) { undoHistory.length = 0; lastUndoValue = area.value; syncUndo(); }
     // 保存流程可能弹出「热重载」确认（别的弹层占着 sheet）；只有没被占时才把源码弹层放回去。
     if (!sheetBusy()) openSourceSheet();
   } });
 
   const tools = h('div', { class: 'src-tools' },
-    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -2944,7 +3889,7 @@ function ensureSrcEditor() {
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
-  srcEditor = { area, gutter, editorBox, tools, validBadge, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
   // 源码弹层里改配置：弹层后面的配置子页（代理集合 / 代理组 / 规则…）也要跟着刷新。
@@ -3011,6 +3956,32 @@ const syncToggleBtn = (btn, isOpen) => syncCollapseButton(btn, isOpen);
 
 PAGE_RENDER['page-tools'] = renderTools;
 
+// 工具页「内核管理」折叠卡：与锚点管理、面板服务使用同一套卡头和展开交互。
+// 内核管理页只在展开时渲染，收起后保留内容，避免重复刷新时打断下载等进行中操作。
+function coreManagementCard() {
+  const c = card();
+  c.classList.add('core-management-card');
+  const body = h('div', {});
+  body.hidden = !toolsCoreOpen;
+  let toggleBtn;
+  const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理' }),
+    (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
+  const setCoreOpen = open => {
+    toolsCoreOpen = !!open;
+    head.style.marginBottom = toolsCoreOpen ? '' : '0';
+    syncToggleBtn(toggleBtn, toolsCoreOpen);
+    animateDynamicCollapseBody(body, toolsCoreOpen, () => {
+      const content = body._collapseInner || body;
+      if (toolsCoreOpen && !content.childElementCount) renderCore(content);
+    });
+  };
+  head.style.marginBottom = toolsCoreOpen ? '' : '0';
+  c.append(head, body);
+  bindCollapsibleCard(c, head, body, toggleBtn, () => setCoreOpen(!toolsCoreOpen));
+  if (toolsCoreOpen) renderCore(body);
+  return c;
+}
+
 function renderTools(el) {
   // 工具页缓存：首次构建后秒开，后续切回不再重建长列表/编辑器/二维码
   // raw 引用 + 版本 + 远程态 任一变化才重建
@@ -3018,10 +3989,12 @@ function renderTools(el) {
   // 源码编辑器已搬进顶栏弹层（全局单例），本页不再镜像 state.raw：草稿变化只需
   // syncToolsDraft 就地刷新锚点面板，不必整页重建（省掉每次改配置后的整页重排）。
   if (el._toolsSig === _sig && el.childElementCount > 0 && !el._toolsForce) {
-    // 轻量刷新：面板服务卡片内容按需单次取回，切回时无需重建
+    // 轻量刷新：切回工具页时重新读取备份列表，包含刚保存生成的自动备份。
+    if (el._reloadBackupList) void el._reloadBackupList();
     return;
   }
   if (el._toolsUnsub) el._toolsUnsub();
+  if (el._backupSavedUnsub) el._backupSavedUnsub();
   el._toolsSig = _sig;
   el._toolsForce = false;
   el.innerHTML = '';
@@ -3049,22 +4022,25 @@ function renderTools(el) {
   const anchorCount = h('h3', { class: 'anchor-count', text: '— 个锚点' });
   const anchorCreateBtn = h('button', { type: 'button', class: 'btn sm pri', text: '＋ 新建锚点', onclick: () => openCreateSheet() });
   const anchorToolbar = h('div', { class: 'card-head anchor-toolbar' }, anchorCount, anchorCreateBtn);
-  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点面板' }), anchorToggleBtn);
+  const anchorHead = h('div', { class: 'card-head' }, h('h3', { text: '锚点管理' }), anchorToggleBtn);
   anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
   anchorCard.append(anchorHead, anchorBody);
   const setAnchorOpen = (v) => {
     toolsAnchorOpen = !!v;
     syncToggleBtn(anchorToggleBtn, toolsAnchorOpen);   // 文案/aria 立即翻
-    anchorBody.hidden = !toolsAnchorOpen;              // 卡体显隐瞬时生效，不碰按钮节点
     anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
-    // 锚点扫描是重活：延后两帧等按压动画画出来再跑；只渲卡体
-    if (toolsAnchorOpen) requestAnimationFrame(() => requestAnimationFrame(() => renderKeepScroll(renderAnchorBody)));
+    if (toolsAnchorOpen) {
+      // 先让按钮反馈落帧，再扫描 YAML 并从当前高度动画展开。
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (toolsAnchorOpen) animateDynamicCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
+      }));
+    } else animateDynamicCollapseBody(anchorBody, false);
   };
   bindCollapsibleCard(anchorCard, anchorHead, anchorBody, anchorToggleBtn, () => setAnchorOpen(!toolsAnchorOpen));
   const renderAnchorBody = () => {
     anchorCreateFn = null;   // 校验失败时禁用新建，避免使用旧渲染的创建入口
     if (!toolsAnchorOpen) return;   // 收起不扫锚点（scanAnchorGraph 要整份解析 YAML）
-    const body = anchorBody;
+    const body = anchorBody._collapseInner || anchorBody;
     body.innerHTML = '';
     body.append(anchorToolbar);
     anchorCreateBtn.disabled = !!state.cfgError;
@@ -3082,7 +4058,10 @@ function renderTools(el) {
     };
     const actBtn = (text, fn, title) => h('button', { class: 'btn sm', text, title: title || '', style: 'padding:3px 8px;font-size:12px', onclick: (ev) => { ev.stopPropagation(); fn(); } });
     // 只更新源码/锚点区域，不销毁 textarea 或整页 DOM，避免丢焦点/滚动位置。
-    const afterOp = () => syncToolsDraft();
+    const afterOp = () => {
+      syncToolsDraft();
+      if (toolsAnchorOpen && anchorBody.isConnected) animateDynamicCollapseBody(anchorBody, true);
+    };
     // 取锚点定义所在的整块（定义行 + 所有缩进更深的子行；序列项从 '- ' 那行起算）
     const blockRange = (txt, ln, name = null) => {
       const ls = txt.split(/\r?\n/), offsets = [0];
@@ -3531,6 +4510,7 @@ function renderTools(el) {
           [...seg.children].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
         }
       }) : null;
+      if (seg) seg.classList.add('anchor-mode-seg');
       // 初始显示状态必须显式设定：可视化模式隐藏文本区、纯文本模式隐藏（空的）可视化区。
       // 此前漏设 → 弹层一打开文本框就裸露在可视化区下方，切到「文本」再切回才消失。
       if (seg) tBox.hidden = true; else vWrap.hidden = true;
@@ -3585,6 +4565,7 @@ function renderTools(el) {
       const tBox = h('div', { style: 'margin-top:12px' }, tTa);
       const seg = viz ? segCtl([['visual', '可视化'], ['text', '文本']], 'visual',
         (v) => { vBox.hidden = v !== 'visual'; tBox.hidden = v !== 'text'; }) : null;
+      if (seg) seg.classList.add('anchor-mode-seg');
       // 初始显示状态与定义块弹层同理：可视化模式隐藏文本区，纯文本模式隐藏可视化区
       if (seg) tBox.hidden = true; else vBox.hidden = true;
       const close = openSheet(`编辑引用行 L${r.line}`,
@@ -3728,12 +4709,11 @@ function renderTools(el) {
       body.append(h('div', { class: 'empty', text: '配置里还没有 YAML 锚点；点「＋ 新建锚点」建顶层定义块，或去各面板编辑器的「YAML 锚点」区配继承/引用' }));
     }
     graph.anchors.forEach(a => {
-      const refRows = a.refs.slice(0, 6).map(r => h('div', { class: 'anc-ref' },
+      const refRows = a.refs.map(r => h('div', { class: 'anc-ref' },
         h('span', { class: 'anc-ref-kind', text: r.merge ? '继承' : '引用' }),
         h('span', { class: 'anc-ref-path', text: r.path, title: r.path, onclick: () => jumpTo(r.line) }),
         h('span', { class: 'anc-ln', text: 'L' + r.line, onclick: () => jumpTo(r.line) }),
         h('button', { class: 'anc-mini', text: '编辑', title: '编辑这一行引用（可视化/文本）', onclick: (ev) => { ev.stopPropagation(); refEditSheet(a, r); } })));
-      if (a.refs.length > 6) refRows.push(h('div', { class: 'anc-more', text: `… 共 ${a.refs.length} 处引用` }));
       body.append(h('div', { class: 'anc-item' },
         h('div', { class: 'anc-head' },
           h('code', { class: 'anc-name', text: '&' + a.name, title: '&' + a.name }),
@@ -3828,32 +4808,94 @@ function renderTools(el) {
     syncSrcEditor();                                          // 源码弹层（全局单例）跟草稿对齐
     if (toolsAnchorOpen) renderKeepScroll(renderAnchorBody);   // 收起时不白扫锚点
   };
-  el.append(groupTitle('锚点可视化（YAML &定义 / *引用）'), anchorCard);
+  // 内核管理展开后直接在本卡内显示完整管理页面，不再跳转子页。
+  el.append(coreManagementCard());
+  el.append(anchorCard);
   el._toolsUnsub = onConfigDraftChange(syncToolsDraft);
   syncToolsDraft();
 
   // 浏览器 / 热点共享设备访问
-  el.append(groupTitle('面板服务（本机 / 远程访问）'));
   el.append(webAccessCard());
 
-  // 网络匹配
-  el.append(groupTitle('网络匹配'));
+  // 配置备份、操作耗时、界面日志：卡片展开时现读数据，确保每次打开都是最新结果。
+  const makeLiveToolsCard = (title, isOpen, setOpen, loadLatest) => {
+    const c = card(), body = h('div', {});
+    let liveRefreshTimer = 0;
+    let liveRefreshBusy = false;
+    const stopLiveRefresh = () => { if (liveRefreshTimer) { clearInterval(liveRefreshTimer); liveRefreshTimer = 0; } };
+    const startLiveRefresh = () => {
+      stopLiveRefresh();
+      liveRefreshTimer = setInterval(async () => {
+        if (!isOpen() || liveRefreshBusy || document.hidden) return;
+        liveRefreshBusy = true;
+        try { await loadLatest(); } catch (_) {} finally { liveRefreshBusy = false; }
+      }, title === '操作耗时' ? 2000 : 3000);
+    };
+    body.hidden = !isOpen();
+    const toggle = cardToggle(isOpen(), () => setCardOpen(!isOpen()));
+    const head = h('div', { class: 'card-head' }, h('h3', { text: title }), toggle);
+    const setCardOpen = open => {
+      setOpen(!!open);
+      head.style.marginBottom = open ? '' : '0';
+      syncToggleBtn(toggle, !!open);
+      if (open) {
+        stopLiveRefresh();
+        // 先立即挂载内容，再用内容驱动的折叠动画；磁盘读取完成后高度随内容自然变化，
+        // 不预先测量占位高度，避免异步更新后裁切。
+        animateDynamicCollapseBody(body, true);
+        void loadLatest().finally(() => { if (isOpen()) startLiveRefresh(); });
+      } else {
+        animateDynamicCollapseBody(body, false);
+        stopLiveRefresh();
+      }
+    };
+    head.style.marginBottom = isOpen() ? '' : '0';
+    c.append(head, body);
+    bindCollapsibleCard(c, head, body, toggle, () => setCardOpen(!isOpen()));
+    return { card: c, body };
+  };
+  // 网络匹配与备份恢复卡片
   el.append(netMatchCard());
-
-  // 备份恢复
-  el.append(groupTitle('备份'));
   const bk = card();
-  const bkListBox = h('div', { class: 'logbox', style: 'max-height:160px', text: '点击「加载列表」查看自动备份…' });
-  const loadBkBtn = h('button', { class: 'btn sm', text: '加载列表', onclick: async () => {
-    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null | head -20`);
-    bkListBox.textContent = r.stdout.trim() || '暂无备份（首次保存配置时会自动创建）';
+  const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '正在加载备份列表…' });
+  const isBackupName = name => /^(?:(?:自动|手动)备份|config)-\d{8}-\d{6}\.yaml$/.test(name);
+  const restoreBackupFile = name => {
+    if (!isBackupName(name)) { uiToast('备份文件名无效', 3000); return; }
+    confirmSheet('恢复备份',
+      `用「${name}」替换当前草稿？面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用。`, '恢复', async () => {
+        const r = await shell(`cat ${shq(`${WORKDIR}/backup/${name}`)}`);
+        if (r.errno !== 0 || !(r.stdout || '').trim()) { uiToast('备份读取失败或内容为空', 3000); return; }
+        if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('备份已加入草稿，点顶部「保存」应用；服务运行中将重启');
+      });
+  };
+  const loadBackupList = async () => {
+    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null`);
+    const files = String(r.stdout || '').split(/\r?\n/).map(x => x.trim()).filter(isBackupName);
+    bkListBox.replaceChildren(...(files.length ? files.map(name => h('div', { class: 'backup-row' },
+      h('code', { text: name }),
+      h('div', { class: 'backup-row-actions' },
+        h('button', { class: 'btn sm ok', text: '恢复', title: `恢复 ${name}`, onclick: () => restoreBackupFile(name) }),
+        h('button', { class: 'btn sm danger', text: '删除', title: `删除 ${name}`, onclick: () => confirmSheet('删除备份', `确定删除「${name}」？此操作不可撤销。`, '删除', async () => {
+          const del = await shell(`rm -f ${shq(`${WORKDIR}/backup/${name}`)}`);
+          if (del.errno !== 0) { uiToast('删除备份失败', 3000); return; }
+          uiToast('备份已删除'); await loadBackupList();
+        }, '取消', true) }))))
+      : [h('span', { text: '暂无备份（首次保存配置时会自动创建）' })]));
+  };
+  const manualBackupBtn = h('button', { class: 'btn sm', text: '备份', onclick: async () => {
+    manualBackupBtn.disabled = true;
+    try {
+      const r = await shell(`mkdir -p ${shq(`${WORKDIR}/backup`)} && stamp=$(date +%Y%m%d-%H%M%S) && cp ${shq(CONFIG_PATH)} ${shq(`${WORKDIR}/backup/手动备份-`)}"$stamp".yaml`);
+      if (r.errno !== 0) { uiToast('手动备份失败：' + (r.stderr || '读取当前配置失败'), 3600); return; }
+      uiToast('手动备份已创建'); await loadBackupList();
+    } finally { manualBackupBtn.disabled = false; }
   } });
-  const bkRestore = h('button', { class: 'btn sm ok', text: '恢复最新备份', onclick: () => confirmSheet('恢复备份',
-    '用最新备份替换当前草稿？面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用。', '恢复', async () => {
-      const r = await shell(`f=$(ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | head -1); [ -n "$f" ] && cat "$f"`);
-      if (r.errno !== 0 || !(r.stdout || '').trim()) { uiToast('没有可恢复的备份', 3000); return; }
-      if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('备份已加入草稿，点顶部「保存」应用；服务运行中将重启');
-    }) });
+  const bkRestore = h('button', { class: 'btn sm ok', text: '恢复最新备份', onclick: async () => {
+    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null`);
+    const latest = String(r.stdout || '').split(/\r?\n/).map(x => x.trim()).find(isBackupName);
+    if (latest) restoreBackupFile(latest);
+    else uiToast('没有可恢复的备份', 3000);
+  } });
   const DEFAULT_CFG = `${MODDIR}/data/config.yaml`;
   const bkDefault = h('button', { class: 'btn sm', text: '恢复默认配置', onclick: () => confirmSheet('恢复默认配置',
     '用模块内置默认配置替换当前草稿？现有节点 / 规则 / 订阅将被替换。\n面板和源码立即更新，点顶部「保存」才覆盖文件；服务运行中将重启应用，保存前可点「放弃」撤回。',
@@ -3864,26 +4906,38 @@ function renderTools(el) {
       }
       if (applyConfigDraft(r.stdout, { resetTransparentMode: true })) uiToast('默认配置已加入草稿，点顶部「保存」应用；服务运行中将重启');
     }, '取消', true) });
-  bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, loadBkBtn, bkRestore, bkDefault), bkListBox);
-  el.append(bk);
+  bk.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' }, manualBackupBtn, bkRestore, bkDefault), bkListBox);
+  const backupFold = makeLiveToolsCard('配置备份', () => toolsBackupOpen, v => { toolsBackupOpen = v; }, loadBackupList);
+  backupFold.body.append(...bk.childNodes);
+  el.append(backupFold.card);
+  el._reloadBackupList = loadBackupList;
+  const onConfigSaved = () => { if (toolsBackupOpen) void loadBackupList(); };
+  window.addEventListener('mihomo-config-saved', onConfigSaved);
+  el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
 
-  el.append(groupTitle('服务操作耗时'));
-  const actionTraceBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
+  const actionTraceBox = h('pre', { class: 'logbox', tabindex: '0', title: '点击复制操作耗时', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box;cursor:pointer', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
+  const copyActionTrace = async () => {
+    await copyText(actionTraceBox.textContent);
+    uiToast('操作耗时已复制');
+  };
+  actionTraceBox.addEventListener('click', () => { void copyActionTrace(); });
+  actionTraceBox.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void copyActionTrace(); }
+  });
   const actionTraceCard = card();
   const readActionTrace = async () => {
     const r = await cmdline('action-trace');
     actionTraceBox.textContent = String(r?.stdout || '').trim() || '暂无记录；请先在主页操作一次总开关或重启服务。';
   };
-  actionTraceCard.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px' },
-    h('button', { class: 'btn sm', text: '读取耗时', onclick: readActionTrace }),
-    h('button', { class: 'btn sm', text: '复制耗时', onclick: async () => { await readActionTrace(); await copyText(actionTraceBox.textContent); uiToast('已复制'); } })), actionTraceBox);
-  el.append(actionTraceCard);
+  actionTraceCard.append(actionTraceBox);
+  const actionFold = makeLiveToolsCard('操作耗时', () => toolsActionTraceOpen, v => { toolsActionTraceOpen = v; }, readActionTrace);
+  actionFold.body.append(...actionTraceCard.childNodes);
+  el.append(actionFold.card);
 
   // 界面日志（排障用）：磁盘 run/webui.log 与浏览器缓存两处，任取其一都能看
-  el.append(groupTitle('界面日志（普通信息 · 调试 · 警告 · 错误）'));
   const lg = card();
-  const lgBox = h('pre', { class: 'logbox', style: 'max-height:220px;white-space:pre-wrap;word-break:break-all',
-    text: '点击「查看日志」加载。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
+  const lgBox = h('pre', { class: 'logbox', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box',
+    text: '展开卡片时自动加载最新日志。普通操作提示、调试信息、警告与错误都会记录；日志有容量上限，敏感内容会尽力脱敏。执行通道异常时仍保留浏览器本地记录。' });
   const loadLog = async () => {
     await flushUiLogNow();
     let disk = '';
@@ -3900,8 +4954,7 @@ function renderTools(el) {
     parts.push('', '----- 浏览器本地留存 -----', mem.trim() || '(空)');
     lgBox.textContent = parts.join('\n');
   };
-  lg.append(h('div', { style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap' },
-    h('button', { class: 'btn sm', text: '查看日志', onclick: loadLog }),
+  lg.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:flex-start' },
     h('button', { class: 'btn sm', text: '复制日志', onclick: async () => {
       await loadLog();
       await copyText(`【Mihomo Box 界面日志】\n模块: ${state.moduleVersion || '未知'}\nUA: ${navigator.userAgent}\n\n${lgBox.textContent}`);
@@ -3913,10 +4966,11 @@ function renderTools(el) {
       uiToast('已清空');
     }, '取消', true) }),
   ), lgBox);
-  el.append(lg);
+  const logFold = makeLiveToolsCard('界面日志', () => toolsUiLogOpen, v => { toolsUiLogOpen = v; }, loadLog);
+  logFold.body.append(...lg.childNodes);
+  el.append(logFold.card);
 
   // 关于
-  el.append(groupTitle('关于'));
   const about = card();
   about.append(
     h('div', { class: 'card-head' }, h('h3', { text: 'Mihomo Box' }), badge(state.moduleVersion || '未知', 'b')),
@@ -4301,7 +5355,8 @@ function webAccessCard() {
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {
     toolsWebOpen = !!v;
-    webBody.hidden = !toolsWebOpen;                 // [hidden] 在 style.css 里是 !important
+    if (c.isConnected) animateDynamicCollapseBody(webBody, toolsWebOpen);
+    else webBody.hidden = !toolsWebOpen;
     webHead.style.marginBottom = toolsWebOpen ? '' : '0';
     if (webToggleBtn) syncToggleBtn(webToggleBtn, toolsWebOpen);
   };
@@ -4605,7 +5660,8 @@ function netMatchCard() {
       (toggleBtn = cardToggle(toolsNetMatchOpen, () => setOpen(!toolsNetMatchOpen)))));
   const setOpen = (v) => {
     toolsNetMatchOpen = !!v;
-    body.hidden = !toolsNetMatchOpen;
+    if (c.isConnected) animateDynamicCollapseBody(body, toolsNetMatchOpen);
+    else body.hidden = !toolsNetMatchOpen;
     head.style.marginBottom = toolsNetMatchOpen ? '' : '0';
     if (toggleBtn) syncToggleBtn(toggleBtn, toolsNetMatchOpen);
   };
