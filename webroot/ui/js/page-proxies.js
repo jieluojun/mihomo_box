@@ -1,4 +1,4 @@
-import { animateCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1785,7 +1785,7 @@ function groupCard(group, dict, pIndex) {
           forceHideProxyNodeBody(body);
         } else {
           // 全部页面复用 NA800 的 grid-row 0fr→1fr 动画；懒加载期间内容增长也会自适应。
-          animateCollapseBody(body, isThis, () => {
+          animateDynamicCollapseBody(body, isThis, () => {
             if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
           });
         }

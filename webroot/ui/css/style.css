@@ -2429,7 +2429,10 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .collapse-card-head { cursor: pointer; }
 .collapse-card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
 .collapse-motion-height { box-sizing: border-box; overflow: hidden !important; }
+.collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
+.collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
 .collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
+@media(prefers-reduced-motion:reduce){.collapse-grid-body{transition:none!important}}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
 

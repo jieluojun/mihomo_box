@@ -60,17 +60,60 @@ export function animateCollapseBody(body, open, beforeOpen) {
   animation.finished.then(finish, () => {});
 }
 
+// Proxy-group grids mount node cards progressively on animation frames. A measured-height
+// tween would target only the first batch and then jump as later batches arrive; keep this
+// content-driven 0fr/1fr path for that one dynamic list while tools use Zashboard height motion.
+export function animateDynamicCollapseBody(body, open, beforeOpen) {
+  if (!body) return;
+  prepareCollapseBody(body);
+  clearTimeout(body._collapseTimer);
+  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
+  body._collapseRaf = 0;
+  body.classList.add('collapse-grid-body');
+  const isOpen = !!open;
+  const reduced = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    body._collapseOpen = isOpen;
+    body.hidden = !isOpen;
+    body.classList.toggle('collapse-grid-open', isOpen);
+    if (isOpen && beforeOpen) beforeOpen();
+    return;
+  }
+  if (isOpen) {
+    body.hidden = false;
+    if (beforeOpen) beforeOpen();
+    if (body._collapseOpen) return;
+    body._collapseOpen = true;
+    body._collapseRaf = requestAnimationFrame(() => {
+      body._collapseRaf = 0;
+      if (!body.hidden && body._collapseOpen) body.classList.add('collapse-grid-open');
+    });
+  } else {
+    if (!body._collapseOpen && body.hidden) return;
+    body._collapseOpen = false;
+    body.classList.remove('collapse-grid-open');
+    body._collapseTimer = setTimeout(() => {
+      body._collapseTimer = 0;
+      if (!body._collapseOpen) body.hidden = true;
+    }, 570);
+  }
+}
+
 export function resetCollapseBody(body, open = false) {
   if (!body) return;
   prepareCollapseBody(body);
   body._collapseMotionId = (body._collapseMotionId || 0) + 1;
   body._collapseAnimations?.forEach(animation => animation.cancel());
   body._collapseAnimations = [];
+  clearTimeout(body._collapseTimer);
+  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
+  body._collapseTimer = 0; body._collapseRaf = 0;
   body._collapseOpen = !!open;
   body.hidden = !open;
   body.style.height = '';
   body.style.opacity = '';
   body.classList.remove('collapse-motion-height');
+  if (body.classList.contains('collapse-grid-body')) body.classList.toggle('collapse-grid-open', !!open);
 }
 
 // Zashboard CollapseCard-style preview/content swap: animate the shared body height
