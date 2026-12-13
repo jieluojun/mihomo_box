@@ -13,7 +13,7 @@
 # 一次性的检出副本），所以仓库里的 module.prop 不需要为发版手工改号。
 # ============================================================
 name: Build module
-run-name: ${{ format('{0} · 构建 #{1}', inputs.changelog || github.event.pull_request.title || github.event.head_commit.message || format('构建 {0}', github.ref_name), github.run_number) }}
+run-name: "${{ format('{0} · 构建 #{1}', inputs.changelog || github.event.pull_request.title || github.event.head_commit.message || format('构建 {0}', github.ref_name), github.run_number) }}"
 
 on:
   push:
