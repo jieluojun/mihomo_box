@@ -37,6 +37,13 @@ export function closeProxyMenu() {
 let providerData = null;
 let proxyTabMode = 'proxies';
 let proxySearchMode = 'groups';
+let proxySearchValue = '';
+let proxySearchRestoreOpen = null;
+function matchesProxyNodeSearch(name, raw = proxySearchValue) {
+  if (!raw) return true;
+  try { return new RegExp(raw, 'i').test(String(name || '')); }
+  catch (_) { return String(name || '').toLocaleLowerCase().includes(String(raw).toLocaleLowerCase()); }
+}
 let proxyTabCountRefs = null;
 let proxyProviderUpdating = false;
 const openProviderCards = new Set();
@@ -883,28 +890,53 @@ function renderShell(el) {
   syncSearchControls();
   searchMode.addEventListener('click', () => { proxySearchMode = proxySearchMode === 'groups' ? 'nodes' : 'groups'; syncSearchControls(); applySearch(); });
   const applySearch = () => {
-    const body = el.querySelector('.proxy-groups');
-    if (!body) return;
     let matcher = null;
     try { matcher = search.value ? new RegExp(search.value, 'i') : null; }
     catch (_) { search.setCustomValidity('无效的正则表达式'); return; }
     search.setCustomValidity('');
+    proxySearchValue = search.value;
+    const searchingNodes = proxyTabMode === 'proxies' && proxySearchMode === 'nodes' && !!search.value;
+    if (searchingNodes && proxySearchRestoreOpen === null) proxySearchRestoreOpen = [...openGroups];
+    if (!searchingNodes && proxySearchRestoreOpen !== null) {
+      openGroups.clear();
+      proxySearchRestoreOpen.forEach(name => openGroups.add(name));
+      proxySearchRestoreOpen = null;
+      renderProxyData(el);
+      requestAnimationFrame(applySearch);
+      return;
+    }
+    const body = el.querySelector('.proxy-groups');
+    if (!body) return;
     const needle = search.value.toLocaleLowerCase();
+    const matches = text => !search.value || (matcher ? matcher.test(text) : String(text || '').toLocaleLowerCase().includes(needle));
     body.querySelectorAll('.proxy-provider-card').forEach(provider => {
       const text = provider.textContent || '';
-      provider.hidden = !!search.value && !(matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
+      provider.hidden = !matches(text);
     });
-    body.querySelectorAll('.proxy-group-card').forEach(group => {
-      const matches = text => !search.value || (matcher ? matcher.test(text) : text.toLocaleLowerCase().includes(needle));
+    const groupCards = [...body.querySelectorAll('.proxy-group-card')];
+    let matchedGroupNames = [];
+    groupCards.forEach(group => {
       const title = group.querySelector('.proxy-group-name')?.textContent || '';
       const nodes = [...group.querySelectorAll('.proxy-node:not(.is-skeleton)')];
       if (proxySearchMode === 'groups') {
         group.hidden = !matches(title);
-      } else {
-        nodes.forEach(node => { node.hidden = !matches(node.textContent || ''); });
-        group.hidden = !!search.value && nodes.length > 0 && !nodes.some(node => !node.hidden);
+        return;
       }
+      const sourceNames = Array.isArray(group._proxyGroup?.all) ? group._proxyGroup.all : nodes.map(node => node.dataset.proxyNode || node.textContent || '');
+      const matchingNames = sourceNames.filter(name => matches(name));
+      if (search.value && matchingNames.length) matchedGroupNames.push(group.dataset.proxyGroup);
+      nodes.forEach(node => { node.hidden = !matches(node.dataset.proxyNode || node.textContent || ''); });
+      group.hidden = !!search.value && matchingNames.length === 0;
     });
+    if (searchingNodes && matchedGroupNames.length) {
+      const sameOpenSet = matchedGroupNames.length === openGroups.size && matchedGroupNames.every(name => openGroups.has(name));
+      if (!sameOpenSet) {
+        openGroups.clear();
+        matchedGroupNames.forEach(name => openGroups.add(name));
+        renderProxyData(el);
+        requestAnimationFrame(applySearch);
+      }
+    }
   };
   search.addEventListener('input', applySearch);
   const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
@@ -2317,6 +2349,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
+  if (!staticOnly && proxySearchMode === 'nodes' && proxySearchValue) nodeEl.hidden = !matchesProxyNodeSearch(name);
   return nodeEl;
 }
 
