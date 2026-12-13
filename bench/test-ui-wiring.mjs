@@ -405,7 +405,7 @@ const strip = (src) => {
   ok(app.includes("mkButton('link-toggle', '隐藏匹配连接', linkPath)")
     && app.includes('linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath)')
     && !app.includes("linkBtn.classList.toggle('selected', quickFilterEnabled)"), '隐藏匹配连接按钮按 Zashboard 切换链/断链图标且不保留蓝色选中态');
-  ok(app.includes("quickFilterEnabled = !!hideRegex.trim()") && app.includes('hideRegex = e.target.value;'), '输入隐藏匹配 Regex 时自动启用匹配过滤，清空后自动关闭');
+  ok(app.includes("import { loadState, saveState } from './executor.js'") && app.includes("loadState('dashboard-connection-settings', {})") && app.includes("saveState('dashboard-connection-settings'") && app.includes('hideRegex = e.target.value;') && app.includes('saveConnectionSettings();'), '连接设置持久化保存，输入隐藏匹配 Regex 仍由独立开关控制');
   const uiCss = read(path.join(UI, 'css/style.css'));
   ok(uiCss.includes('input[type="url"]') && uiCss.includes('font-family: var(--font)') && uiCss.includes('background: var(--fill)'), 'URL 输入框使用统一主题控件样式，避免 Android WebView 原生样式错位');
   ok(corePage.includes("type: 'file'") && corePage.includes('kernelFileInput.click()') && corePage.includes('uploadKernelBinary(file, id)'), '本地内核导入调用系统文件选择器并原样上传');
@@ -431,7 +431,7 @@ const strip = (src) => {
   ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
   ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
   ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');
-  ok(proxyPage.includes("let proxySearchMode = 'nodes'") && proxyPage.includes('const tokens = String(raw || \'\').trim().split(/\\s+/).filter(Boolean)') && proxyPage.includes('return matchers.every(matcher => matcher.test(String(name || \'\')))') && proxyPage.includes('group._proxyGroup?.all') && !proxyPage.includes('matchedGroupNames.push') && proxyPage.includes('nodeEl.hidden = !matchesProxyNodeSearch(name)'), '节点搜索默认启用并按 Zashboard 分词正则过滤，不自动展开所有命中组');
+  ok(proxyPage.includes("loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes'") && proxyPage.includes("saveState('proxy-search-mode', proxySearchMode)") && proxyPage.includes('const tokens = String(raw || \'\').trim().split(/\\s+/).filter(Boolean)') && proxyPage.includes('return matchers.every(matcher => matcher.test(String(name || \'\')))') && proxyPage.includes('group._proxyGroup?.all') && !proxyPage.includes('matchedGroupNames.push') && proxyPage.includes('nodeEl.hidden = !matchesProxyNodeSearch(name)'), '节点搜索默认启用并按 Zashboard 分词正则过滤，不自动展开所有命中组');
   ok(proxyPage.includes("provider.querySelectorAll('.proxy-node')") && proxyPage.includes('matchingNodes.length === 0') && proxyPage.includes('matchingNodes.length}/${nodes.length} 个节点') && proxyPage.includes('applySearch();'), '代理提供商视图按节点名筛选并显示命中/总节点数，切换视图后立即应用搜索');
   ok(proxyPage.includes('const visibleProxies = proxies.filter(proxy => keepWhenHidingDead(') && proxyPage.includes('...visibleProxies.map(proxy =>') && proxyPage.includes('visibleProxies.length}/${proxies.length}'), '隐藏不可用节点同时过滤提供商节点，并显示保留数与原节点总数');
   ok(proxyPage.includes("bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' })") && proxyPage.includes("class: 'proxy-provider-nodes proxy-provider-collapse-content'") && proxyPage.includes('nodeCard(providerNodeGroup') && proxyPage.includes('staticOnly = false'), '代理提供商展开节点复用代理组节点渲染与网格样式');

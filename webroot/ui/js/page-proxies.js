@@ -36,7 +36,7 @@ export function closeProxyMenu() {
 }
 let providerData = null;
 let proxyTabMode = 'proxies';
-let proxySearchMode = 'nodes';
+let proxySearchMode = loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes';
 let proxySearchValue = '';
 let proxySearchRestoreOpen = null;
 function matchesProxyNodeSearch(name, raw = proxySearchValue) {
@@ -891,7 +891,11 @@ function renderShell(el) {
     searchMode.title = proxySearchMode === 'groups' ? '当前搜索代理组；点击改为搜索节点' : '当前搜索节点；点击改为搜索代理组';
   };
   syncSearchControls();
-  searchMode.addEventListener('click', () => { proxySearchMode = proxySearchMode === 'groups' ? 'nodes' : 'groups'; syncSearchControls(); applySearch(); });
+  searchMode.addEventListener('click', () => {
+    proxySearchMode = proxySearchMode === 'groups' ? 'nodes' : 'groups';
+    saveState('proxy-search-mode', proxySearchMode);
+    syncSearchControls(); applySearch();
+  });
   const applySearch = () => {
     const keyword = search.value.trim();
     const tokens = keyword ? keyword.split(/\\s+/) : [];

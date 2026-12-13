@@ -1,6 +1,7 @@
 import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
+import { loadState, saveState } from './executor.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
 // Mihomo Box WebUI — 主程序
@@ -1162,17 +1163,33 @@ async function openDashboardConnections() {
   const sort = selectCtl([['host', '主机'], ['time', '连接时间'], ['download', '下载量'], ['upload', '上传量']], 'host', { title: '排序字段' });
   sort.classList.add('zconn-select');
   sort.setAttribute('aria-label', '排序字段');
-  let descending = true, paused = false, quickFilterEnabled = false, searchAllFields = false, hideDetails = false, groupBy = 'none', hideRegex = '', connections = [], closedConnections = [];
+  const savedConnectionSettings = loadState('dashboard-connection-settings', {});
+  let descending = true, paused = false;
+  let quickFilterEnabled = !!savedConnectionSettings.quickFilterEnabled;
+  let searchAllFields = !!savedConnectionSettings.searchAllFields;
+  let hideDetails = !!savedConnectionSettings.hideDetails;
+  let groupBy = ['none', 'host', 'inbound', 'rule'].includes(savedConnectionSettings.groupBy) ? savedConnectionSettings.groupBy : 'none';
+  let hideRegex = typeof savedConnectionSettings.hideRegex === 'string' ? savedConnectionSettings.hideRegex : '';
+  let connections = [], closedConnections = [];
+  const saveConnectionSettings = () => saveState('dashboard-connection-settings', {
+    quickFilterEnabled, searchAllFields, hideDetails, groupBy, hideRegex,
+  });
   const collapsedGroups = new Set();
   const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
   const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
   const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
   const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
   const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
+  filterBtn.classList.toggle('selected', searchAllFields);
+  filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
+  filterBtn.setAttribute('aria-label', filterBtn.title);
   const linkPath = '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>';
   const unlinkPath = `${linkPath}<path d="m3 3 18 18"/>`;
   const linkBtn = mkButton('link-toggle', '隐藏匹配连接', linkPath);
-  linkBtn.setAttribute('aria-pressed', 'false');
+  linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
+  linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
+  linkBtn.setAttribute('aria-label', linkBtn.title);
+  linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
   const pauseBtn = mkButton('no-highlight', '暂停自动刷新', '<path d="M8 5v14M16 5v14"/>');
   const closeAllBtn = mkButton('danger no-highlight', '关闭全部连接', '<path d="m6 6 12 12M18 6 6 18"/>');
   groupsBtn.hidden = true;
@@ -1186,6 +1203,7 @@ async function openDashboardConnections() {
   const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, sourceFilter, searchBox));
   const rows = h('div', { class: 'zconn-rows' }, note('正在读取活动连接…'));
   const body = h('div', { class: 'dashboard-connection-list zconn-list' }, controls, rows);
+  body.classList.toggle('zconn-hide-details', hideDetails);
   const close = openSheet('活动连接', body);
   const title = document.querySelector('#sheetContent > h3');
   if (title) title.classList.add('dashboard-connections-title');
@@ -1320,9 +1338,9 @@ async function openDashboardConnections() {
   settingsBtn.onclick = () => {
     const groupCtl = selectCtl([['none', '不分组'], ['host', '主机'], ['inbound', '入站'], ['rule', '规则']], groupBy, { title: '连接分组' });
     groupCtl.classList.add('zconn-settings-select');
-    groupCtl.onchange = () => { groupBy = groupCtl.value; collapsedGroups.clear(); renderRows(); };
+    groupCtl.onchange = () => { groupBy = groupCtl.value; collapsedGroups.clear(); saveConnectionSettings(); renderRows(); };
     const hideRule = h('button', { type: 'button', class: `btn block ${hideDetails ? 'pri' : ''}`, text: hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情', onclick: e => {
-      hideDetails = !hideDetails; e.currentTarget.classList.toggle('pri', hideDetails);
+      hideDetails = !hideDetails; saveConnectionSettings(); e.currentTarget.classList.toggle('pri', hideDetails);
       e.currentTarget.textContent = hideDetails ? '显示规则与进程详情' : '隐藏规则与进程详情'; body.classList.toggle('zconn-hide-details', hideDetails);
     } });
     const closeSettings = openChildSheet('连接设置', h('div', { class: 'zconn-settings' },
@@ -1331,11 +1349,7 @@ async function openDashboardConnections() {
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '隐藏匹配 Regex'),
         h('div', { class: 'f-ctl' }, h('input', { type: 'text', class: 'zconn-hide-regex', value: hideRegex, placeholder: '例如：广告|追踪', oninput: e => {
           hideRegex = e.target.value;
-          quickFilterEnabled = !!hideRegex.trim();
-          linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
-          linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
-          linkBtn.setAttribute('aria-label', linkBtn.title);
-          linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
+          saveConnectionSettings();
           renderRows();
         } }))),
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '扩展详情'), h('div', { class: 'f-ctl' }, hideRule))));
@@ -1343,6 +1357,7 @@ async function openDashboardConnections() {
   };
   filterBtn.onclick = () => {
     searchAllFields = !searchAllFields;
+    saveConnectionSettings();
     filterBtn.classList.toggle('selected', searchAllFields);
     filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
     filterBtn.setAttribute('aria-label', filterBtn.title);
@@ -1350,6 +1365,7 @@ async function openDashboardConnections() {
   };
   linkBtn.onclick = () => {
     quickFilterEnabled = !quickFilterEnabled;
+    saveConnectionSettings();
     linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
     linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
     linkBtn.setAttribute('aria-label', linkBtn.title);
