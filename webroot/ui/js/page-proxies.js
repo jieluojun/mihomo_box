@@ -1626,6 +1626,17 @@ function renderProxyData(el) {
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
+      const stopDisabledLatencyCollapse = event => {
+        const directTag = event.target?.closest?.('.proxy-latency-tag');
+        const x = Number(event.clientX), y = Number(event.clientY);
+        const hitDisabledTag = directTag?.disabled || [...nodesBody.querySelectorAll('.proxy-latency-tag:disabled')].some(tag => {
+          const rect = tag.getBoundingClientRect();
+          return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+        });
+        if (hitDisabledTag) { event.preventDefault(); event.stopPropagation(); }
+      };
+      nodesBody.addEventListener('pointerdown', stopDisabledLatencyCollapse, true);
+      nodesBody.addEventListener('click', stopDisabledLatencyCollapse, true);
       const initiallyOpen = proxies.length > 0 && openProviderCards.has(name);
       if (proxies.length) {
         nodesBody.hidden = !initiallyOpen;
