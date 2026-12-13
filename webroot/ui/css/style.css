@@ -791,7 +791,7 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 15px; font-weight: 650; white-space: nowrap; }
 .egress-ip-card .egress-ip { min-width: 0; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .egress-ip-card .egress-ip.pending { color: var(--text-3); font-size: 15px; font-weight: 500; }
-.egress-ip-card .egress-detail { min-width: 0; color: var(--text-2); font-size: 12px; line-height: 1.35; }
+.egress-ip-card .egress-detail { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--text-3); font-size: 12px; font-weight: 600; line-height: 1.35; }
 
 /* 实时流量：下载/上传两个数字 + 右侧 sparkline */
 .spd {
