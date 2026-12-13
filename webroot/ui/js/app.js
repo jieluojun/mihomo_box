@@ -4055,7 +4055,12 @@ function renderTools(el) {
     };
     const actBtn = (text, fn, title) => h('button', { class: 'btn sm', text, title: title || '', style: 'padding:3px 8px;font-size:12px', onclick: (ev) => { ev.stopPropagation(); fn(); } });
     // 只更新源码/锚点区域，不销毁 textarea 或整页 DOM，避免丢焦点/滚动位置。
-    const afterOp = () => syncToolsDraft();
+    const afterOp = () => {
+      syncToolsDraft();
+      if (toolsAnchorOpen) requestAnimationFrame(() => {
+        if (toolsAnchorOpen && anchorBody.isConnected) animateCollapseBody(anchorBody, true);
+      });
+    };
     // 取锚点定义所在的整块（定义行 + 所有缩进更深的子行；序列项从 '- ' 那行起算）
     const blockRange = (txt, ln, name = null) => {
       const ls = txt.split(/\r?\n/), offsets = [0];

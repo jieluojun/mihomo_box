@@ -377,6 +377,7 @@ const strip = (src) => {
   ok(idxAnchor > idxUse, '资源管理卡应排在锚点管理卡之前');
   ok(/animateCollapseBody\(body, toolsCoreOpen/.test(app.slice(idxCard, idxCard + 1500)), '资源管理卡以动画展开 / 收起');
   ok(app.includes("h3', { text: '锚点管理' })"), '锚点卡片名恢复为锚点管理');
+  ok(app.includes('const afterOp = () => {') && app.includes('if (toolsAnchorOpen && anchorBody.isConnected) animateCollapseBody(anchorBody, true);'), '新建/修改锚点后重新测量展开卡片高度，避免列表增长被裁切');
   ok(app.includes("h3', { text: '面板服务' })"), '面板服务卡片名恢复为面板服务');
   ok(app.includes("h3', { text: '资源管理' })"), '资源管理卡片名恢复为资源管理');
   ok(app.includes('mod-settings-apn-status') && read(path.join(UI, 'css/style.css')).includes('.mod-settings-apn-status { min-height: 2.8em; }'), '模块设置预留 APN 状态两行高度，避免读取完成后弹层二次扩展');
