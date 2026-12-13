@@ -1231,20 +1231,21 @@ async function openDashboardConnections() {
     let lastGroup = null;
     rowsToShow.forEach((conn, i) => {
       const m = conn.metadata || {}, host = m.host || m.destinationIP || '未知目标';
-      const groupLabel = groupBy === 'host' ? host : groupBy === 'inbound' ? (m.inboundName || m.inboundType || '入站未知') : groupBy === 'rule' ? (conn.rule || '无规则') : '';
+      const inboundLabel = m.inboundUser || m.inboundName || m.inboundPort || m.inboundType || '入站未知';
+      const groupLabel = groupBy === 'host' ? host : groupBy === 'inbound' ? inboundLabel : groupBy === 'rule' ? (conn.rule || '无规则') : '';
       const groupId = `${groupBy}:${groupLabel}`;
       if (groupBy !== 'none' && groupLabel !== lastGroup) {
         lastGroup = groupLabel;
         rows.append(h('button', { type: 'button', class: 'zconn-group', 'aria-expanded': String(!collapsedGroups.has(groupId)),
           onclick: e => { if (collapsedGroups.has(groupId)) collapsedGroups.delete(groupId); else collapsedGroups.add(groupId); e.currentTarget.setAttribute('aria-expanded', String(!collapsedGroups.has(groupId))); renderRows(); } },
           h('span', {}, groupBy === 'host' ? '主机' : groupBy === 'inbound' ? '入站' : '规则', h('strong', { text: groupLabel })),
-          h('span', { class: 'zconn-group-count', text: String(rowsToShow.filter(x => { const xm=x.metadata||{}; return (groupBy==='host'?(xm.host||xm.destinationIP||'未知目标'):groupBy==='inbound'?(xm.inboundName||xm.inboundType||'入站未知'):(x.rule||'无规则'))===groupLabel; }).length) })));
+          h('span', { class: 'zconn-group-count', text: String(rowsToShow.filter(x => { const xm=x.metadata||{}; return (groupBy==='host'?(xm.host||xm.destinationIP||'未知目标'):groupBy==='inbound'?(xm.inboundUser||xm.inboundName||xm.inboundPort||xm.inboundType||'入站未知'):(x.rule||'无规则'))===groupLabel; }).length) })));
       }
       const inCollapsedGroup = groupBy !== 'none' && collapsedGroups.has(groupId);
       const destination = m.destinationPort ? `${host}:${m.destinationPort}` : host;
       const from = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
       const via = Array.isArray(conn.chains) ? conn.chains : (Array.isArray(m.chains) ? m.chains : []);
-      const incoming = m.inboundName || m.inboundType || '入站未知';
+      const incoming = m.inboundUser || m.inboundName || m.inboundPort || m.inboundType || '入站未知';
       const time = conn.start ? new Date(conn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `连接 ${i + 1}`;
       const bytes = h('span', { class: 'zconn-bytes' },
         h('span', { class: 'down', html: `${icon('<path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/>')} ${fmtBytes(conn.download || 0)}` }),
@@ -1329,7 +1330,7 @@ async function openDashboardConnections() {
   clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
   sortBtn.onclick = () => { descending = !descending; sortBtn.classList.toggle('selected', !descending); renderRows(); };
   groupsBtn.onclick = () => {
-    const labels = [...new Set(connections.map(c => { const m=c.metadata||{}; return groupBy==='host'?(m.host||m.destinationIP||'未知目标'):groupBy==='inbound'?(m.inboundName||m.inboundType||'入站未知'):(c.rule||'无规则'); }))];
+    const labels = [...new Set(connections.map(c => { const m=c.metadata||{}; return groupBy==='host'?(m.host||m.destinationIP||'未知目标'):groupBy==='inbound'?(m.inboundUser||m.inboundName||m.inboundPort||m.inboundType||'入站未知'):(c.rule||'无规则'); }))];
     const ids = labels.map(label => `${groupBy}:${label}`);
     if (ids.length && ids.every(id => collapsedGroups.has(id))) ids.forEach(id => collapsedGroups.delete(id));
     else ids.forEach(id => collapsedGroups.add(id));
