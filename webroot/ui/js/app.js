@@ -4880,6 +4880,12 @@ function renderTools(el) {
           uiToast('备份已删除'); await loadBackupList();
         }, '取消', true) }))))
       : [h('span', { text: '暂无备份（首次保存配置时会自动创建）' })]));
+    // 列表会在工具卡展开动画结束后才异步替换。等布局稳定两帧，再清除动画留下的
+    // 固定高度，令备份增删后卡片按当前列表自然收缩/扩展，避免留白或裁切。
+    const body = backupFold?.body;
+    if (body && toolsBackupOpen) requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (body.isConnected && toolsBackupOpen) resetCollapseBody(body, true);
+    }));
   };
   const manualBackupBtn = h('button', { class: 'btn sm', text: '备份', onclick: async () => {
     manualBackupBtn.disabled = true;
