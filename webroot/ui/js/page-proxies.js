@@ -36,13 +36,16 @@ export function closeProxyMenu() {
 }
 let providerData = null;
 let proxyTabMode = 'proxies';
-let proxySearchMode = 'groups';
+let proxySearchMode = 'nodes';
 let proxySearchValue = '';
 let proxySearchRestoreOpen = null;
 function matchesProxyNodeSearch(name, raw = proxySearchValue) {
-  if (!raw) return true;
-  try { return new RegExp(raw, 'i').test(String(name || '')); }
-  catch (_) { return String(name || '').toLocaleLowerCase().includes(String(raw).toLocaleLowerCase()); }
+  const tokens = String(raw || '').trim().split(/\\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+  let matchers;
+  try { matchers = tokens.map(token => new RegExp(token, 'i')); }
+  catch (_) { return true; }
+  return matchers.every(matcher => matcher.test(String(name || '')));
 }
 let proxyTabCountRefs = null;
 let proxyProviderUpdating = false;
