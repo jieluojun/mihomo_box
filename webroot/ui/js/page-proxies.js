@@ -1590,7 +1590,7 @@ function renderProxyData(el) {
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
-      const nodesBody = h('div', { class: 'proxy-node-grid proxy-provider-nodes' }, ...proxies.map(proxy =>
+      const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
       nodesBody.hidden = true;
       const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
