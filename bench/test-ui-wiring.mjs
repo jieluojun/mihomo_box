@@ -447,6 +447,7 @@ const strip = (src) => {
   ok(proxyPage.includes('proxy-batch-btn proxy-provider-health') && proxyPage.includes('proxy-batch-btn proxy-provider-refresh') && proxyPage.includes('setBatchButtonBusy(healthBtn, true)') && proxyPage.includes('setBatchButtonBusy(healthBtn, false)') && proxyPage.includes('const openProviderCards = new Set()') && proxyPage.includes('openProviderCards.add(name)') && proxyPage.includes('openProviderCards.has(name)') && collapseCss.includes('.proxy-provider-health.is-loading') === false, '代理提供商测速按钮复用代理组相同的旋转 SVG 与忙碌状态逻辑');
   ok(proxyPage.includes('menuWrap.hidden = tab === \'providers\'') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '提供商视图用更新订阅按钮替换代理组选项菜单');
   ok(collapseCss.includes('::-webkit-search-cancel-button') && collapseCss.includes('.proxy-control-actions .proxy-update-all{width:30px'), '搜索框隐藏原生清除叉号，订阅更新按钮复用测速按钮尺寸');
+  ok(collapseCss.includes('.proxy-controls .proxy-search-box{flex-basis:96px}.proxy-controls .proxy-control-actions{gap:7px}'), '代理搜索框略微收窄，搜索右侧按钮间距与代理组操作按钮一致');
   ok(proxyPage.includes("menu.classList.add('is-opening')") && proxyPage.includes("menu.classList.add('is-closing')"), '代理选项菜单展开与收起均播放过渡动画');
   ok(collapseCss.includes('@keyframes proxy-menu-in') && collapseCss.includes('@keyframes proxy-menu-out'), '代理选项菜单具备成对的进入和退出动效');
 }
