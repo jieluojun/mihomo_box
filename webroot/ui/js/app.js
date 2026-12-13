@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody, resetCollapseBody } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
@@ -3967,7 +3967,7 @@ function coreManagementCard() {
     toolsCoreOpen = !!open;
     head.style.marginBottom = toolsCoreOpen ? '' : '0';
     syncToggleBtn(toggleBtn, toolsCoreOpen);
-    animateCollapseBody(body, toolsCoreOpen, () => {
+    animateDynamicCollapseBody(body, toolsCoreOpen, () => {
       const content = body._collapseInner || body;
       if (toolsCoreOpen && !content.childElementCount) renderCore(content);
     });
@@ -4029,9 +4029,9 @@ function renderTools(el) {
     if (toolsAnchorOpen) {
       // 先让按钮反馈落帧，再扫描 YAML 并从当前高度动画展开。
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (toolsAnchorOpen) animateCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
+        if (toolsAnchorOpen) animateDynamicCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
       }));
-    } else animateCollapseBody(anchorBody, false);
+    } else animateDynamicCollapseBody(anchorBody, false);
   };
   bindCollapsibleCard(anchorCard, anchorHead, anchorBody, anchorToggleBtn, () => setAnchorOpen(!toolsAnchorOpen));
   const renderAnchorBody = () => {
@@ -4057,11 +4057,7 @@ function renderTools(el) {
     // 只更新源码/锚点区域，不销毁 textarea 或整页 DOM，避免丢焦点/滚动位置。
     const afterOp = () => {
       syncToolsDraft();
-      if (toolsAnchorOpen) requestAnimationFrame(() => requestAnimationFrame(() => {
-        // 锚点增删会整体替换卡体内容；旧的高度动画可能仍保留旧尺寸，布局稳定后
-        // 清掉固定高度，让卡片自然贴合更新后的锚点列表。
-        if (toolsAnchorOpen && anchorBody.isConnected) resetCollapseBody(anchorBody, true);
-      }));
+      if (toolsAnchorOpen && anchorBody.isConnected) animateDynamicCollapseBody(anchorBody, true);
     };
     // 取锚点定义所在的整块（定义行 + 所有缩进更深的子行；序列项从 '- ' 那行起算）
     const blockRange = (txt, ln, name = null) => {
@@ -4841,12 +4837,12 @@ function renderTools(el) {
       syncToggleBtn(toggle, !!open);
       if (open) {
         stopLiveRefresh();
-        // 立即显示并解除固定高度；列表异步更新时让卡片自然增高，避免等待磁盘读取，
-        // 也避免按占位行高度做展开动画后把新备份裁切掉。
-        resetCollapseBody(body, true);
+        // 先立即挂载内容，再用内容驱动的折叠动画；磁盘读取完成后高度随内容自然变化，
+        // 不预先测量占位高度，避免异步更新后裁切。
+        animateDynamicCollapseBody(body, true);
         void loadLatest().finally(() => { if (isOpen()) startLiveRefresh(); });
       } else {
-        animateCollapseBody(body, false);
+        animateDynamicCollapseBody(body, false);
         stopLiveRefresh();
       }
     };
@@ -4882,12 +4878,6 @@ function renderTools(el) {
           uiToast('备份已删除'); await loadBackupList();
         }, '取消', true) }))))
       : [h('span', { text: '暂无备份（首次保存配置时会自动创建）' })]));
-    // 列表会在工具卡展开动画结束后才异步替换。等布局稳定两帧，再清除动画留下的
-    // 固定高度，令备份增删后卡片按当前列表自然收缩/扩展，避免留白或裁切。
-    const body = backupFold?.body;
-    if (body && toolsBackupOpen) requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (body.isConnected && toolsBackupOpen) resetCollapseBody(body, true);
-    }));
   };
   const manualBackupBtn = h('button', { class: 'btn sm', text: '备份', onclick: async () => {
     manualBackupBtn.disabled = true;
@@ -5362,7 +5352,7 @@ function webAccessCard() {
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {
     toolsWebOpen = !!v;
-    if (c.isConnected) animateCollapseBody(webBody, toolsWebOpen);
+    if (c.isConnected) animateDynamicCollapseBody(webBody, toolsWebOpen);
     else webBody.hidden = !toolsWebOpen;
     webHead.style.marginBottom = toolsWebOpen ? '' : '0';
     if (webToggleBtn) syncToggleBtn(webToggleBtn, toolsWebOpen);
@@ -5667,7 +5657,7 @@ function netMatchCard() {
       (toggleBtn = cardToggle(toolsNetMatchOpen, () => setOpen(!toolsNetMatchOpen)))));
   const setOpen = (v) => {
     toolsNetMatchOpen = !!v;
-    if (c.isConnected) animateCollapseBody(body, toolsNetMatchOpen);
+    if (c.isConnected) animateDynamicCollapseBody(body, toolsNetMatchOpen);
     else body.hidden = !toolsNetMatchOpen;
     head.style.marginBottom = toolsNetMatchOpen ? '' : '0';
     if (toggleBtn) syncToggleBtn(toggleBtn, toolsNetMatchOpen);
