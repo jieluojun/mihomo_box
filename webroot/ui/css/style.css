@@ -751,8 +751,8 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-hide-details .zconn-card-meta { display:none; }
 @media (max-width:430px) {
   .zconn-control-row { gap:5px; }
-  .zconn-icon-btn { width:34px; height:34px; }
-  .zconn-select { height:36px; }
+  .zconn-icon-btn { width:34px; height:38px; }
+  .zconn-select { height:38px; }
   .zconn-select.zconn-inbound { flex-basis:31%; }
   .zconn-card { padding:10px; }
   .zconn-bytes { gap:6px; font-size:11px; }
