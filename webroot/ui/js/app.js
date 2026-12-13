@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody, resetCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
@@ -4839,13 +4839,10 @@ function renderTools(el) {
       syncToggleBtn(toggle, !!open);
       if (open) {
         stopLiveRefresh();
-        // 异步内容未就绪前不启动展开高度动画：否则首次只会测到占位行高度，
-        // 后续备份数量变化时内容被父容器裁切，直到再次开合才恢复。
-        void loadLatest().finally(() => {
-          if (!isOpen()) return;
-          animateCollapseBody(body, true);
-          startLiveRefresh();
-        });
+        // 立即显示并解除固定高度；列表异步更新时让卡片自然增高，避免等待磁盘读取，
+        // 也避免按占位行高度做展开动画后把新备份裁切掉。
+        resetCollapseBody(body, true);
+        void loadLatest().finally(() => { if (isOpen()) startLiveRefresh(); });
       } else {
         animateCollapseBody(body, false);
         stopLiveRefresh();
