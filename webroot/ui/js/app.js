@@ -4057,9 +4057,11 @@ function renderTools(el) {
     // 只更新源码/锚点区域，不销毁 textarea 或整页 DOM，避免丢焦点/滚动位置。
     const afterOp = () => {
       syncToolsDraft();
-      if (toolsAnchorOpen) requestAnimationFrame(() => {
-        if (toolsAnchorOpen && anchorBody.isConnected) animateCollapseBody(anchorBody, true);
-      });
+      if (toolsAnchorOpen) requestAnimationFrame(() => requestAnimationFrame(() => {
+        // 锚点增删会整体替换卡体内容；旧的高度动画可能仍保留旧尺寸，布局稳定后
+        // 清掉固定高度，让卡片自然贴合更新后的锚点列表。
+        if (toolsAnchorOpen && anchorBody.isConnected) resetCollapseBody(anchorBody, true);
+      }));
     };
     // 取锚点定义所在的整块（定义行 + 所有缩进更深的子行；序列项从 '- ' 那行起算）
     const blockRange = (txt, ln, name = null) => {
