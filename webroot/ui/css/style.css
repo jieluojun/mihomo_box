@@ -159,6 +159,9 @@ body {
    由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
 #themeBtn { position: relative; }
 #themeBtn svg { position: absolute; transition: opacity .3s ease, transform .45s var(--spring); }
+#modSettingsBtn.gear-spin svg { animation: settings-gear-spin .65s var(--spring) both; }
+@keyframes settings-gear-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion:reduce){#modSettingsBtn.gear-spin svg{animation:none}}
 #themeBtn .i-sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
 html[data-theme="dark"] #themeBtn .i-sun { opacity: 1; transform: rotate(0deg) scale(1); }
 html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg) scale(.5); }

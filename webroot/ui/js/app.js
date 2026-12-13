@@ -488,6 +488,9 @@ if (srcBtn) srcBtn.onclick = () => openSourceSheet();
 
 const modSettingsBtn = document.getElementById('modSettingsBtn');
 if (modSettingsBtn) modSettingsBtn.onclick = () => {
+  modSettingsBtn.classList.remove('gear-spin');
+  void modSettingsBtn.offsetWidth;
+  modSettingsBtn.classList.add('gear-spin');
   const st = state.status || {};
   const asOn = st.autostart !== 'false';       // 默认开启（后端 get_setting autostart true）
   const hsOn = st.hotspot_proxy !== 'false';   // 默认开启
