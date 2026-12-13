@@ -4910,7 +4910,7 @@ function renderTools(el) {
     parts.push('', '----- 浏览器本地留存 -----', mem.trim() || '(空)');
     lgBox.textContent = parts.join('\n');
   };
-  lg.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:flex-end' },
+  lg.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;justify-content:flex-start' },
     h('button', { class: 'btn sm', text: '复制日志', onclick: async () => {
       await loadLog();
       await copyText(`【Mihomo Box 界面日志】\n模块: ${state.moduleVersion || '未知'}\nUA: ${navigator.userAgent}\n\n${lgBox.textContent}`);
