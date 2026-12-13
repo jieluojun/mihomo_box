@@ -1608,6 +1608,8 @@ function renderProxyData(el) {
     entries.forEach(([key, provider]) => {
       const name = String(provider?.name || key);
       const proxies = Array.isArray(provider?.proxies) ? provider.proxies : (provider?.proxies && typeof provider.proxies === 'object' ? Object.values(provider.proxies) : []);
+      const visibleProxies = proxies.filter(proxy => keepWhenHidingDead(
+        String(proxy?.name || '未知节点'), nodeMeta(String(proxy?.name || '未知节点'), liveData?.proxies || {}, providerIndexCache)));
       const rawUpdated = provider?.updatedAt ? new Date(provider.updatedAt) : null;
       const age = rawUpdated && rawUpdated.getFullYear() > 2001 ? Math.max(0, Date.now() - rawUpdated.getTime()) : Infinity;
       const updated = age === Infinity ? '很久以前' : age < 60000 ? '刚刚' : age < 3600000 ? `${Math.floor(age / 60000)} 分钟前` : age < 86400000 ? `${Math.floor(age / 3600000)} 小时前` : `${Math.floor(age / 86400000)} 天前`;
@@ -1626,26 +1628,26 @@ function renderProxyData(el) {
       const header = h('div', { class: 'proxy-provider-card-head' },
         h('div', { class: 'proxy-provider-card-main' },
           h('strong', { class: 'proxy-provider-title', text: name }),
-          h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` })),
+          h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxyPrefs.hideDead ? `${visibleProxies.length}/${proxies.length}` : proxies.length} 个节点` })),
         providerActions);
-      const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...proxies.map(proxy => {
+      const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...visibleProxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: true, all: [], cfgMap: cfgProxyMap() };
-      const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...proxies.map(proxy =>
+      const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...visibleProxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
-      const initiallyOpen = proxies.length > 0 && openProviderCards.has(name);
-      if (proxies.length) {
+      const initiallyOpen = visibleProxies.length > 0 && openProviderCards.has(name);
+      if (visibleProxies.length) {
         nodesBody.hidden = !initiallyOpen;
         dots.hidden = initiallyOpen;
       }
-      const collapseBody = proxies.length
+      const collapseBody = visibleProxies.length
         ? h('div', { class: 'proxy-provider-collapse-body' + (initiallyOpen ? ' collapse-motion-open' : '') }, dots, nodesBody)
         : null;
       if (collapseBody) collapseBody._collapseOpen = initiallyOpen;
-      if (!proxies.length) openProviderCards.delete(name);
+      if (!visibleProxies.length) openProviderCards.delete(name);
       const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
       if (proxies.length) {
