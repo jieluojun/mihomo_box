@@ -1589,23 +1589,18 @@ function renderProxyData(el) {
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
-      const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy => {
-        const history = Array.isArray(proxy?.history) ? proxy.history : [];
-        const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        const name = String(proxy?.name || '未知节点');
-        const nodeType = nodeTypeText(proxy, proxy?.type || '未知');
-        return h('div', { class: 'proxy-node proxy-provider-node' },
-          h('div', { class: 'proxy-node-name', title: name }, h('span', { class: 'proxy-node-name-text', text: name })),
-          h('div', { class: 'proxy-node-foot' },
-            h('span', { class: 'proxy-node-type', title: nodeType, text: nodeType }),
-            h('span', { class: 'proxy-latency-tag' }, h('span', { class: 'proxy-node-delay', text: !Number.isFinite(delay) || delay < 0 ? '—' : delay === 0 ? '失败' : `${delay} ms` }))));
-      }));
+      const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
+      const nodesBody = h('div', { class: 'proxy-node-grid proxy-provider-nodes' }, ...proxies.map(proxy =>
+        nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
       nodesBody.hidden = true;
       const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
-      cardEl.tabIndex = 0;
-      cardEl.setAttribute('role', 'button');
-      cardEl.setAttribute('aria-expanded', 'false');
+      if (proxies.length) {
+        cardEl.tabIndex = 0;
+        cardEl.setAttribute('role', 'button');
+        cardEl.setAttribute('aria-expanded', 'false');
+      }
       const toggleProvider = () => {
+        if (!proxies.length) return;
         const opening = nodesBody.hidden;
         nodesBody.hidden = !opening;
         cardEl.classList.toggle('is-open', opening);
@@ -2245,7 +2240,7 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
-function nodeCard(group, name, apiProxy, dict, pIndex) {
+function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const cfgMap = group.cfgMap || cfgProxyMap();
   const isGroup = !!(apiProxy && Array.isArray(apiProxy.all));
   const selected = group.now === name;
@@ -2300,9 +2295,9 @@ function nodeCard(group, name, apiProxy, dict, pIndex) {
   const nodeEl = h('div', {
     class: `proxy-node${selected ? ' selected' : ''}${nodeIsDead(name, apiProxy) ? ' dead' : ''}`,
     dataset: { proxyNode: name },
-    role: 'button', tabindex: '0', title: isGroup ? '点击将此代理组设为当前代理' : '点击切换此节点',
+    ...(staticOnly ? {} : { role: 'button', tabindex: '0' }), title: isGroup ? '点击将此代理组设为当前代理' : '点击切换此节点',
     // 与 zashboard 对齐：右键（桌面）/ 长按菜单（移动端）也能直接测速
-    oncontextmenu: (ev) => {
+    oncontextmenu: staticOnly ? undefined : (ev) => {
       if (!canTest) return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -2311,8 +2306,8 @@ function nodeCard(group, name, apiProxy, dict, pIndex) {
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}
     // 进行选择；不能因为成员自身有 all 字段就屏蔽点击。
-    onclick: () => selectNode(group, name),
-    onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
+    onclick: staticOnly ? undefined : () => selectNode(group, name),
+    onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
     h('div', { class: 'proxy-node-name', title: name }, h('span', { class: 'proxy-node-name-text', text: name })),
     h('div', { class: 'proxy-node-foot' },
