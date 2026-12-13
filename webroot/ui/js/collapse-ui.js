@@ -198,6 +198,7 @@ export function bindCollapsibleCard(card, head, body, button, onToggle, options 
     const target = event.target;
     if (event.defaultPrevented || !target?.closest || target.closest('.collapsible-card') !== card) return;
     if (target.closest('button, a, input, select, textarea, label, [contenteditable], [role="button"], [role="switch"], [role="checkbox"], [data-collapse-ignore]')) return;
+    if (options.ignoreSelector && target.closest(options.ignoreSelector)) return;
     if (!options.clickAnywhere && (body.contains(target) || (target !== card && !head.contains(target)))) return;
     const selection = card.ownerDocument.defaultView?.getSelection();
     if (selection && !selection.isCollapsed && card.contains(selection.anchorNode)) return;
