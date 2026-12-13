@@ -420,8 +420,7 @@ const strip = (src) => {
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
   const collapseCss = read(path.join(UI, 'css/style.css'));
   const collapseUi = read(path.join(JS, 'collapse-ui.js'));
-  ok(collapseCss.includes('grid-template-rows: 0fr') && collapseCss.includes('grid-template-rows: 1fr')
-    && collapseCss.includes('grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1)'), '全站折叠动画匹配 NA800 的 0fr→1fr 弹簧过渡');
+  ok(collapseCss.includes('.collapse-motion-height') && collapseUi.includes('body.animate([') && collapseUi.includes('height: `${targetHeight}px`') && collapseUi.includes('opacity: targetOpacity'), '全站折叠动画使用 Zashboard 同款测量高度并淡入淡出内容');
   const proxyPage = sources.get('page-proxies.js') || '';
   ok(proxyPage.includes("rule: '规则'") && proxyPage.includes("global: '全局'") && proxyPage.includes("direct: '直连'"), '代理模式选项使用 Zashboard 对应的中文标签');
   ok(proxyPage.includes('await patchMode(nextMode)') && proxyPage.includes('state.status.mode = nextMode') && proxyPage.includes("new Event('mihomo-mode-changed')") && proxyPage.includes('refreshProxyDataSoft()'), '切换代理模式后更新运行态并刷新代理组');

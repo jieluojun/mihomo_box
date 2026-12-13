@@ -1,6 +1,6 @@
-// Shared fold controls and the NA800-style grid-row reveal used across the UI.
+// Shared collapse controls. The motion follows Zashboard's measured-height animation
+// instead of a grid-row transition, so proxy and tools cards settle at their exact height.
 let collapseSerial = 0;
-const COLLAPSE_MS = 500;
 
 function prepareCollapseBody(body) {
   if (!body._collapseInner) {
@@ -11,62 +11,66 @@ function prepareCollapseBody(body) {
     body.append(inner);
     body._collapseInner = inner;
   }
-  body.classList.add('collapse-grid-body');
-  if (body._collapseOpen == null) {
-    body._collapseOpen = !body.hidden;
-    if (body._collapseOpen) body.classList.add('collapse-grid-open');
-  }
+  if (body._collapseOpen == null) body._collapseOpen = !body.hidden;
 }
 
-// Match NA800's .xb/.pg-body: transition grid-template-rows from 0fr to 1fr.
-// Unlike a measured pixel height, the grid row follows content added during lazy loading
-// or async refresh, so the body never clips at an obsolete first-frame height.
 export function animateCollapseBody(body, open, beforeOpen) {
   if (!body) return;
-  prepareCollapseBody(body);
-  clearTimeout(body._collapseTimer);
-  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
-  body._collapseRaf = 0;
   const isOpen = !!open;
-  const reduce = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) {
-    body._collapseOpen = isOpen;
-    body.hidden = !isOpen;
-    body.classList.toggle('collapse-grid-open', isOpen);
-    if (isOpen && beforeOpen) beforeOpen();
-    return;
-  }
+  const view = body.ownerDocument?.defaultView;
+  const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const fromHeight = body.hidden ? 0 : body.getBoundingClientRect().height;
+  const fromOpacity = body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1);
+  const id = (body._collapseMotionId || 0) + 1;
+  body._collapseMotionId = id;
+  body._collapseAnimations?.forEach(animation => animation.cancel());
+  body._collapseAnimations = [];
+  body._collapseOpen = isOpen;
   if (isOpen) {
     body.hidden = false;
     if (beforeOpen) beforeOpen();
-    if (body._collapseOpen) return;
-    body._collapseOpen = true;
-    body._collapseRaf = requestAnimationFrame(() => {
-      body._collapseRaf = 0;
-      if (body.hidden || !body._collapseOpen) return;
-      body.classList.add('collapse-grid-open');
-    });
-  } else {
-    if (!body._collapseOpen && body.hidden) return;
-    body._collapseOpen = false;
-    body.classList.remove('collapse-grid-open');
-    body._collapseTimer = setTimeout(() => {
-      body._collapseTimer = 0;
-      if (!body._collapseOpen) body.hidden = true;
-    }, COLLAPSE_MS + 70);
   }
+  prepareCollapseBody(body);
+  const finish = () => {
+    if (body._collapseMotionId !== id) return;
+    body.hidden = !isOpen;
+    body.style.height = '';
+    body.style.opacity = '';
+    body.classList.remove('collapse-motion-height');
+    body._collapseAnimations = [];
+  };
+  if (reduced || typeof body.animate !== 'function') {
+    finish();
+    return;
+  }
+  body.hidden = false;
+  body.classList.add('collapse-motion-height');
+  body.style.height = `${fromHeight}px`;
+  body.style.opacity = String(fromOpacity);
+  void body.offsetHeight;
+  const targetHeight = isOpen ? body.scrollHeight : 0;
+  const targetOpacity = isOpen ? 1 : 0;
+  const duration = 260;
+  const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
+  const animation = body.animate([
+    { height: `${fromHeight}px`, opacity: fromOpacity },
+    { height: `${targetHeight}px`, opacity: targetOpacity },
+  ], { duration, easing, fill: 'both' });
+  body._collapseAnimations = [animation];
+  animation.finished.then(finish, () => {});
 }
 
-// Called by force-dismiss paths (page navigation / modal teardown) that must not animate.
 export function resetCollapseBody(body, open = false) {
   if (!body) return;
   prepareCollapseBody(body);
-  clearTimeout(body._collapseTimer);
-  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
-  body._collapseTimer = 0; body._collapseRaf = 0;
+  body._collapseMotionId = (body._collapseMotionId || 0) + 1;
+  body._collapseAnimations?.forEach(animation => animation.cancel());
+  body._collapseAnimations = [];
   body._collapseOpen = !!open;
   body.hidden = !open;
-  body.classList.toggle('collapse-grid-open', !!open);
+  body.style.height = '';
+  body.style.opacity = '';
+  body.classList.remove('collapse-motion-height');
 }
 
 // Zashboard CollapseCard-style preview/content swap: animate the shared body height
