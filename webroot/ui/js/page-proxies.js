@@ -890,12 +890,13 @@ function renderShell(el) {
   syncSearchControls();
   searchMode.addEventListener('click', () => { proxySearchMode = proxySearchMode === 'groups' ? 'nodes' : 'groups'; syncSearchControls(); applySearch(); });
   const applySearch = () => {
-    let matcher = null;
-    try { matcher = search.value ? new RegExp(search.value, 'i') : null; }
-    catch (_) { search.setCustomValidity('无效的正则表达式'); return; }
-    search.setCustomValidity('');
+    const keyword = search.value.trim();
+    const tokens = keyword ? keyword.split(/\\s+/) : [];
+    let matchers = null;
+    try { matchers = tokens.length ? tokens.map(token => new RegExp(token, 'i')) : []; }
+    catch (_) { matchers = null; }
     proxySearchValue = search.value;
-    const searchingNodes = proxyTabMode === 'proxies' && proxySearchMode === 'nodes' && !!search.value;
+    const searchingNodes = proxyTabMode === 'proxies' && proxySearchMode === 'nodes' && !!keyword;
     if (searchingNodes && proxySearchRestoreOpen === null) proxySearchRestoreOpen = [...openGroups];
     if (!searchingNodes && proxySearchRestoreOpen !== null) {
       openGroups.clear();
@@ -907,8 +908,8 @@ function renderShell(el) {
     }
     const body = el.querySelector('.proxy-groups');
     if (!body) return;
-    const needle = search.value.toLocaleLowerCase();
-    const matches = text => !search.value || (matcher ? matcher.test(text) : String(text || '').toLocaleLowerCase().includes(needle));
+    // Zashboard 的搜索按空白拆成多个正则词条，所有词条都需命中；无效正则时不启用过滤。
+    const matches = text => !keyword || !matchers || matchers.every(matcher => matcher.test(String(text || '')));
     body.querySelectorAll('.proxy-provider-card').forEach(provider => {
       const text = provider.textContent || '';
       provider.hidden = !matches(text);
@@ -924,9 +925,9 @@ function renderShell(el) {
       }
       const sourceNames = Array.isArray(group._proxyGroup?.all) ? group._proxyGroup.all : nodes.map(node => node.dataset.proxyNode || node.textContent || '');
       const matchingNames = sourceNames.filter(name => matches(name));
-      if (search.value && matchingNames.length) matchedGroupNames.push(group.dataset.proxyGroup);
+      if (keyword && matchingNames.length) matchedGroupNames.push(group.dataset.proxyGroup);
       nodes.forEach(node => { node.hidden = !matches(node.dataset.proxyNode || node.textContent || ''); });
-      group.hidden = !!search.value && matchingNames.length === 0;
+      group.hidden = !!keyword && matchingNames.length === 0;
     });
     if (searchingNodes && matchedGroupNames.length) {
       const sameOpenSet = matchedGroupNames.length === openGroups.size && matchedGroupNames.every(name => openGroups.has(name));
