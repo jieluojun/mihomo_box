@@ -386,7 +386,6 @@ const strip = (src) => {
   }
   ok(app.includes('void loadLatest().finally(() => {') && app.includes('if (open) {') && app.includes('startLiveRefresh();') && app.includes('stopLiveRefresh();'), '工具数据卡展开后刷新最新内容并在展开期间自动轮询');
   ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('resetCollapseBody(body, true);') && app.includes('void loadLatest().finally(() => {') && app.includes('立即显示并解除固定高度'), '工具卡片立即展开并自然适应异步内容高度，不等待加载也不裁切');
-  ok(app.includes('ls -1t ${WORKDIR}/backup/ 2>/dev/null | head -50') && app.includes('if (snapshot === backupListSnapshot) return;'), '备份列表限制为最新 50 项且无变化时跳过 DOM 重建，避免展开卡顿');
   ok((app.match(/justify-content:flex-end/g) || []).length >= 2, '操作耗时与界面日志操作按钮靠右对齐');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');

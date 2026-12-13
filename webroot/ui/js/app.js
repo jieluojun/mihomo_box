@@ -4859,7 +4859,6 @@ function renderTools(el) {
   el.append(netMatchCard());
   const bk = card();
   const bkListBox = h('div', { class: 'logbox backup-list', style: 'max-height:220px', text: '正在加载备份列表…' });
-  let backupListSnapshot = null;
   const isBackupName = name => /^(?:(?:自动|手动)备份|config)-\d{8}-\d{6}\.yaml$/.test(name);
   const restoreBackupFile = name => {
     if (!isBackupName(name)) { uiToast('备份文件名无效', 3000); return; }
@@ -4871,12 +4870,8 @@ function renderTools(el) {
       });
   };
   const loadBackupList = async () => {
-    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null | head -50`);
+    const r = await shell(`ls -1t ${WORKDIR}/backup/ 2>/dev/null`);
     const files = String(r.stdout || '').split(/\r?\n/).map(x => x.trim()).filter(isBackupName);
-    const snapshot = files.join('\n');
-    // 每 3 秒后台刷新时若列表没变就不重建按钮树、不触发布局重测。
-    if (snapshot === backupListSnapshot) return;
-    backupListSnapshot = snapshot;
     bkListBox.replaceChildren(...(files.length ? files.map(name => h('div', { class: 'backup-row' },
       h('code', { text: name }),
       h('div', { class: 'backup-row-actions' },
