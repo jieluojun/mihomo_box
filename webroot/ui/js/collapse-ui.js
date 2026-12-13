@@ -136,9 +136,14 @@ export async function animateCollapseContentSwap(body, preview, content, open) {
   content.style.opacity = fromContent;
   body.classList.add('collapse-motion-body-transitioning');
   void body.offsetHeight;
+  const reduced = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const raf = view.requestAnimationFrame?.bind(view);
+  // Like Zashboard's useCollapseMotion, let both slots settle across two frames before
+  // measuring. Provider proxy grids can need a frame to lay out content-visibility nodes.
+  if (!reduced && raf) await new Promise(resolve => raf(() => raf(resolve)));
+  if (body._collapseMotionId !== id) return;
   const target = open ? content : preview;
   const targetHeight = target.offsetHeight;
-  const reduced = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const duration = reduced ? 0 : 260;
   const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
   if (duration) {
