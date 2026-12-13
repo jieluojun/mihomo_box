@@ -1593,7 +1593,7 @@ function renderProxyData(el) {
       const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
       nodesBody.hidden = true;
-      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
+      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots);
       if (proxies.length) {
         cardEl.tabIndex = 0;
         cardEl.setAttribute('role', 'button');
@@ -1602,7 +1602,13 @@ function renderProxyData(el) {
       const toggleProvider = () => {
         if (!proxies.length) return;
         const opening = !nodesBody._collapseOpen;
+        clearTimeout(nodesBody._detachTimer);
+        if (opening && nodesBody.parentElement !== cardEl) cardEl.append(nodesBody);
         animateCollapseBody(nodesBody, opening);
+        if (!opening) nodesBody._detachTimer = setTimeout(() => {
+          nodesBody._detachTimer = 0;
+          if (!nodesBody._collapseOpen) nodesBody.remove();
+        }, 650);
         cardEl.classList.toggle('is-open', opening);
         cardEl.setAttribute('aria-expanded', String(opening));
       };
