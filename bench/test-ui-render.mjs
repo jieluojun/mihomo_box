@@ -354,8 +354,8 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     && qa('#page-dashboard .egress-ip-card.std-h').length === 1
     && qa('#page-dashboard .card.std-h').length === 2,
     '出口 IP 卡应收敛到与实时流量承载卡相同的标准高度');
-  ok(/\.bd\s*\{[^}]*min-height:\s*19px/.test(css),
-    'PID / CPU / MEM 胶囊应有统一最小高度');
+  ok(/\.bd\s*\{[^}]*height:\s*22px/.test(css),
+    'PID / CPU / MEM 胶囊高度应与运行状态和内核版本胶囊一致');
   ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(/\.proxy-control-actions \.proxy-menu-wrap \.proxy-menu-btn[^{}]*\.proxy-test-all-btn\s*\{[^}]*width:\s*30px[^}]*background:\s*var\(--fill\)/.test(css),
