@@ -2527,4 +2527,4 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-provider-nodes.collapse-grid-open>.collapse-body-inner{padding-top:12px;border-top-color:var(--sep)}
 .proxy-provider-node{cursor:default}
 .proxy-provider-node .proxy-latency-tag{pointer-events:none}
-.proxy-provider-card{cursor:pointer}.proxy-provider-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.proxy-provider-toggle{width:30px;height:30px;min-height:30px;flex:none;padding:0;border-radius:50%;background:var(--fill);color:var(--text-2)}

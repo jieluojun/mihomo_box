@@ -1577,13 +1577,14 @@ function renderProxyData(el) {
         h('div', { class: 'proxy-provider-usage-labels' },
           h('span', { text: total ? `${formatProviderBytes(used)} / ${formatProviderBytes(total)} (${percent.toFixed(2)}%)` : formatProviderBytes(used) }),
           h('span', { text: Number(info.Expire) ? `到期时间：${new Date(Number(info.Expire) * 1000).toISOString().slice(0, 10)}` : '到期时间：不限时' }))) : null;
+      const providerActions = h('div', { class: 'proxy-provider-actions' },
+        h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-health', html: ALL_LATENCY_ICON, title: `测速 ${name}`, 'aria-label': `测速 ${name}` }),
+        h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-refresh', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: `更新 ${name}`, 'aria-label': `更新 ${name}` }));
       const header = h('div', { class: 'proxy-provider-card-head' },
         h('div', { class: 'proxy-provider-card-main' },
           h('strong', { class: 'proxy-provider-title', text: name }),
           h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` })),
-        h('div', { class: 'proxy-provider-actions' },
-          h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-health', html: ALL_LATENCY_ICON, title: `测速 ${name}`, 'aria-label': `测速 ${name}` }),
-          h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn proxy-provider-refresh', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>', title: `更新 ${name}`, 'aria-label': `更新 ${name}` })));
+        providerActions);
       const dots = h('div', { class: 'proxy-provider-preview' }, ...proxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
@@ -1593,34 +1594,22 @@ function renderProxyData(el) {
       const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
       nodesBody.hidden = true;
-      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots);
+      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
+      let toggleProvider = () => {};
       if (proxies.length) {
-        cardEl.tabIndex = 0;
-        cardEl.setAttribute('role', 'button');
-        cardEl.setAttribute('aria-expanded', 'false');
+        const collapseToggle = createCollapseButton(false, () => toggleProvider(), name);
+        collapseToggle.classList.add('proxy-provider-toggle');
+        providerActions.append(collapseToggle);
+        toggleProvider = () => {
+          const opening = !nodesBody._collapseOpen;
+          animateCollapseBody(nodesBody, opening);
+          syncCollapseButton(collapseToggle, opening, name);
+          cardEl.classList.toggle('is-open', opening);
+        };
+        bindCollapsibleCard(cardEl, header, nodesBody, collapseToggle, toggleProvider);
+      } else {
+        nodesBody.remove();
       }
-      const toggleProvider = () => {
-        if (!proxies.length) return;
-        const opening = !nodesBody._collapseOpen;
-        clearTimeout(nodesBody._detachTimer);
-        if (opening && nodesBody.parentElement !== cardEl) cardEl.append(nodesBody);
-        animateCollapseBody(nodesBody, opening);
-        if (!opening) nodesBody._detachTimer = setTimeout(() => {
-          nodesBody._detachTimer = 0;
-          if (!nodesBody._collapseOpen) nodesBody.remove();
-        }, 650);
-        cardEl.classList.toggle('is-open', opening);
-        cardEl.setAttribute('aria-expanded', String(opening));
-      };
-      cardEl.addEventListener('click', (event) => {
-        if (event.target.closest('button')) return;
-        toggleProvider();
-      });
-      cardEl.addEventListener('keydown', (event) => {
-        if (event.target !== cardEl || !['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        toggleProvider();
-      });
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async (event) => {
         event.stopPropagation();
