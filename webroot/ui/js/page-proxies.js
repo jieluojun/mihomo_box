@@ -1623,7 +1623,7 @@ function renderProxyData(el) {
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
-      const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
+      const providerNodeGroup = { name: `provider:${name}`, now: '', live: true, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
       const initiallyOpen = proxies.length > 0 && openProviderCards.has(name);
