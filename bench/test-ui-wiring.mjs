@@ -342,7 +342,7 @@ const strip = (src) => {
   ok(app.includes('已关闭连接') && app.includes('zconn-group')
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
-  ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes("return 'Inner';") && app.includes('const incoming = connectionInboundLabel(m)') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接入站信息过滤零值、将 Mihomo 内部入站零值显示为 Inner，并统一用于分组');
+  ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")

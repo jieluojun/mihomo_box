@@ -1216,9 +1216,6 @@ async function openDashboardConnections() {
     const candidates = [metadata?.inboundName, metadata?.inbound, metadata?.inboundUser, metadata?.inboundPort, metadata?.inboundType]
       .map(value => String(value ?? '').trim()).filter(value => value && value !== '0');
     if (candidates.length) return candidates[0];
-    // Mihomo may encode the internal inbound sentinel as numeric/string zero;
-    // Zashboard presents that sentinel as the human-readable "Inner" label.
-    if ([metadata?.inboundUser, metadata?.inboundType].some(value => value === 0 || String(value).trim() === '0')) return 'Inner';
     return '入站未知';
   };
   const renderRows = () => {
@@ -1254,7 +1251,8 @@ async function openDashboardConnections() {
       const destination = m.destinationPort ? `${host}:${m.destinationPort}` : host;
       const from = [m.sourceIP, m.sourcePort].filter(Boolean).join(':') || '未知来源';
       const via = Array.isArray(conn.chains) ? conn.chains : (Array.isArray(m.chains) ? m.chains : []);
-      const incoming = connectionInboundLabel(m);
+      // Zashboard 的连接副标题对应 metadata.type（例如 Inner），而非 inboundUser（可能是 0）。
+      const incoming = m.type || '未知';
       const time = conn.start ? new Date(conn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `连接 ${i + 1}`;
       const bytes = h('span', { class: 'zconn-bytes' },
         h('span', { class: 'down', html: `${icon('<path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/>')} ${fmtBytes(conn.download || 0)}` }),
