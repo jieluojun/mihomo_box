@@ -69,6 +69,53 @@ export function resetCollapseBody(body, open = false) {
   body.classList.toggle('collapse-grid-open', !!open);
 }
 
+// Zashboard CollapseCard-style preview/content swap: animate the shared body height
+// and cross-fade the preview and full content instead of collapsing a grid row.
+export async function animateCollapseContentSwap(body, preview, content, open) {
+  if (!body || !preview || !content) return;
+  const id = (body._collapseMotionId || 0) + 1;
+  body._collapseMotionId = id;
+  body._collapseOpen = !!open;
+  const view = body.ownerDocument.defaultView;
+  const fromHeight = body.getBoundingClientRect().height;
+  const fromPreview = view.getComputedStyle(preview).opacity;
+  const fromContent = view.getComputedStyle(content).opacity;
+  body._collapseAnimations?.forEach(animation => animation.cancel());
+  body._collapseAnimations = [];
+  body.style.height = `${fromHeight}px`;
+  preview.hidden = false;
+  content.hidden = false;
+  preview.style.opacity = fromPreview;
+  content.style.opacity = fromContent;
+  body.classList.add('collapse-motion-body-transitioning');
+  void body.offsetHeight;
+  const target = open ? content : preview;
+  const targetHeight = target.offsetHeight;
+  const reduced = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 0 : 260;
+  const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
+  if (duration) {
+    const animations = [
+      body.animate({ height: [`${fromHeight}px`, `${targetHeight}px`] }, { duration, easing, fill: 'both' }),
+      preview.animate({ opacity: [fromPreview, open ? '0' : '1'] }, { duration, easing, fill: 'both' }),
+      content.animate({ opacity: [fromContent, open ? '1' : '0'] }, { duration, easing, fill: 'both' }),
+    ];
+    body._collapseAnimations = animations;
+    await Promise.allSettled(animations.map(animation => animation.finished));
+    if (body._collapseMotionId !== id) return;
+    animations.forEach(animation => animation.cancel());
+  }
+  if (body._collapseMotionId !== id) return;
+  body._collapseAnimations = [];
+  body.style.height = '';
+  preview.style.opacity = '';
+  content.style.opacity = '';
+  body.classList.remove('collapse-motion-body-transitioning');
+  body.classList.toggle('collapse-motion-open', !!open);
+  preview.hidden = !!open;
+  content.hidden = !open;
+}
+
 export function syncCollapseButton(button, open, label = '') {
   const action = open ? '收起' : '展开';
   button.type = 'button';

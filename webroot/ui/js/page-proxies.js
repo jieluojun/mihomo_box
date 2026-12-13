@@ -1,4 +1,4 @@
-import { animateCollapseBody, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1585,30 +1585,31 @@ function renderProxyData(el) {
           h('strong', { class: 'proxy-provider-title', text: name }),
           h('span', { class: 'proxy-provider-meta', text: `${provider?.vehicleType || provider?.type || '代理订阅'} · ${proxies.length} 个节点` })),
         providerActions);
-      const dots = h('div', { class: 'proxy-provider-preview' }, ...proxies.map(proxy => {
+      const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...proxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
         return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
-      const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy =>
+      const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
-      nodesBody.hidden = true;
-      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
+      const collapseBody = proxies.length
+        ? h('div', { class: 'proxy-provider-collapse-body' }, dots, nodesBody)
+        : null;
+      if (proxies.length) nodesBody.hidden = true;
+      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
       if (proxies.length) {
         const collapseToggle = createCollapseButton(false, () => toggleProvider(), name);
         collapseToggle.classList.add('proxy-provider-toggle');
         providerActions.append(collapseToggle);
         toggleProvider = () => {
-          const opening = !nodesBody._collapseOpen;
-          animateCollapseBody(nodesBody, opening);
+          const opening = !collapseBody._collapseOpen;
+          animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
           syncCollapseButton(collapseToggle, opening, name);
           cardEl.classList.toggle('is-open', opening);
         };
-        bindCollapsibleCard(cardEl, header, nodesBody, collapseToggle, toggleProvider);
-      } else {
-        nodesBody.remove();
+        bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider);
       }
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async (event) => {

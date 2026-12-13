@@ -419,6 +419,7 @@ const strip = (src) => {
   const configPage = sources.get('pages-config.js') || '';
   ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
   const collapseCss = read(path.join(UI, 'css/style.css'));
+  const collapseUi = read(path.join(JS, 'collapse-ui.js'));
   ok(collapseCss.includes('grid-template-rows: 0fr') && collapseCss.includes('grid-template-rows: 1fr')
     && collapseCss.includes('grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1)'), '全站折叠动画匹配 NA800 的 0fr→1fr 弹簧过渡');
   const proxyPage = sources.get('page-proxies.js') || '';
@@ -430,9 +431,9 @@ const strip = (src) => {
   ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
   ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
   ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');
-  ok(proxyPage.includes('bindCollapsibleCard(cardEl, header, nodesBody, collapseToggle, toggleProvider)') && proxyPage.includes("class: 'proxy-provider-nodes'") && proxyPage.includes('nodeCard(providerNodeGroup') && proxyPage.includes('staticOnly = false'), '代理提供商展开节点复用代理组节点渲染与网格样式');
-  ok(proxyPage.includes('if (proxies.length) {') && proxyPage.includes('} else {\n        nodesBody.remove();'), '无节点的代理提供商卡片不显示可展开交互');
-  ok(proxyPage.includes('animateCollapseBody(nodesBody, opening)') && proxyPage.includes('bindCollapsibleCard(cardEl, header, nodesBody, collapseToggle, toggleProvider)') && proxyPage.includes('syncCollapseButton(collapseToggle, opening, name)') && collapseCss.includes('.proxy-provider-nodes.collapse-grid-open{grid-template-rows:1fr}') && collapseCss.includes('.proxy-provider-nodes[hidden]{display:none}') && collapseCss.includes('grid-template-columns:minmax(0,1fr)') && collapseCss.includes('grid-template-columns:repeat(2,minmax(0,1fr))') && collapseCss.includes('.proxy-provider-nodes>.collapse-body-inner{display:grid;width:100%') && collapseCss.includes('gap:8px;padding:0;border-top:.5px solid transparent') && collapseCss.includes('.proxy-provider-nodes.collapse-grid-open>.collapse-body-inner{padding-top:12px'), '代理提供商节点面板展开与收起使用统一弹簧折叠动画，收起后移除内容并还原卡片高度');
+  ok(proxyPage.includes('bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider)') && proxyPage.includes("class: 'proxy-provider-nodes proxy-provider-collapse-content'") && proxyPage.includes('nodeCard(providerNodeGroup') && proxyPage.includes('staticOnly = false'), '代理提供商展开节点复用代理组节点渲染与网格样式');
+  ok(proxyPage.includes('if (proxies.length) {') && proxyPage.includes('const collapseBody = proxies.length'), '无节点的代理提供商卡片不显示可展开交互');
+  ok(proxyPage.includes('animateCollapseContentSwap(collapseBody, dots, nodesBody, opening)') && collapseUi.includes('body.animate({ height: [') && collapseUi.includes('preview.animate({ opacity:') && collapseUi.includes('content.animate({ opacity:') && collapseCss.includes('.proxy-provider-collapse-body-transitioning>') && collapseCss.includes('.proxy-provider-collapse-content[hidden]{display:none}'), '代理提供商折叠采用 Zashboard 同款预览/内容交叉淡入淡出与高度动画');
   ok(proxyPage.includes('proxy-batch-btn proxy-provider-health') && proxyPage.includes('proxy-batch-btn proxy-provider-refresh') && proxyPage.includes('event.stopPropagation()'), '订阅测速与更新按钮沿用代理组带动效按钮且不触发卡片展开');
   ok(proxyPage.includes('menuWrap.hidden = tab === \'providers\'') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '提供商视图用更新订阅按钮替换代理组选项菜单');
   ok(collapseCss.includes('::-webkit-search-cancel-button') && collapseCss.includes('.proxy-control-actions .proxy-update-all{width:30px'), '搜索框隐藏原生清除叉号，订阅更新按钮复用测速按钮尺寸');
