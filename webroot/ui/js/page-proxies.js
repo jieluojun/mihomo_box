@@ -1592,9 +1592,13 @@ function renderProxyData(el) {
       const nodesBody = h('div', { class: 'proxy-provider-nodes' }, ...proxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        return h('div', { class: 'proxy-provider-node' },
-          h('span', { class: 'proxy-provider-node-name', text: String(proxy?.name || '未知节点') }),
-          h('span', { class: `proxy-provider-node-delay ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}`, text: !Number.isFinite(delay) || delay < 0 ? '—' : delay === 0 ? '失败' : `${delay} ms` }));
+        const name = String(proxy?.name || '未知节点');
+        const nodeType = nodeTypeText(proxy, proxy?.type || '未知');
+        return h('div', { class: 'proxy-node proxy-provider-node' },
+          h('div', { class: 'proxy-node-name', title: name }, h('span', { class: 'proxy-node-name-text', text: name })),
+          h('div', { class: 'proxy-node-foot' },
+            h('span', { class: 'proxy-node-type', title: nodeType, text: nodeType }),
+            h('span', { class: 'proxy-latency-tag' }, h('span', { class: 'proxy-node-delay', text: !Number.isFinite(delay) || delay < 0 ? '—' : delay === 0 ? '失败' : `${delay} ms` }))));
       }));
       nodesBody.hidden = true;
       const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), dots, nodesBody);
