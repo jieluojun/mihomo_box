@@ -4871,14 +4871,21 @@ function renderTools(el) {
   window.addEventListener('mihomo-config-saved', onConfigSaved);
   el._backupSavedUnsub = () => window.removeEventListener('mihomo-config-saved', onConfigSaved);
 
-  const actionTraceBox = h('pre', { class: 'logbox', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
+  const actionTraceBox = h('pre', { class: 'logbox', tabindex: '0', title: '点击复制操作耗时', style: 'height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box;cursor:pointer', text: '点击读取最近一次启停/重启的阶段耗时（毫秒）。HTTP 往返耗时见下方界面日志。' });
+  const copyActionTrace = async () => {
+    await copyText(actionTraceBox.textContent);
+    uiToast('操作耗时已复制');
+  };
+  actionTraceBox.addEventListener('click', () => { void copyActionTrace(); });
+  actionTraceBox.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void copyActionTrace(); }
+  });
   const actionTraceCard = card();
   const readActionTrace = async () => {
     const r = await cmdline('action-trace');
     actionTraceBox.textContent = String(r?.stdout || '').trim() || '暂无记录；请先在主页操作一次总开关或重启服务。';
   };
-  actionTraceCard.append(h('div', { class: 'tools-live-actions', style: 'display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px' },
-    h('button', { class: 'btn sm', text: '复制耗时', onclick: async () => { await readActionTrace(); await copyText(actionTraceBox.textContent); uiToast('已复制'); } })), actionTraceBox);
+  actionTraceCard.append(actionTraceBox);
   const actionFold = makeLiveToolsCard('操作耗时', () => toolsActionTraceOpen, v => { toolsActionTraceOpen = v; }, readActionTrace);
   actionFold.body.append(...actionTraceCard.childNodes);
   el.append(actionFold.card);
