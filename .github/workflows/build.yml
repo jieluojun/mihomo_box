@@ -13,7 +13,7 @@
 # 一次性的检出副本），所以仓库里的 module.prop 不需要为发版手工改号。
 # ============================================================
 name: Build module
-run-name: ${{ inputs.changelog || github.event.head_commit.message || github.event.pull_request.title || format('构建：{0}（{1}）', github.ref_name, github.sha) }}
+run-name: ${{ format('{0} · 构建 #{1}', inputs.changelog || github.event.pull_request.title || github.event.head_commit.message || format('构建 {0}', github.ref_name), github.run_number) }}
 
 on:
   push:
@@ -35,7 +35,7 @@ on:
       changelog:
         # 该输入框是单行的（回车即提交），多条说明用 \n 或 | 分隔，
         # 构建前由「转换更新说明换行标记」步骤还原成真正的多行。
-        description: '本版本更新说明，多条用 \n 或 | 分隔（会前插到 CHANGELOG.md，并作为 Release 说明）'
+        description: '本次修改内容将作为构建标题和更新说明，多条用 \n 或 | 分隔'
         required: false
         default: ''
       release:
