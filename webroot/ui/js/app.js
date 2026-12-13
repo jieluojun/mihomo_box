@@ -4832,16 +4832,19 @@ function renderTools(el) {
       setOpen(!!open);
       head.style.marginBottom = open ? '' : '0';
       syncToggleBtn(toggle, !!open);
-      animateCollapseBody(body, !!open);
       if (open) {
+        stopLiveRefresh();
+        // 异步内容未就绪前不启动展开高度动画：否则首次只会测到占位行高度，
+        // 后续备份数量变化时内容被父容器裁切，直到再次开合才恢复。
         void loadLatest().finally(() => {
           if (!isOpen()) return;
-          // 内容是异步填充的（备份列表尤其明显）：首次动画可能只量到占位行高度。
-          // 数据落地后再次测量展开高度，避免首次打开时底部被裁切，下一次开合才正常。
           animateCollapseBody(body, true);
           startLiveRefresh();
         });
-      } else stopLiveRefresh();
+      } else {
+        animateCollapseBody(body, false);
+        stopLiveRefresh();
+      }
     };
     head.style.marginBottom = isOpen() ? '' : '0';
     c.append(head, body);
