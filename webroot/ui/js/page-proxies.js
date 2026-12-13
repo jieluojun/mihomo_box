@@ -1625,13 +1625,13 @@ function renderProxyData(el) {
       const healthBtn = header.querySelector('.proxy-provider-health');
       healthBtn.addEventListener('click', async (event) => {
         event.stopPropagation();
-        healthBtn.disabled = true; healthBtn.classList.add('is-loading');
+        setBatchButtonBusy(healthBtn, true);
         try {
           const query = `?url=${encodeURIComponent(TEST_URL)}&timeout=${BATCH_TIMEOUT}`;
           await controller.request('GET', `/providers/proxies/${encodeURIComponent(name)}/healthcheck${query}`, undefined, { timeout: 75000 });
           await refreshProxyDataSoft();
         } catch (e) { uiToast(`提供商测速失败：${name}（${e.message || e}）`); }
-        finally { healthBtn.disabled = false; healthBtn.classList.remove('is-loading'); }
+        finally { setBatchButtonBusy(healthBtn, false); }
       });
       body.append(cardEl);
     });
