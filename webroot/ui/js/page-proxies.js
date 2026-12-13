@@ -39,6 +39,7 @@ let proxyTabMode = 'proxies';
 let proxySearchMode = 'groups';
 let proxyTabCountRefs = null;
 let proxyProviderUpdating = false;
+const openProviderCards = new Set();
 function formatProviderBytes(value) {
   let size = Math.max(0, Number(value) || 0);
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -1593,18 +1594,25 @@ function renderProxyData(el) {
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: false, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...proxies.map(proxy =>
         nodeCard(providerNodeGroup, String(proxy?.name || '未知节点'), proxy, liveData?.proxies || {}, providerIndexCache, true)));
+      const initiallyOpen = proxies.length > 0 && openProviderCards.has(name);
+      if (proxies.length) {
+        nodesBody.hidden = !initiallyOpen;
+        dots.hidden = initiallyOpen;
+      }
       const collapseBody = proxies.length
-        ? h('div', { class: 'proxy-provider-collapse-body' }, dots, nodesBody)
+        ? h('div', { class: 'proxy-provider-collapse-body' + (initiallyOpen ? ' collapse-motion-open' : '') }, dots, nodesBody)
         : null;
-      if (proxies.length) nodesBody.hidden = true;
-      const cardEl = h('article', { class: 'proxy-provider-card' }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
+      if (collapseBody) collapseBody._collapseOpen = initiallyOpen;
+      if (!proxies.length) openProviderCards.delete(name);
+      const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
       if (proxies.length) {
-        const collapseToggle = createCollapseButton(false, () => toggleProvider(), name);
+        const collapseToggle = createCollapseButton(initiallyOpen, () => toggleProvider(), name);
         collapseToggle.classList.add('proxy-provider-toggle');
         providerActions.append(collapseToggle);
         toggleProvider = () => {
           const opening = !collapseBody._collapseOpen;
+          if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
           animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
           syncCollapseButton(collapseToggle, opening, name);
           cardEl.classList.toggle('is-open', opening);
