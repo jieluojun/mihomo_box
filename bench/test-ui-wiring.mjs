@@ -405,6 +405,7 @@ const strip = (src) => {
   ok(app.includes("mkButton('link-toggle', '隐藏匹配连接', linkPath)")
     && app.includes('linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath)')
     && !app.includes("linkBtn.classList.toggle('selected', quickFilterEnabled)"), '隐藏匹配连接按钮按 Zashboard 切换链/断链图标且不保留蓝色选中态');
+  ok(app.includes("quickFilterEnabled = !!hideRegex.trim()") && app.includes('hideRegex = e.target.value;'), '输入隐藏匹配 Regex 时自动启用匹配过滤，清空后自动关闭');
   const uiCss = read(path.join(UI, 'css/style.css'));
   ok(uiCss.includes('input[type="url"]') && uiCss.includes('font-family: var(--font)') && uiCss.includes('background: var(--fill)'), 'URL 输入框使用统一主题控件样式，避免 Android WebView 原生样式错位');
   ok(corePage.includes("type: 'file'") && corePage.includes('kernelFileInput.click()') && corePage.includes('uploadKernelBinary(file, id)'), '本地内核导入调用系统文件选择器并原样上传');

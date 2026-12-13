@@ -1329,7 +1329,15 @@ async function openDashboardConnections() {
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '连接分组'), h('div', { class: 'f-ctl' }, groupCtl)),
       h('div', { class: 'f-desc', text: '按主机、入站或规则归类连接；重新刷新时保留当前分组设置。' }),
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '隐藏匹配 Regex'),
-        h('div', { class: 'f-ctl' }, h('input', { type: 'text', class: 'zconn-hide-regex', value: hideRegex, placeholder: '例如：广告|追踪', oninput: e => { hideRegex = e.target.value; renderRows(); } }))),
+        h('div', { class: 'f-ctl' }, h('input', { type: 'text', class: 'zconn-hide-regex', value: hideRegex, placeholder: '例如：广告|追踪', oninput: e => {
+          hideRegex = e.target.value;
+          quickFilterEnabled = !!hideRegex.trim();
+          linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath);
+          linkBtn.title = quickFilterEnabled ? '显示匹配连接' : '隐藏匹配连接';
+          linkBtn.setAttribute('aria-label', linkBtn.title);
+          linkBtn.setAttribute('aria-pressed', String(quickFilterEnabled));
+          renderRows();
+        } }))),
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '扩展详情'), h('div', { class: 'f-ctl' }, hideRule))));
     setSheetFooter(h('button', { class: 'btn pri block', text: '完成', onclick: closeSettings }));
   };
