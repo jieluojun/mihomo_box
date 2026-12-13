@@ -2520,7 +2520,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-provider-health,.proxy-provider-refresh{width:30px;height:30px;min-height:30px;opacity:1;background:var(--fill);color:var(--text-2);transition:transform .18s ease,background .18s ease,color .18s ease}
 .proxy-provider-health:active,.proxy-provider-refresh:active{transform:scale(.92);background:var(--fill-2)}
 .proxy-provider-health.is-loading,.proxy-provider-refresh.is-loading{animation:proxy-provider-spin .8s linear infinite}
-.proxy-provider-nodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:8px;padding:12px 0 0;border-top:.5px solid var(--sep)}
+.proxy-provider-nodes{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1);overflow:hidden}
+.proxy-provider-nodes.collapse-grid-open{grid-template-rows:1fr}
+.proxy-provider-nodes>.collapse-body-inner{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:8px;padding:12px 0 0;border-top:.5px solid var(--sep)}
 .proxy-provider-node{cursor:default}
 .proxy-provider-node .proxy-latency-tag{pointer-events:none}
 .proxy-provider-card{cursor:pointer}.proxy-provider-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

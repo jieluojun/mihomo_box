@@ -1601,8 +1601,8 @@ function renderProxyData(el) {
       }
       const toggleProvider = () => {
         if (!proxies.length) return;
-        const opening = nodesBody.hidden;
-        nodesBody.hidden = !opening;
+        const opening = !nodesBody._collapseOpen;
+        animateCollapseBody(nodesBody, opening);
         cardEl.classList.toggle('is-open', opening);
         cardEl.setAttribute('aria-expanded', String(opening));
       };

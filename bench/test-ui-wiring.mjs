@@ -432,6 +432,7 @@ const strip = (src) => {
   ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');
   ok(proxyPage.includes("cardEl.addEventListener('click'") && proxyPage.includes("cardEl.addEventListener('keydown'") && proxyPage.includes("class: 'proxy-node-grid proxy-provider-nodes'") && proxyPage.includes('nodeCard(providerNodeGroup') && proxyPage.includes('staticOnly = false'), '代理提供商展开节点复用代理组节点渲染与网格样式');
   ok(proxyPage.includes('if (!proxies.length) return;') && proxyPage.includes('if (proxies.length) {'), '无节点的代理提供商卡片不显示可展开交互');
+  ok(proxyPage.includes('animateCollapseBody(nodesBody, opening)') && collapseCss.includes('.proxy-provider-nodes.collapse-grid-open{grid-template-rows:1fr}'), '代理提供商节点面板展开与收起使用统一弹簧折叠动画');
   ok(proxyPage.includes('proxy-batch-btn proxy-provider-health') && proxyPage.includes('proxy-batch-btn proxy-provider-refresh') && proxyPage.includes('event.stopPropagation()'), '订阅测速与更新按钮沿用代理组带动效按钮且不触发卡片展开');
   ok(proxyPage.includes('menuWrap.hidden = tab === \'providers\'') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '提供商视图用更新订阅按钮替换代理组选项菜单');
   ok(collapseCss.includes('::-webkit-search-cancel-button') && collapseCss.includes('.proxy-control-actions .proxy-update-all{width:30px'), '搜索框隐藏原生清除叉号，订阅更新按钮复用测速按钮尺寸');
