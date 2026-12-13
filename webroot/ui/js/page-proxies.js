@@ -40,7 +40,7 @@ let proxySearchMode = 'nodes';
 let proxySearchValue = '';
 let proxySearchRestoreOpen = null;
 function matchesProxyNodeSearch(name, raw = proxySearchValue) {
-  const tokens = String(raw || '').trim().split(/\\s+/).filter(Boolean);
+  const tokens = String(raw || '').trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return true;
   let matchers;
   try { matchers = tokens.map(token => new RegExp(token, 'i')); }
@@ -918,7 +918,6 @@ function renderShell(el) {
       provider.hidden = !matches(text);
     });
     const groupCards = [...body.querySelectorAll('.proxy-group-card')];
-    let matchedGroupNames = [];
     groupCards.forEach(group => {
       const title = group.querySelector('.proxy-group-name')?.textContent || '';
       const nodes = [...group.querySelectorAll('.proxy-node:not(.is-skeleton)')];
@@ -928,19 +927,9 @@ function renderShell(el) {
       }
       const sourceNames = Array.isArray(group._proxyGroup?.all) ? group._proxyGroup.all : nodes.map(node => node.dataset.proxyNode || node.textContent || '');
       const matchingNames = sourceNames.filter(name => matches(name));
-      if (keyword && matchingNames.length) matchedGroupNames.push(group.dataset.proxyGroup);
       nodes.forEach(node => { node.hidden = !matches(node.dataset.proxyNode || node.textContent || ''); });
       group.hidden = !!keyword && matchingNames.length === 0;
     });
-    if (searchingNodes && matchedGroupNames.length) {
-      const sameOpenSet = matchedGroupNames.length === openGroups.size && matchedGroupNames.every(name => openGroups.has(name));
-      if (!sameOpenSet) {
-        openGroups.clear();
-        matchedGroupNames.forEach(name => openGroups.add(name));
-        renderProxyData(el);
-        requestAnimationFrame(applySearch);
-      }
-    }
   };
   search.addEventListener('input', applySearch);
   const toggleAll = h('button', { type: 'button', class: 'proxy-control-icon proxy-toggle-all', html: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>', title: '展开/收起全部', 'aria-label': '展开/收起全部代理组' });
