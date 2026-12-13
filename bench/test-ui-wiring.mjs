@@ -385,7 +385,7 @@ const strip = (src) => {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
   ok(app.includes('void loadLatest().finally(() => {') && app.includes('if (open) {') && app.includes('startLiveRefresh();') && app.includes('stopLiveRefresh();'), '工具数据卡展开后刷新最新内容并在展开期间自动轮询');
-  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('animateCollapseBody(body, true);') && app.includes('requestAnimationFrame(() => requestAnimationFrame(() => {') && app.includes('数据落地、布局完成后再校正动画目标高度'), '工具卡片立即展开，异步内容加载后校正高度而不等待加载');
+  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('resetCollapseBody(body, true);') && app.includes('void loadLatest().finally(() => {') && app.includes('立即显示并解除固定高度'), '工具卡片立即展开并自然适应异步内容高度，不等待加载也不裁切');
   ok((app.match(/justify-content:flex-end/g) || []).length >= 2, '操作耗时与界面日志操作按钮靠右对齐');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
