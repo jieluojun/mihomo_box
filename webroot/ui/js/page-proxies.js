@@ -914,8 +914,24 @@ function renderShell(el) {
     // Zashboard 的搜索按空白拆成多个正则词条，所有词条都需命中；无效正则时不启用过滤。
     const matches = text => !keyword || !matchers || matchers.every(matcher => matcher.test(String(text || '')));
     body.querySelectorAll('.proxy-provider-card').forEach(provider => {
-      const text = provider.textContent || '';
-      provider.hidden = !matches(text);
+      const title = provider.dataset.proxyProviderName || provider.querySelector('.proxy-provider-title')?.textContent || '';
+      if (proxySearchMode === 'groups') {
+        provider.querySelectorAll('.proxy-node').forEach(node => { node.hidden = false; });
+        provider.hidden = !matches(title);
+        const meta = provider.querySelector('.proxy-provider-meta');
+        if (meta?.dataset.defaultText) meta.textContent = meta.dataset.defaultText;
+        return;
+      }
+      const nodes = [...provider.querySelectorAll('.proxy-node:not(.is-skeleton)')];
+      const matchingNodes = nodes.filter(node => matches(node.dataset.proxyNode || node.textContent || ''));
+      nodes.forEach(node => { node.hidden = !!keyword && !matches(node.dataset.proxyNode || node.textContent || ''); });
+      provider.hidden = !!keyword && matchingNodes.length === 0;
+      const meta = provider.querySelector('.proxy-provider-meta');
+      if (meta) {
+        if (!meta.dataset.defaultText) meta.dataset.defaultText = meta.textContent;
+        const type = meta.dataset.defaultText.split(' · ')[0];
+        meta.textContent = keyword ? `${type} · ${matchingNodes.length}/${nodes.length} 个节点` : meta.dataset.defaultText;
+      }
     });
     const groupCards = [...body.querySelectorAll('.proxy-group-card')];
     groupCards.forEach(group => {
@@ -967,6 +983,7 @@ function renderShell(el) {
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
+    applySearch();
   };
   groupsTab.addEventListener('click', () => switchTab('proxies'));
   providersTab.addEventListener('click', () => switchTab('providers'));
