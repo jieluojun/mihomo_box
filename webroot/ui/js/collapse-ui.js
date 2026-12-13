@@ -179,7 +179,7 @@ export function createCollapseButton(open, onToggle, label = '') {
   button.onclick = event => { event.stopPropagation(); onToggle(); };
   return button;
 }
-export function bindCollapsibleCard(card, head, body, button, onToggle) {
+export function bindCollapsibleCard(card, head, body, button, onToggle, options = {}) {
   card.classList.add('collapsible-card');
   head.classList.add('collapse-card-head');
   head.tabIndex = 0;
@@ -193,7 +193,7 @@ export function bindCollapsibleCard(card, head, body, button, onToggle) {
     const target = event.target;
     if (event.defaultPrevented || !target?.closest || target.closest('.collapsible-card') !== card) return;
     if (target.closest('button, a, input, select, textarea, label, [contenteditable], [role="button"], [role="switch"], [role="checkbox"], [data-collapse-ignore]')) return;
-    if (body.contains(target) || (target !== card && !head.contains(target))) return;
+    if (!options.clickAnywhere && (body.contains(target) || (target !== card && !head.contains(target)))) return;
     const selection = card.ownerDocument.defaultView?.getSelection();
     if (selection && !selection.isCollapsed && card.contains(selection.anchorNode)) return;
     onToggle();

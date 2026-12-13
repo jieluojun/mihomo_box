@@ -1609,7 +1609,7 @@ function renderProxyData(el) {
           syncCollapseButton(collapseToggle, opening, name);
           cardEl.classList.toggle('is-open', opening);
         };
-        bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider);
+        bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider, { clickAnywhere: true });
       }
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async (event) => {
