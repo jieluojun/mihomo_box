@@ -338,7 +338,9 @@ const strip = (src) => {
     && uiCss.includes('.zconn-bytes') && uiCss.includes('.zconn-close')
     && app.includes("'/connections/' + encodeURIComponent(String(conn.id))") && app.includes("request('DELETE', '/connections')"), '活动连接页包含 Zashboard 风格控制栏、传输统计及单条/全部关闭按钮');
   ok(app.includes("selectCtl([['host', '主机']") && app.includes("selectCtl([['', '全部']")
-    && uiCss.includes('.zconn-select { height:38px') && uiCss.includes('border:0; border-radius:12px'), '活动连接筛选下拉使用模块自绘选择器，避免系统白色弹窗与溢出焦点边框');
+    && uiCss.includes('.zconn-select { height:38px') && uiCss.includes('border:0; border-radius:12px')
+    && uiCss.includes('.zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex:0 0 calc(100% - 220px); }')
+    && uiCss.includes('flex-basis:calc(100% - 195px)'), '来源 IP 筛选宽度匹配排序字段，搜索框自动占余宽且保持自绘选择器样式');
   ok(app.includes('已关闭连接') && app.includes('zconn-group')
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');

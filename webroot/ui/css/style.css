@@ -697,6 +697,8 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-select .sv { flex:1; min-width:0; text-align:left; }
 .zconn-control-row > .zconn-select:first-child { flex:1; }
 .zconn-select.zconn-inbound { flex:0 0 34%; }
+/* 来源筛选与搜索：筛选框占用与上一行排序字段相同的宽度；搜索框使用剩余空间。 */
+.zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex:0 0 calc(100% - 220px); }
 .zconn-icon-btn { width:38px; height:38px; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text); }
 .zconn-icon-btn:active, .zconn-icon-btn.selected { color:var(--accent); background:var(--accent-soft); }
 .zconn-icon-btn.danger:active { color:var(--red); }
@@ -754,6 +756,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
   .zconn-icon-btn { width:34px; height:34px; }
   .zconn-select { height:36px; }
   .zconn-select.zconn-inbound { flex-basis:31%; }
+  .zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex-basis:calc(100% - 195px); }
   .zconn-search-box { height:36px; }
   .zconn-card { padding:10px; }
   .zconn-bytes { gap:6px; font-size:11px; }
