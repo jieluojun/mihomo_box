@@ -1987,7 +1987,6 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-title { grid-area: title; display: flex; align-items: center; gap: 7px; min-width: 0; }
 /* 组名后的类型徽章与延迟胶囊文字大小统一（之前徽章 10.5px、胶囊继承 11.5px，粗看不一致） */
 .proxy-group-title .badge { font-size: 11.5px; }
-.proxy-group-preparing { flex:none; color:var(--text-3); font-size:11px; font-weight:500; }
 .proxy-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; font-size: 16px; }
 .proxy-group-now {
   grid-area: now; margin-top: 4px; color: var(--text-2); font-size: 12.5px;
@@ -2017,9 +2016,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 .proxy-group-now-arrow svg { display: block; }
 .proxy-group-toggle { flex: none; white-space: nowrap; }
-.proxy-group-preparing { flex:none; color:var(--text-3); font-size:11px; font-weight:500; }
 .proxy-node-body { padding: 0 12px 12px; }
-.proxy-node-body.proxy-group-single-body { padding:0; }
 .proxy-node-body > .collapse-body-inner > .proxy-node-grid {
   margin: 0 12px;
   padding-bottom: 12px;
