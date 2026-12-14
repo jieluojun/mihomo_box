@@ -2043,7 +2043,7 @@ function groupCard(group, dict, pIndex) {
       return h('i', { class: `proxy-provider-dot ${status}` });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
-      ...dots, h('span', { class: 'proxy-group-preview-count', text: `${previewNames.length} 个节点` }));
+      ...dots);
     content = h('div', { class: 'proxy-group-collapse-content' }, grid);
     nodeBody = h('div', { class: 'proxy-node-body proxy-group-collapse-body' + (isOpen ? ' collapse-motion-open' : '') }, preview, content);
     preview.hidden = isOpen;
