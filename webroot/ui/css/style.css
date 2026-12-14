@@ -4,7 +4,6 @@
 
 :root {
   --font: system-ui, -apple-system, "MiSans", "MiSans VF", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
-  --panel-marquee-duration: 5s;
 
   /* ===== 设计令牌（对齐新 UI 规范：0A7CFF 主色 / 26px 承载卡 / 三层阴影 / 弹性曲线）=====
      这些值只在这里定义一次：页面与卡片的圆角、阴影、缓动都取这里，
@@ -326,7 +325,7 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
 .marquee.is-overflow .marquee-text {
   /* 末尾留白由 JS 算进 --marquee-shift（溢出宽度 + 10px），这里不再补 padding：
      补了会进 scrollWidth，又反过来影响下一轮的位移量，两边算的就不是同一个数了。 */
-  animation: marquee-shift var(--panel-marquee-duration) ease-in-out var(--marquee-delay, .6s) infinite alternate;
+  animation: marquee-shift var(--marquee-dur, 6s) ease-in-out var(--marquee-delay, .6s) infinite alternate;
   will-change: transform;
 }
 @keyframes marquee-shift {
@@ -586,7 +585,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .bd-text { display: inline-block; width: max-content; white-space: nowrap; }
 .bd.is-overflow .bd-text {
   padding-right: 10px;
-  animation: resource-badge-marquee var(--panel-marquee-duration) ease-in-out var(--badge-delay, 700ms) infinite alternate;
+  animation: resource-badge-marquee 5s ease-in-out var(--badge-delay, 700ms) infinite alternate;
   will-change: transform;
 }
 @keyframes resource-badge-marquee {
@@ -2008,7 +2007,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; font-size: 16px; }
 .proxy-group-name-text { display:inline-block; min-width:100%; white-space:nowrap; }
 .proxy-group-name.is-overflow { text-overflow:clip; }
-.proxy-group-name.is-overflow .proxy-group-name-text { padding-right:10px; animation:proxy-node-marquee var(--panel-marquee-duration) ease-in-out .9s infinite alternate; will-change:transform; }
+.proxy-group-name.is-overflow .proxy-group-name-text { padding-right:10px; animation:proxy-node-marquee 6s ease-in-out .9s infinite alternate; will-change:transform; }
 @media(prefers-reduced-motion:reduce){.proxy-group-name.is-overflow .proxy-group-name-text{animation:none}}
 .proxy-group-now {
   grid-area: now; margin-top: 4px; color: var(--text-2); font-size: 12.5px;
@@ -2024,7 +2023,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-now-clip.is-overflow { text-overflow: clip; }
 .proxy-group-now-clip.is-overflow .proxy-group-now-text {
   padding-right: 10px;
-  animation: proxy-node-marquee var(--panel-marquee-duration) ease-in-out .9s infinite alternate;
+  animation: proxy-node-marquee 6s ease-in-out .9s infinite alternate;
   will-change: transform;
 }
 /* 「最终出站」段（zashboard「显示最终出站」）：跟在「当前：A」后面，
@@ -2094,7 +2093,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-node-name.is-overflow .proxy-node-name-text,
 .proxy-node-server-address.is-overflow .proxy-node-server-address-text {
   padding-right: 10px;   /* 计入 --node-shift，无需额外补偿 */
-  animation: proxy-node-marquee var(--panel-marquee-duration) ease-in-out .9s infinite alternate;
+  animation: proxy-node-marquee 6s ease-in-out .9s infinite alternate;
   will-change: transform;
 }
 @keyframes proxy-node-marquee {

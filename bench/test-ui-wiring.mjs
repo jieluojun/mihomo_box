@@ -456,12 +456,6 @@ const strip = (src) => {
   ok(collapseCss.includes('@keyframes proxy-menu-in') && collapseCss.includes('@keyframes proxy-menu-out'), '代理选项菜单具备成对的进入和退出动效');
 }
 
-// All panel marquee animations share the homepage egress ISP badge's five-second cycle.
-{
-  const uiCss = read(path.join(UI, 'css/style.css'));
-  ok(uiCss.includes('--panel-marquee-duration: 5s;') && (uiCss.match(/var\(--panel-marquee-duration\)/g) || []).length >= 5, '面板文字滚动动画统一使用主页出口运营商徽章的速度');
-}
-
 // ---------- 8. WAVE_PATH 常量有实际路径数据 ----------
 // 形状是「18 尖角 + 每段内凹弧」的花形徽章（原型 wave-path），不是起伏圆：
 //   r(θ) = 39.4 + 7.2·(1+cos(10θ))/2，180 点密集折线。
