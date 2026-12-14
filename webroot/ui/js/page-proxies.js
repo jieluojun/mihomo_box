@@ -104,7 +104,7 @@ const NOW_LEAF_ARROW_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill
 // showFinalOutbound：zashboard 同款「显示最终出站」——组头「当前：A」后面再跟
 // 「→ 叶子节点」，把 A→B→C 这种嵌套选择链末端真正出网的节点摊开显示。
 // 默认开启：这本来就是用户要的「一眼看到最终从哪个节点出去」。
-const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
+const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showNodeIP: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
 function saveProxyPrefs() { saveState('proxy-prefs', proxyPrefs); }
 // 双排布局下「展开」弹的是一张悬浮在暗底之上的浮层卡，跟单列那种「列表内联
 // 展开」完全是两回事——单列展开值得记住（刷新后原样续上，见上面 openGroups
@@ -816,6 +816,7 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
+  addMenuItem('showNodeIP', '显示节点 IP', null, () => renderProxyData(el));
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
   // 组里套组时一眼看出真正从哪个节点出去。
@@ -2299,6 +2300,23 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
+function nodeServerIp(name, apiProxy, cfgMap) {
+  const cfg = cfgMap.get(name) || cfgMap.get(bareNodeName(name)) || {};
+  const runtime = (liveData?.proxies || {})[name] || {};
+  const candidates = [apiProxy, runtime, cfg].flatMap(source => [
+    source?.server, source?.address, source?.['server-address'], source?.extra?.server,
+  ]);
+  for (const value of candidates) {
+    const rawHost = String(value || '').trim();
+    const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) && host.split('.').every(part => Number(part) <= 255)) return host;
+    if (host.includes(':')) {
+      try { return new URL(`http://[${host}]/`).hostname.replace(/^\[|\]$/g, ''); } catch (_) { /* try next source */ }
+    }
+  }
+  return '';
+}
+
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const cfgMap = group.cfgMap || cfgProxyMap();
   const isGroup = !!(apiProxy && Array.isArray(apiProxy.all));
@@ -2307,6 +2325,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const direct = isDirectProxy(name, apiProxy);
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
+  const serverIP = proxyPrefs.showNodeIP ? nodeServerIp(name, apiProxy, cfgMap) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2368,7 +2387,9 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     onclick: staticOnly ? undefined : () => selectNode(group, name),
     onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
-    h('div', { class: 'proxy-node-name', title: name }, h('span', { class: 'proxy-node-name-text', text: name })),
+    h('div', { class: `proxy-node-name${serverIP ? ' has-server-ip' : ''}`, title: name },
+      h('span', { class: 'proxy-node-name-text', text: name }),
+      serverIP ? h('span', { class: 'proxy-node-server-ip', text: serverIP, title: `服务器 IP：${serverIP}` }) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
