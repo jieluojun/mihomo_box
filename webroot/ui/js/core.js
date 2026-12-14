@@ -5551,14 +5551,23 @@ export function measureMarqueeText(clip) {
     clip.classList.remove('is-overflow');
     clip.style.removeProperty('--marquee-shift');
     clip.style.removeProperty('--marquee-dur');
+    clip.style.removeProperty('--marquee-delay');
     return false;
   }
   const shift = `${distance + 10}px`;
   // 速度大致恒定：位移越远滚得越久，免得长文本一闪而过、短文本半天不动
   const dur = `${Math.min(12, Math.max(3.5, distance / 28)).toFixed(1)}s`;
   // 值没变就一个属性都不碰：正在滚的动画被打断会从头跳一遍
+  const previousDuration = clip.style.getPropertyValue('--marquee-dur');
   if (clip.style.getPropertyValue('--marquee-shift') !== shift) clip.style.setProperty('--marquee-shift', shift);
-  if (clip.style.getPropertyValue('--marquee-dur') !== dur) clip.style.setProperty('--marquee-dur', dur);
+  if (previousDuration !== dur) clip.style.setProperty('--marquee-dur', dur);
+  // On newly created dashboard cards, align the negative delay to wall-clock time
+  // so returning to Home resumes the marquee cycle instead of restarting at zero.
+  // Keep the delay untouched during routine remeasurements to avoid restarting it.
+  if (!clip.style.getPropertyValue('--marquee-delay') || previousDuration !== dur) {
+    const cycleMs = Math.max(1, Math.round(parseFloat(dur) * 2000));
+    clip.style.setProperty('--marquee-delay', `-${Date.now() % cycleMs}ms`);
+  }
   clip.classList.add('is-overflow');
   return true;
 }

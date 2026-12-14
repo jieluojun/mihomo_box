@@ -316,7 +316,7 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
 .marquee.is-overflow .marquee-text {
   /* 末尾留白由 JS 算进 --marquee-shift（溢出宽度 + 10px），这里不再补 padding：
      补了会进 scrollWidth，又反过来影响下一轮的位移量，两边算的就不是同一个数了。 */
-  animation: marquee-shift var(--marquee-dur, 6s) ease-in-out .6s infinite alternate;
+  animation: marquee-shift var(--marquee-dur, 6s) ease-in-out var(--marquee-delay, .6s) infinite alternate;
   will-change: transform;
 }
 @keyframes marquee-shift {
