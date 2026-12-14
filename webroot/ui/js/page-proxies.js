@@ -1577,6 +1577,14 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
+  // The setting persists across page reloads. Load provider YAML lazily on the
+  // first render too, so proxy-group cards get addresses without requiring the
+  // user to revisit the providers tab or toggle the option again.
+  if (proxyPrefs.showNodeIP && !providerServerLoaded && !providerServerLoadPromise) {
+    void loadProviderServerAddresses().then(() => {
+      if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+    }).catch(() => {});
+  }
   // 重建前把浮层里的组卡放回旧列（随旧 body 一起销毁），避免浮层里留下弃件
   dismissProxyModalCards();
   syncAllLatencyButtons();
