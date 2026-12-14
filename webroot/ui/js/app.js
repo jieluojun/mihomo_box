@@ -34,7 +34,6 @@ const tabIdx = Object.create(null);
 document.querySelectorAll('#tabbar .tab[data-page]').forEach((b, i) => { tabIdx[b.dataset.page] = i; });
 let navFlipBack = false;
 let navRaf = 0;
-let navDelayTimer = 0;
 let navPending = false;
 const scrollMem = {};   // 页面 id → 上次离开时的滚动位置：返回时原位续看，长列表不用重新滑
 let navScrollTo = -1;   // 内容落位后要恢复的位置（-1 = 无待恢复）
@@ -92,8 +91,7 @@ function pageIsFresh(id) {
 window.rerenderCurrent = rerenderCurrent;
 function rerenderCurrentDeferred() {
   cancelAnimationFrame(navRaf);
-  clearTimeout(navDelayTimer);
-  const renderWhenReady = () => {
+  navRaf = requestAnimationFrame(() => requestAnimationFrame(() => {
     navPending = false;
     // 内容代数没变 → 目标页 DOM 仍是热的：跳过整页重渲染（来回切页从「每次落地重建一次」
     // 变为纯显隐切换；这正是「切换时顿一下」的最后一段——数百节点重建 + 样式重算撞在入场动画上）
@@ -113,14 +111,7 @@ function rerenderCurrentDeferred() {
       return;
     }
     rerenderCurrent();
-  };
-  // 首次进入代理页时，完整构建大量节点卡片会和主页正在进行的卡片更新抢主线程。
-  // 先让 300ms 切页动画完整播放，再渲染代理内容；其他页面维持双 rAF 快速落地。
-  if (current === 'page-proxies' && !pageIsFresh(current)) {
-    navDelayTimer = setTimeout(renderWhenReady, 340);
-  } else {
-    navRaf = requestAnimationFrame(() => requestAnimationFrame(renderWhenReady));
-  }
+  }));
 }
 
 // 顶栏里那三个代理页专用按钮（⚡ 测速所有节点 / 〰 节点匹配诊断 / ⋯ 显示选项）只在
@@ -160,7 +151,7 @@ function showPage(id) {
     else if (b !== undefined && fromEl.dataset.parent) back = true;  // 子页直接点回主页面＝「出来」，算返回
     sec.classList.add(back ? 'slide-from-left' : 'slide-from-right');
   }
-  // 标题/返回键先行。内核页和工具页首次构建较重：若先把空页揭开、再等双 rAF
+  // 标题/返回键先行。内核页、工具页和代理页首次构建较重：若先把空页揭开、再等双 rAF
   // 才填充内容，Android 管理器 WebView 会在平移过程中先画一帧空白，再突然出现整页，
   // 看起来就是「眨眼 / 淡入淡出」。这些页在切换前就于 hidden 状态完成预热构建，
   // 然后再揭开 —— 不用等到落在当前页才加载数据，页面本身的平移动画仍然保留。
@@ -177,10 +168,10 @@ function showPage(id) {
     const key = currentCoreKey(st);
     syncDashboardSubtitle(currentCoreName(st), st.current_ver || st[key + '_ver'] || '');
   }
-  // 内核页和工具页在切换前预构建：首次落地即可同步画出内容，
+  // 代理页、内核页和工具页在切换前预构建：首次落地即可同步画出内容，
   // 预构建后揭开时第一帧就不是空白，切换平滑秒开。
   const prebuild = !DEMO
-    && (id === 'page-core' || id === 'page-tools')
+    && (id === 'page-core' || id === 'page-tools' || id === 'page-proxies')
     && PAGE_RENDER[id] && !pageIsFresh(id);
   if (prebuild) {
     try {
