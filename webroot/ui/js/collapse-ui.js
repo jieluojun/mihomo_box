@@ -190,10 +190,12 @@ export function bindCollapsibleCard(card, head, body, button, onToggle, options 
   head.tabIndex = 0;
   head.setAttribute('role', 'group');
   head.setAttribute('aria-label', (head.querySelector('h3, .proxy-group-name')?.textContent || '卡片') + '，按 Enter 或空格展开或收起');
-  head.setAttribute('aria-expanded', button.getAttribute('aria-expanded'));
+  head.setAttribute('aria-expanded', button?.getAttribute('aria-expanded') || String(!body.hidden));
   if (!body.id) body.id = 'collapse-panel-' + (++collapseSerial);
-  button.setAttribute('aria-controls', body.id);
-  button._collapseHead = head;
+  if (button) {
+    button.setAttribute('aria-controls', body.id);
+    button._collapseHead = head;
+  }
   card.addEventListener('click', event => {
     const target = event.target;
     if (event.defaultPrevented || !target?.closest || target.closest('.collapsible-card') !== card) return;

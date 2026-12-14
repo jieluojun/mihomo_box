@@ -1,4 +1,4 @@
-import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1324,11 +1324,8 @@ export function closeProxyModal() {
     if (marker && marker.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
     else if (card.closest('.proxy-modal-body')) card.remove();
     refreshCardNowMarquee(card);
-    const name = card.dataset.proxyGroup;
     const body = card.querySelector('.proxy-node-body');
     if (body) resetCollapseBody(body, false);
-    const btn = card.querySelector('.proxy-group-toggle');
-    if (btn) syncCollapseButton(btn, false, name);
     card.classList.remove('is-open');
   });
   if (openGroups.size) setOpenGroups([]);
@@ -1708,17 +1705,13 @@ function renderProxyData(el) {
       const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
       if (proxies.length) {
-        const collapseToggle = createCollapseButton(initiallyOpen, () => toggleProvider(), name);
-        collapseToggle.classList.add('proxy-provider-toggle');
-        providerActions.append(collapseToggle);
         toggleProvider = () => {
           const opening = !collapseBody._collapseOpen;
           if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
           animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
-          syncCollapseButton(collapseToggle, opening, name);
           cardEl.classList.toggle('is-open', opening);
         };
-        bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
+        bindCollapsibleCard(cardEl, header, collapseBody, null, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
       }
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async (event) => {
@@ -1886,7 +1879,6 @@ function groupCard(group, dict, pIndex) {
     page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
-      const btn = groupCardEl.querySelector('.proxy-group-toggle');
       if (body) {
         if (dualMode && !isThis && groupCardEl.closest('.proxy-modal-body')) {
           // 收起中的浮层卡保留展开内容参与整卡 FLIP 回位，完成后立即重置折叠态。
@@ -1927,7 +1919,6 @@ function groupCard(group, dict, pIndex) {
           }
         }
       }
-      if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
       groupCardEl.classList.toggle('is-open', isThis);
     });
     if (dualMode) {
@@ -2007,8 +1998,6 @@ function groupCard(group, dict, pIndex) {
   const now = h('div', { class: 'proxy-group-now' },
     h('span', { class: 'proxy-group-now-label', text: current || group.live ? '当前：' : '' }),
     nowClipBox);
-  const toggle = createCollapseButton(isOpen, toggleGroupOpen, group.name);
-  toggle.classList.add('proxy-group-toggle');
   const batchBtn = h('button', {
     type: 'button', class: 'btn sm circle proxy-batch-btn', html: ALL_LATENCY_ICON,
     title: group.live ? '测速此代理组的全部节点' : '启动内核后才能测速',
@@ -2019,7 +2008,7 @@ function groupCard(group, dict, pIndex) {
     },
   });
   if (batchTestingGroups.has(group.name)) setBatchButtonBusy(batchBtn, true);
-  const headActions = h('div', { class: 'proxy-group-head-actions' }, batchBtn, toggle);
+  const headActions = h('div', { class: 'proxy-group-head-actions' }, batchBtn);
   // 组头是 CSS 网格：第一行「图标 | 组名 | 按钮」（展开按钮与组名对齐），
   // 第二行「当前节点」——单列模式与组名同宽，双排模式横贯整卡（含按钮下方）。
   // 无图标时切 no-icon 模板，避免留下空的图标列把组名右推。
@@ -2067,7 +2056,7 @@ function groupCard(group, dict, pIndex) {
   // 点组头（图标/组名/当前节点/空白处）或卡片边距也能展开/收起，不必瞄准
   // 右上角的小按钮。排除两类点击：节点区里是选节点/测速，按钮（展开钮、
   // 组测速）各有自己的处理 —— 它们还会 stopPropagation，这里再兜一层。
-  bindCollapsibleCard(c, head, nodeBody, toggle, toggleGroupOpen);
+  bindCollapsibleCard(c, head, nodeBody, null, toggleGroupOpen);
 
   // 懒挂载：以前不管收起展开，每个组的全部节点卡片都在渲染时建好，
   // 大订阅一次就是上千张卡 —— 切页重建和点击展开都会被这一下卡住。
