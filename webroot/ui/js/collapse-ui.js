@@ -80,6 +80,7 @@ export function animateProgressiveCollapseBody(body, open, beforeOpen) {
   const inner = body._collapseInner;
   const view = body.ownerDocument?.defaultView;
   const ResizeObserverCtor = view?.ResizeObserver;
+  body.classList.add('proxy-group-height-body');
   const finish = () => {
     if (body._collapseMotionId !== id) return;
     body._collapseResizeObserver?.disconnect();
@@ -125,7 +126,8 @@ export function animateProgressiveCollapseBody(body, open, beforeOpen) {
       body._collapseRaf = 0;
       if (body._collapseMotionId !== id) return;
       body.style.height = '0px';
-      scheduleFinish();
+      clearTimeout(body._collapseTimer);
+      body._collapseTimer = setTimeout(finish, 270);
     });
   }
 }
@@ -140,7 +142,7 @@ export function animateDynamicCollapseBody(body, open, beforeOpen) {
   if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
   body._collapseRaf = 0;
   body.style.height = '';
-  body.classList.remove('proxy-group-height-motion', 'proxy-group-height-open');
+  body.classList.remove('proxy-group-height-body', 'proxy-group-height-motion', 'proxy-group-height-open');
   body.classList.add('collapse-grid-body');
   const isOpen = !!open;
   const reduced = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

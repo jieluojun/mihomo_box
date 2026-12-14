@@ -2468,6 +2468,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
 .collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
 .collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
+/* Keep group-node inset identical before, during, and after the measured transition. */
+.proxy-node-body.proxy-group-height-body { padding:0; }
 /* Progressive single-column group expansion uses the provider card's 260ms timing,
    while JS retargets explicit height as each lazy-mounted batch changes content size. */
 .proxy-group-height-motion { display:block; box-sizing:border-box; overflow:hidden!important; transition:height .26s cubic-bezier(.34,.1,.2,1); }
