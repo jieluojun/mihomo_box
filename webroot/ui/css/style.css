@@ -963,6 +963,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
    格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+/* 配置入口采用主页承载卡的圆角与厚阴影，统一两页卡片的立体质感。 */
+.cg.config-grid > .c { border-radius: var(--radius); box-shadow: var(--shadow-hero); }
 /* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
 .cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
 .cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
