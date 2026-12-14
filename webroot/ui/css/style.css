@@ -2098,7 +2098,8 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   background: var(--accent); color: #fff;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.proxy-node.selected .proxy-node-type { color: rgba(255, 255, 255, .78); }
+.proxy-node.selected .proxy-node-type,
+.proxy-node.selected .proxy-node-server-address { color: rgba(255, 255, 255, .78); }
 .proxy-node.selected .proxy-latency-tag { background: rgba(255, 255, 255, .92); color: var(--text-2); }
 .proxy-node.dead { opacity: .55; }
 .proxy-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
