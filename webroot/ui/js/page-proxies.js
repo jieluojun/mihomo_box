@@ -31,6 +31,27 @@ let deadCountEl = null;   // 「隐藏不可用节点」菜单项上的数量标
 // ⋯ 菜单的收起句柄（renderShell 每轮重建时更新）：菜单按钮挂在跨页常驻的顶栏里，
 // 离开代理页 / 重挂 shell 前用它把还开着的菜单收起，摘掉 document 级监听。
 let proxyMenuCloser = null;
+const proxyNodePrebuildQueue = [];
+let proxyNodePrebuildRunning = false;
+function queueProxyNodePrebuild(cardEl) {
+  if (!cardEl || cardEl._nodePrebuildQueued || cardEl._mountPromise || cardEl.querySelector('.proxy-node-grid')?._nodesBuilt) return;
+  cardEl._nodePrebuildQueued = true;
+  proxyNodePrebuildQueue.push(cardEl);
+  const pump = () => {
+    if (proxyNodePrebuildRunning) return;
+    const next = proxyNodePrebuildQueue.shift();
+    if (!next) return;
+    next._nodePrebuildQueued = false;
+    if (!next.isConnected || next._mountPromise || next.querySelector('.proxy-node-grid')?._nodesBuilt) { pump(); return; }
+    proxyNodePrebuildRunning = true;
+    Promise.resolve(next._prepareNodes()).finally(() => {
+      proxyNodePrebuildRunning = false;
+      pump();
+    });
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(pump, { timeout: 1200 });
+  else setTimeout(pump, 0);
+}
 export function closeProxyMenu() {
   if (typeof proxyMenuCloser === 'function') { try { proxyMenuCloser(); } catch (e) { /* 收起失败不阻断 */ } }
 }
@@ -2061,6 +2082,7 @@ function groupCard(group, dict, pIndex) {
   };
   c._prepareNodes = () => c._mountNodes(false, true);
   if (isOpen) c._mountNodes(false, singleColumn);
+  else if (singleColumn) queueProxyNodePrebuild(c);
   return c;
 }
 
