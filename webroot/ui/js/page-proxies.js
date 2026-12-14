@@ -292,7 +292,22 @@ function syncProxyAvailability() {
   }));
   syncGroupDelayChips();
   groups.forEach(card => paintFinalOutbound(card));
+  syncHealthDots(page);
   refreshProxyStats();
+}
+
+function syncHealthDots(page) {
+  const dict = liveData?.proxies || {};
+  const selected = new Set(Object.values(dict).map(proxy => String(proxy?.now || '')).filter(Boolean));
+  page.querySelectorAll('[data-proxy-health-node]').forEach(dot => {
+    const name = dot.dataset.proxyHealthNode;
+    const meta = nodeMeta(name, dict, providerIndexCache);
+    const delay = delayValue(name, meta);
+    dot.classList.toggle('is-unknown', !Number.isFinite(delay));
+    dot.classList.toggle('is-fail', Number.isFinite(delay) && delay <= 0);
+    dot.classList.toggle('is-ok', Number.isFinite(delay) && delay > 0);
+    dot.classList.toggle('is-selected', selected.has(name));
+  });
 }
 
 // ---------- 组头「当前选中节点延迟」chip ----------
@@ -1687,7 +1702,7 @@ function renderProxyData(el) {
       const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...visibleProxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
+        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}`, 'data-proxy-health-node': String(proxy?.name || '') });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: true, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...visibleProxies.map(proxy =>
@@ -1738,6 +1753,7 @@ function renderProxyData(el) {
       body.append(cardEl);
     });
     el.append(body);
+    syncHealthDots(el);
     return;
   }
   if (coreStopped) {
@@ -1762,6 +1778,7 @@ function renderProxyData(el) {
     groups.forEach(g => putCard(groupCard(g, dict, pIndex)));
   }
   el.append(body);
+  syncHealthDots(el);
   // 双排布局：重建后仍处于展开态的组进浮层（数据刷新 / 刚勾上双排等场景），
   // 保证「紧凑两列 + 浮层展开」的形态不被重建打回原形。
   if (dualCols && openGroups.size) {
@@ -2029,7 +2046,8 @@ function groupCard(group, dict, pIndex) {
     const dots = previewNames.slice(0, 32).map(name => {
       const delay = delayValue(name, nodeMeta(name, dict, pIndex));
       const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
-      return h('i', { class: `proxy-provider-dot ${status}` });
+      const selected = String(dict[group.name]?.now || '') === String(name);
+      return h('i', { class: `proxy-provider-dot ${status}${selected ? ' is-selected' : ''}`, 'data-proxy-health-node': String(name) });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
       ...dots);
