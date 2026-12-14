@@ -987,6 +987,12 @@ function renderShell(el) {
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
+    const body = el.querySelector('.proxy-groups');
+    if (body) {
+      body.classList.remove('proxy-tab-enter');
+      void body.offsetWidth;
+      body.classList.add('proxy-tab-enter');
+    }
     applySearch();
   };
   groupsTab.addEventListener('click', () => switchTab('proxies'));

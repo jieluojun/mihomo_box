@@ -2459,8 +2459,12 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* Proxy page controls/cards follow Zashboard's segmented toolbar and provider view. */
 .proxy-controls{padding:8px 10px;gap:8px;border-radius:14px;background:var(--card)}
 .proxy-view-tabs{display:flex;gap:4px;padding:3px;border:0;border-radius:11px;background:var(--fill)}
-.proxy-view-tabs button{flex:1;min-height:38px;border-radius:9px;color:var(--text-2);font-size:14px}
+.proxy-view-tabs button{flex:1;min-height:38px;border-radius:9px;color:var(--text-2);font-size:14px;transition:background-color .22s ease,color .22s ease,box-shadow .22s ease,transform .22s ease}
+.proxy-view-tabs button:active{transform:scale(.98)}
 .proxy-view-tabs button.is-active{background:var(--card);color:var(--text);box-shadow:0 1px 3px #0002}
+.proxy-groups.proxy-tab-enter{animation:proxyTabEnter .24s cubic-bezier(.2,.7,.3,1) both}
+@keyframes proxyTabEnter{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.proxy-view-tabs button{transition:none}.proxy-groups.proxy-tab-enter{animation:none}}
 .proxy-tab-count{margin-left:4px;opacity:.72}
 .proxy-control-actions{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap}
 .proxy-mode-select{flex:0 0 110px;min-width:0;height:40px;border-radius:10px}
