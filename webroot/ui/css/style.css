@@ -2302,6 +2302,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 
   /* ---- 底部浮标 → 左侧竖向导航栏 ---- */
   .tabbar {
+    display: flex;                     /* 覆盖手机端四列 grid，使导航按钮真正纵向排列 */
     left: 0; right: auto; top: 0; bottom: auto;
     transform: none;                   /* 取消 translateX(-50%) 的水平居中 */
     height: 100dvh; width: 88px;
