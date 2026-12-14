@@ -1410,6 +1410,25 @@ function adoptProxyData(j) {
   return true;
 }
 
+function scheduleCoreAppliedRefresh(page) {
+  const generation = ++coreAppliedRefreshGeneration;
+  let attempts = 0;
+  clearTimeout(coreAppliedRefreshTimer);
+  const refreshWhenRunning = () => {
+    if (generation !== coreAppliedRefreshGeneration || !page?.isConnected) return;
+    if (!page._proxyMounted) renderProxyPage(page);
+    // The restart acknowledgement and the status poll can race. Wait for the
+    // authoritative running state before issuing Zashboard-style reloadAll.
+    if (coreIsStopped()) {
+      if (attempts++ < 16 && inStartGrace()) coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
+      return;
+    }
+    coreAppliedRefreshTimer = 0;
+    refreshProxyDataSoft(true);
+  };
+  coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
+}
+
 // 内核配置已生效（保存后重启 / 热重载 / 服务重启）：旧运行数据整体作废。
 // liveData 置空后，下次采纳必然走整体替换分支，陈旧出站不会再被合并回来。
 // 如果人就在代理页上，原地重挂骨架并重拉；加载途中收到失效则由 loadProxyData
@@ -1438,14 +1457,9 @@ export function invalidateProxyData() {
   if (el && el.isConnected) {
     el._proxyMounted = false;
     renderProxyPage(el);
-    // Zashboard schedules a single reloadAll shortly after a core generation change.
-    // Mirror that lifecycle: let the restart/reload settle, then fetch proxies and
-    // providers together instead of polling the API during the transition window.
-    clearTimeout(coreAppliedRefreshTimer);
-    coreAppliedRefreshTimer = setTimeout(() => {
-      coreAppliedRefreshTimer = 0;
-      if (el.isConnected) refreshProxyDataSoft(true);
-    }, 500);
+    // Re-enter the proxy page loader even if its previous mount was interrupted.
+    // Wait for the restarted controller to be available before the one full reload.
+    scheduleCoreAppliedRefresh(el);
   }
 }
 onCoreConfigApplied(invalidateProxyData);
@@ -1455,6 +1469,7 @@ onCoreConfigApplied(invalidateProxyData);
 // 用于启动成功后补拉内核刚就绪时才有的延迟历史 / 选中项 / 可用性。
 let softPending = false;
 let coreAppliedRefreshTimer = 0;
+let coreAppliedRefreshGeneration = 0;
 export function refreshProxyDataSoft(forceLatest = false) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
