@@ -4,7 +4,7 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
 // ============================================================
-import { h, state, cmdline, shell, parseJsonLoose, shq, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
+import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -35,6 +35,12 @@ export function closeProxyMenu() {
   if (typeof proxyMenuCloser === 'function') { try { proxyMenuCloser(); } catch (e) { /* 收起失败不阻断 */ } }
 }
 let providerData = null;
+// Server fields are intentionally absent from Mihomo's proxy REST objects. When
+// the user opts in, read the already-cached provider YAML and map node names to
+// their configured server host (no DNS resolution).
+let providerServerAddresses = new Map();
+let providerServerLoadPromise = null;
+let providerServerLoaded = false;
 let proxyTabMode = 'proxies';
 let proxySearchMode = loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes';
 let proxySearchValue = '';
@@ -816,7 +822,10 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
-  addMenuItem('showNodeIP', '显示节点 IP', null, () => renderProxyData(el));
+  addMenuItem('showNodeIP', '显示节点 IP', null, async () => {
+    if (proxyPrefs.showNodeIP) await loadProviderServerAddresses(true);
+    renderProxyData(el);
+  });
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
   // 组里套组时一眼看出真正从哪个节点出去。
@@ -980,7 +989,7 @@ function renderShell(el) {
   actions.append(mode, searchBox, menuWrap, updateAll, toggleAll, testAllBtn);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
-  const switchTab = tab => {
+  const switchTab = async tab => {
     proxyTabMode = tab;
     groupsTab.classList.toggle('is-active', tab === 'proxies');
     providersTab.classList.toggle('is-active', tab === 'providers');
@@ -989,6 +998,7 @@ function renderShell(el) {
     menuWrap.hidden = false;
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
+    if (tab === 'providers' && proxyPrefs.showNodeIP) await loadProviderServerAddresses();
     renderProxyData(el);
     applySearch();
   };
@@ -2300,21 +2310,54 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
-function nodeServerIp(name, apiProxy, cfgMap) {
+function providerConfigPath(name, config) {
+  let path = String(config?.path || '').trim();
+  if (!path) path = `./proxies/${String(name).replace(/[^a-zA-Z0-9._-]/g, '_')}.yaml`;
+  if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? path : '';
+  path = path.replace(/^\.\//, '');
+  if (!path || path.split('/').includes('..')) return '';
+  return `${WORKDIR}/${path}`;
+}
+
+async function loadProviderServerAddresses(force = false) {
+  if (providerServerLoadPromise) return providerServerLoadPromise;
+  if (providerServerLoaded && !force) return;
+  providerServerLoadPromise = (async () => {
+    const next = new Map();
+    const providers = state.cfg?.['proxy-providers'] || {};
+    await Promise.all(Object.entries(providers).map(async ([name, config]) => {
+      if (config?.type === 'inline') {
+        (Array.isArray(config.proxies) ? config.proxies : []).forEach(proxy => {
+          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+        });
+        return;
+      }
+      const path = providerConfigPath(name, config);
+      if (!path) return;
+      const result = await shell(`cat -- ${shq(path)}`, { timeout: 12000 });
+      if (result?.errno !== 0 || !result.stdout) return;
+      const parsed = parseConfigText(result.stdout);
+      const proxies = parsed.obj?.proxies;
+      if (!Array.isArray(proxies)) return;
+      proxies.forEach(proxy => {
+        if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+      });
+    }));
+    providerServerAddresses = next;
+    providerServerLoaded = true;
+  })().finally(() => { providerServerLoadPromise = null; });
+  return providerServerLoadPromise;
+}
+
+function nodeServerAddress(name, apiProxy, cfgMap) {
   const cfg = cfgMap.get(name) || cfgMap.get(bareNodeName(name)) || {};
   const runtime = (liveData?.proxies || {})[name] || {};
-  const candidates = [apiProxy, runtime, cfg].flatMap(source => [
-    source?.server, source?.address, source?.['server-address'], source?.extra?.server,
-  ]);
-  for (const value of candidates) {
-    const rawHost = String(value || '').trim();
-    const host = rawHost.startsWith('[') && rawHost.endsWith(']') ? rawHost.slice(1, -1) : rawHost;
-    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) && host.split('.').every(part => Number(part) <= 255)) return host;
-    if (host.includes(':')) {
-      try { return new URL(`http://[${host}]/`).hostname.replace(/^\[|\]$/g, ''); } catch (_) { /* try next source */ }
-    }
-  }
-  return '';
+  const bare = bareNodeName(name);
+  const candidates = [providerServerAddresses.get(name), providerServerAddresses.get(bare),
+    apiProxy?.server, apiProxy?.address, apiProxy?.['server-address'], apiProxy?.extra?.server,
+    runtime.server, runtime.address, runtime['server-address'], runtime.extra?.server,
+    cfg.server, cfg.address, cfg['server-address'], cfg.extra?.server];
+  return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
 }
 
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
@@ -2325,7 +2368,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const direct = isDirectProxy(name, apiProxy);
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
-  const serverIP = proxyPrefs.showNodeIP ? nodeServerIp(name, apiProxy, cfgMap) : '';
+  const serverAddress = proxyPrefs.showNodeIP ? nodeServerAddress(name, apiProxy, cfgMap) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2387,9 +2430,9 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     onclick: staticOnly ? undefined : () => selectNode(group, name),
     onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
-    h('div', { class: `proxy-node-name${serverIP ? ' has-server-ip' : ''}`, title: name },
+    h('div', { class: `proxy-node-name${serverAddress ? ' has-server-address' : ''}`, title: name },
       h('span', { class: 'proxy-node-name-text', text: name }),
-      serverIP ? h('span', { class: 'proxy-node-server-ip', text: serverIP, title: `服务器 IP：${serverIP}` }) : null),
+      serverAddress ? h('span', { class: 'proxy-node-server-address', text: serverAddress, title: `服务器地址：${serverAddress}` }) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
