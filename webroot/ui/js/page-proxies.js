@@ -305,6 +305,9 @@ function syncHealthDots(page) {
     dot.classList.toggle('is-unknown', !Number.isFinite(delay));
     dot.classList.toggle('is-fail', Number.isFinite(delay) && delay <= 0);
     dot.classList.toggle('is-ok', Number.isFinite(delay) && delay > 0);
+    const groupCard = dot.closest('.proxy-group-card');
+    const selectedName = groupCard ? String(dict[groupCard.dataset.proxyGroup]?.now || '') : '';
+    dot.classList.toggle('is-selected', !!selectedName && selectedName === name);
   });
 }
 
