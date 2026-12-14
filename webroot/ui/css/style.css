@@ -272,7 +272,14 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
 }
 .card.tight { padding: 0; }
 /* Resource cards keep their containers, using the pre-hero standard card depth. */
-.core-management-card .card { box-shadow: var(--shadow-card); }
+.core-management-section {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--sep);
+  border-radius: var(--radius);
+  background: transparent;
+}
+.core-management-section:last-child { margin-bottom: 0; }
 /* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
 .card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
 

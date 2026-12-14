@@ -30,8 +30,19 @@ let mirrorCache = null; // { key, custom }
 
 const CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
-function mirrorCard() {
+// Resource Management embeds this page inside an outer card; render its inner groups
+// as outlined sections there, while keeping normal cards on the standalone core page.
+function sectionCard(parent) {
   const c = card();
+  if (parent.closest('.core-management-card')) {
+    c.classList.remove('card');
+    c.classList.add('core-management-section');
+  }
+  return c;
+}
+
+function mirrorCard(parent) {
+  const c = sectionCard(parent);
 
   // 会话级缓存：重进内核页直接渲染，避免「加载中…」占位引起的跳动
   let currentKey = (mirrorCache && mirrorCache.key) || 'direct';
@@ -313,7 +324,7 @@ export function renderCore(el) {
   el.append(note('内核三选一：<b>liuran001/mihomo</b>（Smart 策略组 + eBPF 入站）、<b>jieluojun/mihomo</b>（liuran001 分支 + 钉钉直连参数支持）或 <b>MetaCubeX/mihomo 官方</b>。切换内核会自动重启运行中的服务。下载需要网络。'));
 
   // ---------- 下载加速镜像 ----------
-  el.append(mirrorCard());
+  el.append(mirrorCard(el));
 
   const coreChoices = [{
     // jieluojun/mihomo：fork 自 liuran001/mihomo，加入钉钉直连参数支持（上游称 With-At 补丁），
@@ -388,7 +399,7 @@ export function renderCore(el) {
   });
 
   // ---------- Geo 数据 ----------
-  const geo = card();
+  const geo = sectionCard(el);
   const geoBtn = h('button', { class: 'btn pri sm', text: '下载 / 更新 Geo 数据', dataset: { busy: '1', busytemp: '下载中…' }, onclick: () => runGeoDownload() });
   geo.append(
     h('div', { class: 'card-head' }, h('h3', { text: 'GEO' })),
@@ -401,7 +412,7 @@ export function renderCore(el) {
   // ---------- 本地面板下载 ----------
   // 与内核 / Geo 共用同一后台任务进度界面；URL 和安装路径均取当前配置。
   // 配置草稿尚未保存时不启动，确保后端执行的参数与面板显示一致。
-  const panelDownload = card();
+  const panelDownload = sectionCard(el);
   const panelUrl = String(state.cfg['external-ui-url'] || '').trim();
   const panelDir = String(state.cfg['external-ui'] || 'ui').trim();
   const panelPath = panelDir.startsWith('/') ? panelDir : `${WORKDIR}/${panelDir || 'ui'}`;
@@ -429,7 +440,7 @@ export function renderCore(el) {
   async function refresh() { if (window.refreshStatus) await window.refreshStatus(); renderCore(el); }
 
   function coreCard(o) {
-    const c = card();
+    const c = sectionCard(el);
     c.dataset.core = o.key;
     c.append(h('div', { class: 'card-head' }, h('h3', { text: '内核' }), badge('当前选择', 'g')));
     const selector = h('button', { type: 'button', class: 'opt', dataset: { coreSelect: '1', busy: '1' },
