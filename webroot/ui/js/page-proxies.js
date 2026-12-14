@@ -1582,32 +1582,28 @@ function setProxySummary(el, text) {
   }
 }
 
-function runningProxyPageTransition(el) {
-  if (!proxyPrefs.twoColumn || typeof el?.getAnimations !== 'function') return null;
-  return el.getAnimations().find(animation =>
-    animation.effect?.target === el && animation.playState === 'running') || null;
-}
-function waitForProxyPageTransition(el) {
-  const transition = runningProxyPageTransition(el);
-  return transition ? Promise.resolve(transition.finished).catch(() => {}) : Promise.resolve();
-}
-
 function renderProxyData(el) {
   if (!el) return;
-  // With two columns, group layout is heavier. If data was already in flight,
-  // postpone DOM construction until the entering page finishes sliding.
-  if (runningProxyPageTransition(el)) {
-    el._proxyRenderAfterTransition = true;
-    if (!el._proxyTransitionWait) {
-      el._proxyTransitionWait = waitForProxyPageTransition(el).then(() => {
-        el._proxyTransitionWait = null;
-        if (el._proxyRenderAfterTransition && el.isConnected) {
-          el._proxyRenderAfterTransition = false;
-          renderProxyData(el);
-        }
-      });
+  // With two columns, painting group cards causes substantially more layout than
+  // single-column mode. The first /proxies and provider responses can arrive while
+  // the page is still sliding in; keep the skeleton on screen and apply the result
+  // immediately after that transition, rather than forcing layout mid-animation.
+  if (proxyPrefs.twoColumn && typeof el.getAnimations === 'function') {
+    const transition = el.getAnimations().find(animation =>
+      animation.effect?.target === el && animation.playState === 'running');
+    if (transition) {
+      el._proxyRenderAfterTransition = true;
+      if (!el._proxyTransitionWait) {
+        el._proxyTransitionWait = Promise.resolve(transition.finished).catch(() => {}).then(() => {
+          el._proxyTransitionWait = null;
+          if (el._proxyRenderAfterTransition && el.isConnected) {
+            el._proxyRenderAfterTransition = false;
+            renderProxyData(el);
+          }
+        });
+      }
+      return;
     }
-    return;
   }
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
@@ -3506,13 +3502,8 @@ export function renderProxyPage(el) {
   if (el._proxyScheduled || loading) return;
   el._proxyScheduled = true;
   requestAnimationFrame(() => setTimeout(() => {
-    if (!el.isConnected) { el._proxyScheduled = false; return; }
-    // Start the initial API fetch only after the two-column page slide completes.
-    // Otherwise large provider JSON parsing can occupy the main thread mid-animation.
-    void waitForProxyPageTransition(el).then(() => {
-      el._proxyScheduled = false;
-      if (!el.isConnected || loading) return;
-      loadProxyData(el, !!liveData);
-    });
+    el._proxyScheduled = false;
+    if (!el.isConnected) return;
+    loadProxyData(el, !!liveData);
   }, 0));
 }
