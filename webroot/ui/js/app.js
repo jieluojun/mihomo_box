@@ -1829,14 +1829,20 @@ function syncResourceBadgeMarquee(badgeEl) {
   const measure = () => {
     const text = badgeEl.querySelector('.bd-text');
     if (!text || !badgeEl.clientWidth) return;
-    badgeEl.classList.remove('is-overflow');
-    badgeEl.style.removeProperty('--badge-shift');
     const css = getComputedStyle(badgeEl);
     const innerWidth = badgeEl.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
     const distance = Math.max(0, text.scrollWidth - innerWidth);
     if (distance > 2) {
-      badgeEl.style.setProperty('--badge-shift', `${distance + 10}px`);
-      badgeEl.classList.add('is-overflow');
+      const shift = `${distance + 10}px`;
+      if (badgeEl.style.getPropertyValue('--badge-shift') !== shift) {
+        badgeEl.style.setProperty('--badge-shift', shift);
+      }
+      // Keep the existing animation running; toggling this class on every
+      // one-second resource refresh restarts the marquee at its first frame.
+      if (!badgeEl.classList.contains('is-overflow')) badgeEl.classList.add('is-overflow');
+    } else {
+      badgeEl.classList.remove('is-overflow');
+      badgeEl.style.removeProperty('--badge-shift');
     }
   };
   if (typeof ResizeObserver === 'function' && !badgeEl._badgeResizeObserver) {
