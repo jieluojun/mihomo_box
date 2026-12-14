@@ -2581,7 +2581,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-group-collapse-preview,.proxy-group-collapse-content{grid-area:1/1;align-self:start;min-width:0;opacity:1}
 .proxy-group-collapse-preview{align-items:center;padding:12px}
 .proxy-group-preview-count{margin-left:auto;color:var(--text-3);font-size:11px;white-space:nowrap}
-.proxy-group-collapse-content{pointer-events:none;opacity:0;margin:0 12px;padding:12px 0 0;border-top:.5px solid var(--sep)}
+.proxy-group-collapse-content{pointer-events:none;opacity:0;margin:0 2px;padding:12px 0 0;border-top:.5px solid var(--sep)}
 .proxy-group-collapse-content>.proxy-node-grid{margin:0;padding:0}
 .proxy-group-collapse-body.collapse-motion-open .proxy-group-collapse-preview{pointer-events:none;opacity:0}
 .proxy-group-collapse-body.collapse-motion-open .proxy-group-collapse-content{pointer-events:auto;opacity:1}
