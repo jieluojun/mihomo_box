@@ -1821,14 +1821,36 @@ function resBadge(kind, st) {
       ? 'mihomo 进程 CPU 占用（当前为生命期均值，稍后换成实时值）'
       : 'mihomo 进程 CPU 占用（实时窗口差分，每 2 秒刷新）')
     : 'mihomo 进程常驻内存（RSS，每 2 秒刷新）';
-  return h('span', { class: 'bd', dataset: { [kind]: '1' }, text: resText(kind, st), title });
+  return h('span', { class: 'bd', dataset: { [kind]: '1' }, title },
+    h('span', { class: 'bd-text', text: resText(kind, st) }));
+}
+function syncResourceBadgeMarquee(badgeEl) {
+  if (!badgeEl) return;
+  const measure = () => {
+    const text = badgeEl.querySelector('.bd-text');
+    if (!text || !badgeEl.clientWidth) return;
+    badgeEl.classList.remove('is-overflow');
+    badgeEl.style.removeProperty('--badge-shift');
+    const distance = Math.max(0, text.scrollWidth - badgeEl.clientWidth);
+    if (distance > 2) {
+      badgeEl.style.setProperty('--badge-shift', `${distance + 10}px`);
+      badgeEl.classList.add('is-overflow');
+    }
+  };
+  if (typeof ResizeObserver === 'function' && !badgeEl._badgeResizeObserver) {
+    badgeEl._badgeResizeObserver = new ResizeObserver(measure);
+    badgeEl._badgeResizeObserver.observe(badgeEl);
+  }
+  requestAnimationFrame(measure);
 }
 function paintResources() {
   const st = state.status;
   for (const kind of ['cpu', 'mem']) {
     const el = document.querySelector('#page-dashboard [data-' + kind + ']');
     if (el) {
-      el.textContent = resText(kind, st);
+      const text = el.querySelector('.bd-text');
+      if (text) text.textContent = resText(kind, st);
+      else el.textContent = resText(kind, st);
       // 占位值（生命期均值）与实时值的说明不同，同时把 title 换掉，长按/悬停看到的一直是对的
       const title = kind === 'cpu'
         ? (st && st.cpu_dbg === 'avg'
@@ -1838,6 +1860,7 @@ function paintResources() {
       if (el.title !== title) el.title = title;
     }
   }
+  document.querySelectorAll('#page-dashboard .bds .bd').forEach(syncResourceBadgeMarquee);
 }
 
 // ---------------- CPU / 内存实时刷新（主页徽标） ----------------
@@ -3096,7 +3119,7 @@ function renderDashboard(el) {
     h('b', { text: starting ? '启动中' : (running ? '运行中' : '已停止') }));
   // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
   const bds = h('div', { class: 'bds' },
-    running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
+    running && st.pid ? h('span', { class: 'bd' }, h('span', { class: 'bd-text', text: 'PID ' + st.pid })) : null,
     running && st.pid ? resBadge('cpu', st) : null,
     running && st.pid ? resBadge('mem', st) : null);
 
