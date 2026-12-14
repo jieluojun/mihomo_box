@@ -565,15 +565,17 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .st-pill.off .dot { background: var(--text-3); }
 
 /* 资源徽章行（PID / CPU / MEM）：与状态胶囊同一行，小号浅蓝胶囊 */
-.bds { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-top: 8px; }
+.bds { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-top: 8px; }
 .bd {
-  display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 100%;
-  box-sizing: border-box; height: 22px; overflow: hidden; text-overflow: ellipsis;
-  font-size: 11.5px; font-weight: 700; line-height: 1; padding: 0 9px; border-radius: 999px;
+  display: inline-flex; align-items: center; flex: 0 0 auto;
+  box-sizing: border-box; height: 22px;
+  /* Keep these compact telemetry labels readable and complete even when Android
+     applies large text settings to the rest of the page. */
+  font-size: 11.5px; -webkit-text-size-adjust: none; text-size-adjust: none;
+  font-weight: 700; line-height: 1; padding: 0 7px; border-radius: 999px;
   background: var(--accent-soft); color: var(--accent);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.bds .bd:first-child { flex-shrink: 0; }
 
 /* 圆形总开关（液体波）：静止=实心圆，开启=波浪形并持续旋转；按压回弹到 88% */
 .blob-sw {
