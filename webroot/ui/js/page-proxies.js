@@ -1,4 +1,4 @@
-import { animateCollapseBody, animateDynamicCollapseBody, animateProgressiveCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1867,16 +1867,47 @@ function groupCard(group, dict, pIndex) {
       const body = groupCardEl.querySelector('.proxy-node-body');
       const btn = groupCardEl.querySelector('.proxy-group-toggle');
       if (body) {
+        body.classList.toggle('proxy-group-single-body', !dualMode);
         if (dualMode && !isThis && groupCardEl.closest('.proxy-modal-body')) {
           // 收起中的浮层卡保留展开内容参与整卡 FLIP 回位，完成后立即重置折叠态。
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
         } else {
-          // 单列用测量高度并在懒加载批次到来时重定向动画；双列保留 grid-row/FLIP 路径。
-          const animateGroupBody = dualMode ? animateDynamicCollapseBody : animateProgressiveCollapseBody;
-          animateGroupBody(body, isThis, () => {
-            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-          });
+          if (dualMode) {
+            animateDynamicCollapseBody(body, isThis, () => {
+              if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+            });
+          } else if (!isThis) {
+            if (!body.hidden) animateCollapseBody(body, false);
+          } else {
+            const grid = body.querySelector('.proxy-node-grid');
+            if (grid && !grid._nodesBuilt && groupCardEl._mountNodes) {
+              // Build node cards in detached, time-sliced batches. Keep a small loading
+              // row visible, then run the same measured-height tween as provider cards
+              // only after the full content is ready (no layout work during the tween).
+              let loading = grid.querySelector('.proxy-group-loading');
+              if (!loading) {
+                loading = h('div', { class: 'proxy-group-loading', text: '正在准备节点…' });
+                grid.append(loading);
+              }
+              const mountPromise = Promise.resolve(groupCardEl._mountNodes(false, true));
+              animateCollapseBody(body, true);
+              if (body._pendingNodeMount !== mountPromise) {
+                body._pendingNodeMount = mountPromise;
+                mountPromise.then(() => {
+                  if (body._pendingNodeMount === mountPromise) body._pendingNodeMount = null;
+                  loading.remove();
+                  if (groupCardEl.isConnected && openGroups.has(groupCardEl.dataset.proxyGroup)) {
+                    animateCollapseBody(body, true);
+                  }
+                });
+              }
+            } else {
+              animateCollapseBody(body, true, () => {
+                if (groupCardEl._mountNodes) groupCardEl._mountNodes(false, true);
+              });
+            }
+          }
         }
       }
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
@@ -1981,6 +2012,7 @@ function groupCard(group, dict, pIndex) {
   });
   const grid = h('div', { class: 'proxy-node-grid' });
   const nodeBody = h('div', { class: 'proxy-node-body' }, grid);
+  if (!proxyPrefs.twoColumn) nodeBody.classList.add('proxy-group-single-body');
   nodeBody.hidden = !isOpen;
   const c = card();
   c.classList.add('proxy-group-card');
@@ -2001,17 +2033,19 @@ function groupCard(group, dict, pIndex) {
   // 大订阅一次就是上千张卡 —— 切页重建和点击展开都会被这一下卡住。
   // 现在收起的组只留组头，展开时才建；并且分批插入，首屏先出来。
   let mounted = false;
-  c._mountNodes = (full) => {
-    if (mounted) return;
+  c._mountNodes = (full, stageUntilReady = false) => {
+    if (mounted) return c._mountPromise || Promise.resolve();
     mounted = true;
     const visibleNames = getVisibleNames();
     if (!visibleNames.length) {
       grid.append(emptyHintEl());
       grid._nodesBuilt = true;
       flushPendingNodesSync(grid);
-      return;
+      c._mountPromise = Promise.resolve();
+      return c._mountPromise;
     }
-    mountNodeCards(grid, visibleNames, group, dict, pIndex, full);
+    c._mountPromise = mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady);
+    return c._mountPromise;
   };
   if (isOpen) c._mountNodes(false);
   return c;
@@ -2119,15 +2153,23 @@ function syncProviderHeaders(grid, group, dict, pIndex, cardByName) {
     if (el.nextElementSibling !== firstCard) firstCard.before(el);
   });
 }
-function mountNodeCards(grid, names, group, dict, pIndex, full) {
-  const finish = () => {
-    grid._nodesBuilt = true;
-    // 挂载期间安排的筛选对齐（syncGroupCardNodes）在这里补做：
-    // 那时卡片还没建完，插队会和分批挂载抢同一块 DOM。
-    flushPendingNodesSync(grid);
+function mountNodeCards(grid, names, group, dict, pIndex, full, stageUntilReady = false) {
+  let resolveMount;
+  const mountedPromise = new Promise(resolve => { resolveMount = resolve; });
+  const finish = (commit = true, staged = null, stagedCards = []) => {
+    if (commit && staged) {
+      grid.querySelector('.proxy-group-loading')?.remove();
+      grid.append(staged);
+      stagedCards.forEach(observeMarquee);
+    }
+    if (commit) {
+      grid._nodesBuilt = true;
+      // 挂载期间安排的筛选对齐在这里补做，避免与分批建卡抢 DOM。
+      flushPendingNodesSync(grid);
+    }
+    resolveMount();
   };
-  // 按提供商分组开启且确有订阅节点时，把名单展开成「小节头 + 该小节节点」
-  // 的流水；头只是网格里横贯整行的元素，与节点卡走同一条分批通道。
+  // 按提供商分组开启且确有订阅节点时，把名单展开成「小节头 + 该小节节点」的流水。
   const items = [];
   if (proxyPrefs.groupByProvider) {
     const sections = providerSections(names, group, pIndex);
@@ -2148,12 +2190,18 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       observeMarquee(el);
     });
     finish();
-    return;
+    return mountedPromise;
   }
   let i = 0, raf = 0, cancelled = false;
-  grid._cancelMount = () => { cancelled = true; cancelAnimationFrame(raf); };
+  const staging = stageUntilReady ? document.createDocumentFragment() : null;
+  const stagedCards = [];
+  grid._cancelMount = () => {
+    cancelled = true;
+    cancelAnimationFrame(raf);
+    resolveMount();
+  };
   const step = () => {
-    if (cancelled || !grid.isConnected) return;
+    if (cancelled || !grid.isConnected) { resolveMount(); return; }
     const started = performance.now();
     const end = Math.min(items.length, i + CARD_CHUNK);
     const frag = document.createDocumentFragment();
@@ -2164,29 +2212,31 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       if (it.head) { frag.append(providerHeadEl(it.head)); continue; }
       const name = it.name;
       if (!keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))) continue;
-      // 单张卡构建失败只跳过它自己：以前异常会冒到外层把整批中断，
-      // 表现就是「展开后一个节点也没有」。错误照实打到控制台，不静默吞掉。
-      let el = null;
       try {
-        el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        const el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        made.push(el);
+        frag.append(el);
       } catch (e) {
         console.warn('节点卡构建失败', name, e);
-        continue;
       }
-      made.push(el);
-      frag.append(el);
     }
-    grid.append(frag);
-    made.forEach(observeMarquee);
+    if (staging) {
+      staging.append(frag);
+      stagedCards.push(...made);
+    } else {
+      grid.append(frag);
+      made.forEach(observeMarquee);
+    }
     if (i < items.length) {
       if (full) step();
       else raf = requestAnimationFrame(step);
     } else {
-      finish();
+      finish(true, staging, stagedCards);
     }
   };
   if (full) step();
   else raf = requestAnimationFrame(step);
+  return mountedPromise;
 }
 
 function flushPendingNodesSync(grid) {

@@ -2017,6 +2017,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-now-arrow svg { display: block; }
 .proxy-group-toggle { flex: none; white-space: nowrap; }
 .proxy-node-body { padding: 0 12px 12px; }
+.proxy-node-body.proxy-group-single-body { padding:0; }
 .proxy-node-body > .collapse-body-inner > .proxy-node-grid {
   margin: 0 12px;
   padding-bottom: 12px;
@@ -2029,6 +2030,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
   gap: 8px; padding-top: 12px;
 }
+.proxy-group-loading { grid-column:1/-1; padding:12px 4px; color:var(--text-3); font-size:13px; text-align:center; }
 /* 按提供商分组的小节头（菜单「按提供商分组」开启时出现）：横贯整行 */
 .proxy-provider-head {
   grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
@@ -2468,16 +2470,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
 .collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
 .collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
-/* Keep group-node inset identical before, during, and after the measured transition. */
-.proxy-node-body.proxy-group-height-body { padding:0; }
-/* Progressive single-column group expansion uses the provider card's 260ms timing,
-   while JS retargets explicit height as each lazy-mounted batch changes content size. */
-.proxy-group-height-motion { display:block; box-sizing:border-box; overflow:hidden!important; transition:height .26s cubic-bezier(.34,.1,.2,1); }
-.proxy-group-height-motion > .collapse-body-inner { opacity:0; transition:opacity .26s cubic-bezier(.34,.1,.2,1); }
-.proxy-group-height-motion.proxy-group-height-open > .collapse-body-inner { opacity:1; }
-@media(prefers-reduced-motion:reduce){
-  .collapse-grid-body,.proxy-group-height-motion,.proxy-group-height-motion>.collapse-body-inner{transition:none!important}
-}
+@media(prefers-reduced-motion:reduce){.collapse-grid-body{transition:none!important}}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
 
