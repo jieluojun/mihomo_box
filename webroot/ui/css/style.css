@@ -192,13 +192,11 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
 .page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
-/* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
-   showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
-   时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
-.page.slide-from-right:not([hidden]) { animation: slide-from-right .3s cubic-bezier(.25,.72,.35,1); }
-.page.slide-from-left:not([hidden]) { animation: slide-from-left .3s cubic-bezier(.25,.72,.35,1); }
-@keyframes slide-from-right { from { transform: translateX(100%); } }
-@keyframes slide-from-left { from { transform: translateX(-100%); } }
+/* 切页仅淡入，不移动整页。大页面横向平移会让移动端 WebView 在主页卡片
+   尚有更新时持续合成整屏；纯透明度过渡与 Zashboard 的 page transition 一致。 */
+.page.slide-from-right:not([hidden]),
+.page.slide-from-left:not([hidden]) { animation: pageFade .18s ease-out; }
+@keyframes pageFade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .page:not([hidden]), .page.slide-from-right:not([hidden]), .page.slide-from-left:not([hidden]) { animation: none; }
   .dot.on::after, .sb-dot::after { animation: none; opacity: .45; }
@@ -2330,11 +2328,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     width: 3px; height: 22px; border-radius: 0 3px 3px 0; background: var(--accent);
   }
 
-  /* ---- 切页不再整屏平移 ----
-     宽屏整页平移（1440 窗口里 1352px）意味着每帧重绘整屏，而且新页是一块全屏合成层：
-     桌面浏览器上（尤其 ClearType 子像素、非整数 DPI 缩放）很容易被看成「切页瞬间被缩放 /
-     变糊」。这里改成短促淡入：几何完全不变、不横移，观感也更接近桌面网页。
-     手机端（< 1024px）那条平移动画原样保留。 */
+  /* 宽屏同样只做透明度淡入，不平移整页，避免切页期间触发大面积合成与重绘。 */
   .page.slide-from-right:not([hidden]),
   .page.slide-from-left:not([hidden]) { animation: pageFade .18s ease-out; }
   @keyframes pageFade { from { opacity: 0; } }
