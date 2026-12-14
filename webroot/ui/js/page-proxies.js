@@ -3423,10 +3423,6 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 // 总开关已关：内核没在跑，/proxies 必然连不上。此时任何网络尝试（连接失败 → 重试 →
 // provider 降级逐个取）都只是空等，白白让用户盯几秒骨架。
 function coreIsStopped() {
-  // A restart may leave the last polled status at running=0 until the next poll.
-  // During the explicit startup grace, probe the controller instead of rendering
-  // a stopped/empty page and abandoning provider-card loading.
-  if (Date.now() < coreStartingUntil) return false;
   return !!(state.status && !Number(state.status.running));
 }
 
@@ -3499,6 +3495,7 @@ async function loadProxyData(el, force = false, soft = false) {
     if (el.isConnected) renderProxyData(el);
     return;
   }
+  const configuredProviders = Object.keys(state.cfg?.['proxy-providers'] || {}).length;
   try {
     let pr = await providerPromise;
     let pj = parseJsonLoose(pr && pr.stdout);
@@ -3526,6 +3523,25 @@ async function loadProxyData(el, force = false, soft = false) {
         }
       }
     }
+    // On restart, /proxies may become ready before /providers/proxies. A valid but
+    // temporarily empty provider response used to be treated as final, leaving the
+    // provider tab blank until the user navigated away and back. Retry during the
+    // same startup grace used for proxy groups when config expects subscriptions.
+    if (configuredProviders && (!pj?.providers || !Object.keys(pj.providers).length)
+      && revision === proxyMutationRev && inStartGrace() && !coreIsStopped()) {
+      for (let attempt = 0; attempt < 13 && revision === proxyMutationRev && inStartGrace() && !coreIsStopped(); attempt++) {
+        await sleep(700);
+        if (revision !== proxyMutationRev || coreIsStopped()) break;
+        const retry = await apiGet('/providers/proxies', { big: true, trim: true });
+        const retryJson = parseJsonLoose(retry && retry.stdout);
+        if (retryJson?.providers && Object.keys(retryJson.providers).length) {
+          pr = retry;
+          pj = retryJson;
+          providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: (pr.stdout || '').length, error: '' };
+          break;
+        }
+      }
+    }
     if (pj && pj.providers && revision === proxyMutationRev) {
       providerData = pj;
       providerIndexCache = providerProxyMap(providerData);
@@ -3542,7 +3558,25 @@ async function loadProxyData(el, force = false, soft = false) {
   } catch (e) {
     // 旧版核心没有 provider API 时，普通 /proxies 节点仍然可以正常显示和测速。
     providerDiag = { ok: false, count: 0, indexed: providerIndexCache.size, error: String(e && e.message || e) };
-    if (quietFirst && revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
+    // The first provider request can fail while the restarted controller is still
+    // coming up even though the proxy-group request already succeeded. Retry it
+    // during startup grace just like the group's /proxies readiness loop.
+    if (configuredProviders && revision === proxyMutationRev && inStartGrace() && !coreIsStopped()) {
+      for (let attempt = 0; attempt < 13 && revision === proxyMutationRev && inStartGrace() && !coreIsStopped(); attempt++) {
+        await sleep(700);
+        if (revision !== proxyMutationRev || coreIsStopped()) break;
+        try {
+          const retry = await apiGet('/providers/proxies', { big: true, trim: true });
+          const retryJson = parseJsonLoose(retry && retry.stdout);
+          if (!retryJson?.providers || !Object.keys(retryJson.providers).length) continue;
+          providerData = retryJson;
+          providerIndexCache = providerProxyMap(providerData);
+          providerDiag = { ok: true, count: Object.keys(retryJson.providers).length, bytes: (retry.stdout || '').length, indexed: providerIndexCache.size, error: '' };
+          break;
+        } catch (_) { /* controller not ready; retry within grace */ }
+      }
+    }
+    if (revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
   }
   loading = false;
   loadedOnce = true;
