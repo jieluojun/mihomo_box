@@ -226,6 +226,11 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   ok(/内核运行状态 ·/.test(txt(subtitle)), '导航栏副标题先显示内核运行状态，再用点号分隔版本');
   ok(/alpha-smart/.test(txt(version)), '导航栏副标题显示当前内核版本');
   ok(!q('#page-dashboard .hero-version'), '首页状态卡不再重复显示内核版本胶囊');
+  window.navTo && window.navTo('page-config');
+  await tick(80);
+  window.navTo && window.navTo('page-dashboard');
+  await tick(80);
+  ok(/alpha-smart/.test(txt(q('#pageSubtitle .subtitle-core-version'))), '切到其他页面再回主页时仍恢复内核版本');
 }
 
 // 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：

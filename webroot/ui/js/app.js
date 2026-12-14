@@ -161,6 +161,13 @@ function showPage(id) {
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
   current = id;
+  // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
+  // 不依赖主页是否刚好触发一次重渲染。
+  if (id === 'page-dashboard' && state.status) {
+    const st = state.status;
+    const key = currentCoreKey(st);
+    syncDashboardSubtitle(currentCoreName(st), st.current_ver || st[key + '_ver'] || '');
+  }
   // 代理页、内核页和工具页在切换前预构建：首次落地即可同步画出内容，
   // 预构建后揭开时第一帧就不是空白，切换平滑秒开。
   const prebuild = !DEMO
