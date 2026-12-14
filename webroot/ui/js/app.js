@@ -35,6 +35,7 @@ document.querySelectorAll('#tabbar .tab[data-page]').forEach((b, i) => { tabIdx[
 let navFlipBack = false;
 let navRaf = 0;
 let navDelayTimer = 0;
+let navIdleCallback = 0;
 let navPending = false;
 const scrollMem = {};   // 页面 id → 上次离开时的滚动位置：返回时原位续看，长列表不用重新滑
 let navScrollTo = -1;   // 内容落位后要恢复的位置（-1 = 无待恢复）
@@ -93,6 +94,8 @@ window.rerenderCurrent = rerenderCurrent;
 function rerenderCurrentDeferred() {
   cancelAnimationFrame(navRaf);
   clearTimeout(navDelayTimer);
+  if (navIdleCallback && typeof cancelIdleCallback === 'function') cancelIdleCallback(navIdleCallback);
+  navIdleCallback = 0;
   const renderWhenReady = () => {
     navPending = false;
     // 内容代数没变 → 目标页 DOM 仍是热的：跳过整页重渲染（来回切页从「每次落地重建一次」
@@ -114,10 +117,22 @@ function rerenderCurrentDeferred() {
     }
     rerenderCurrent();
   };
-  // 首次进入代理页时，完整构建大量节点卡片会和主页正在进行的卡片更新抢主线程。
-  // 先让 300ms 切页动画完整播放，再渲染代理内容；其他页面维持双 rAF 快速落地。
-  if (current === 'page-proxies' && !pageIsFresh(current)) {
-    navDelayTimer = setTimeout(renderWhenReady, 340);
+  // 首次进入代理页时，主页首屏卡片可能仍在集中更新；不要只卡在动画结束点，
+  // 再等待浏览器空闲调度，避免代理列表构建与首屏收尾任务争主线程。
+  if (!DEMO && current === 'page-proxies' && !pageIsFresh(current)) {
+    navDelayTimer = setTimeout(() => {
+      if (typeof requestIdleCallback === 'function') {
+        navIdleCallback = requestIdleCallback(() => {
+          navIdleCallback = 0;
+          renderWhenReady();
+        }, { timeout: 1800 });
+      } else {
+        navDelayTimer = setTimeout(() => {
+          navDelayTimer = 0;
+          renderWhenReady();
+        }, 250);
+      }
+    }, 650);
   } else {
     navRaf = requestAnimationFrame(() => requestAnimationFrame(renderWhenReady));
   }
