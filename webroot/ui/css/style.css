@@ -46,7 +46,6 @@
     0 2px 6px -1px rgba(25, 32, 56, .055),
     0 8px 22px -8px rgba(25, 32, 56, .19);
   --shadow-card: var(--shadow);
-  --shadow-resource-child: 0 0 0 .5px rgba(25, 32, 56, .065), 0 0 14px -2px rgba(25, 32, 56, .18);
   --shadow-pop: 0 12px 40px -12px rgba(15, 23, 42, .22), 0 1px 3px rgba(15, 23, 42, .05);
   --spring: cubic-bezier(.34, 1.45, .64, 1);   /* 回弹：按钮/滑块落位 */
   --press: cubic-bezier(.22, 1, .36, 1);       /* 按压/进场：起步快收尖 */
@@ -98,7 +97,6 @@ html[data-theme="dark"] {
     0 3px 10px -2px rgba(0, 0, 0, .48),
     0 10px 26px -8px rgba(0, 0, 0, .74);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 28px -10px rgba(0, 0, 0, .5);
-  --shadow-resource-child: 0 0 0 .5px rgba(255, 255, 255, .06), 0 0 16px -2px rgba(0, 0, 0, .55);
   --shadow-pop: 0 12px 40px -8px rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
@@ -273,9 +271,6 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
   overflow: hidden;
 }
 .card.tight { padding: 0; }
-/* Give nested resource cards an even shadow on every edge, avoiding the bottom-heavy
-   shadow that made their left/right sides look flat. */
-.core-management-card .card { box-shadow: var(--shadow-resource-child); }
 /* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
 .card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
 
