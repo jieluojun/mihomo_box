@@ -60,87 +60,15 @@ export function animateCollapseBody(body, open, beforeOpen) {
   animation.finished.then(finish, () => {});
 }
 
-// Proxy-group grids mount node cards progressively. Animate their measured body height and
-// retarget it as batches arrive, matching provider-card timing without jumping to a fixed
-// first-batch height. Other dynamic sections keep the content-driven grid-row path below.
-export function animateProgressiveCollapseBody(body, open, beforeOpen) {
-  if (!body) return;
-  prepareCollapseBody(body);
-  clearTimeout(body._collapseTimer);
-  if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
-  body._collapseRaf = 0;
-  body._collapseResizeObserver?.disconnect();
-  body._collapseResizeObserver = null;
-  const isOpen = !!open;
-  const wasHidden = body.hidden;
-  const reduced = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const id = (body._collapseMotionId || 0) + 1;
-  body._collapseMotionId = id;
-  body._collapseOpen = isOpen;
-  const inner = body._collapseInner;
-  const view = body.ownerDocument?.defaultView;
-  const ResizeObserverCtor = view?.ResizeObserver;
-  const finish = () => {
-    if (body._collapseMotionId !== id) return;
-    body._collapseResizeObserver?.disconnect();
-    body._collapseResizeObserver = null;
-    body.hidden = !isOpen;
-    body.style.height = '';
-    body.classList.remove('proxy-group-height-motion', 'proxy-group-height-open', 'collapse-grid-body', 'collapse-grid-open');
-    body._collapseTimer = 0;
-  };
-  if (reduced || !ResizeObserverCtor) {
-    if (isOpen) { body.hidden = false; if (beforeOpen) beforeOpen(); }
-    finish();
-    return;
-  }
-  if (!isOpen && wasHidden) return;
-  body.hidden = false;
-  const fromHeight = wasHidden ? 0 : body.getBoundingClientRect().height;
-  body.classList.remove('collapse-grid-body', 'collapse-grid-open');
-  body.classList.add('proxy-group-height-motion');
-  body.style.height = `${fromHeight}px`;
-  if (isOpen && beforeOpen) beforeOpen();
-  void body.offsetHeight;
-  const scheduleFinish = () => {
-    clearTimeout(body._collapseTimer);
-    body._collapseTimer = setTimeout(finish, 300);
-  };
-  if (isOpen) {
-    body.classList.add('proxy-group-height-open');
-    const retarget = () => {
-      if (body._collapseMotionId !== id || !body._collapseOpen) return;
-      const style = view.getComputedStyle(body);
-      const verticalPadding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
-      body.style.height = `${inner.scrollHeight + verticalPadding}px`;
-      scheduleFinish();
-    };
-    const observer = new ResizeObserverCtor(retarget);
-    body._collapseResizeObserver = observer;
-    observer.observe(inner);
-    body._collapseRaf = requestAnimationFrame(() => { body._collapseRaf = 0; retarget(); });
-  } else {
-    body.classList.remove('proxy-group-height-open');
-    body._collapseRaf = requestAnimationFrame(() => {
-      body._collapseRaf = 0;
-      if (body._collapseMotionId !== id) return;
-      body.style.height = '0px';
-      scheduleFinish();
-    });
-  }
-}
-
-// Content-driven 0fr/1fr collapse for other dynamically rendered sections.
+// Proxy-group grids mount node cards progressively on animation frames. A measured-height
+// tween would target only the first batch and then jump as later batches arrive; keep this
+// content-driven 0fr/1fr path for that one dynamic list while tools use Zashboard height motion.
 export function animateDynamicCollapseBody(body, open, beforeOpen) {
   if (!body) return;
   prepareCollapseBody(body);
-  body._collapseResizeObserver?.disconnect();
-  body._collapseResizeObserver = null;
   clearTimeout(body._collapseTimer);
   if (body._collapseRaf) cancelAnimationFrame(body._collapseRaf);
   body._collapseRaf = 0;
-  body.style.height = '';
-  body.classList.remove('proxy-group-height-motion', 'proxy-group-height-open');
   body.classList.add('collapse-grid-body');
   const isOpen = !!open;
   const reduced = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

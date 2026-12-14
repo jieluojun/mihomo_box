@@ -1,4 +1,4 @@
-import { animateCollapseBody, animateDynamicCollapseBody, animateProgressiveCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
@@ -1872,9 +1872,8 @@ function groupCard(group, dict, pIndex) {
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
         } else {
-          // 单列用测量高度并在懒加载批次到来时重定向动画；双列保留 grid-row/FLIP 路径。
-          const animateGroupBody = dualMode ? animateDynamicCollapseBody : animateProgressiveCollapseBody;
-          animateGroupBody(body, isThis, () => {
+          // 全部页面复用 NA800 的 grid-row 0fr→1fr 动画；懒加载期间内容增长也会自适应。
+          animateDynamicCollapseBody(body, isThis, () => {
             if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
           });
         }
