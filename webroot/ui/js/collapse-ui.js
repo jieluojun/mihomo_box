@@ -71,10 +71,6 @@ export function animateProgressiveCollapseBody(body, open, beforeOpen) {
   body._collapseRaf = 0;
   body._collapseResizeObserver?.disconnect();
   body._collapseResizeObserver = null;
-  if (body._collapseTransitionEnd) {
-    body.removeEventListener('transitionend', body._collapseTransitionEnd);
-    body._collapseTransitionEnd = null;
-  }
   const isOpen = !!open;
   const wasHidden = body.hidden;
   const reduced = body.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -87,11 +83,6 @@ export function animateProgressiveCollapseBody(body, open, beforeOpen) {
   body.classList.add('proxy-group-height-body');
   const finish = () => {
     if (body._collapseMotionId !== id) return;
-    clearTimeout(body._collapseTimer);
-    if (body._collapseTransitionEnd) {
-      body.removeEventListener('transitionend', body._collapseTransitionEnd);
-      body._collapseTransitionEnd = null;
-    }
     body._collapseResizeObserver?.disconnect();
     body._collapseResizeObserver = null;
     body.hidden = !isOpen;
@@ -135,12 +126,8 @@ export function animateProgressiveCollapseBody(body, open, beforeOpen) {
       body._collapseRaf = 0;
       if (body._collapseMotionId !== id) return;
       body.style.height = '0px';
-      const onTransitionEnd = event => {
-        if (event.target === body && event.propertyName === 'height') finish();
-      };
-      body._collapseTransitionEnd = onTransitionEnd;
-      body.addEventListener('transitionend', onTransitionEnd);
-      body._collapseTimer = setTimeout(finish, 340);
+      clearTimeout(body._collapseTimer);
+      body._collapseTimer = setTimeout(finish, 270);
     });
   }
 }
