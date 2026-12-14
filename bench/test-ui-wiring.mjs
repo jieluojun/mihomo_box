@@ -287,6 +287,7 @@ const strip = (src) => {
         sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + '\\s*[,{]').test(css);
   });
   ok(missing.length === 0, `CSS 缺少样式：${missing.join('、')}`);
+  ok(css.includes('.hero-status-line {') && css.includes('flex-wrap: nowrap') && css.includes('flex: 1 1 auto; width: auto; min-width: 0;'), '主页内核版本与运行状态保持同行，长版本在胶囊内省略而不换行');
 
   // class 名必须是「被 CSS 定义过的」，防止改 HTML 时两边走散
   const pairs = [
