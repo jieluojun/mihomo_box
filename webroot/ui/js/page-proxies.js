@@ -1500,8 +1500,10 @@ export function proxyDelayDistribution(groups, dict, pIndex) {
   return dist;
 }
 
-function proxySubtitleText(stats) {
-  return stats.ready ? `代理组 ${stats.groups} · 节点 ${stats.nodes}` : '代理组 · 节点';
+function proxySubtitleText(stats, subscriptions = 0) {
+  return stats.ready
+    ? `代理组 ${stats.groups} · 节点 ${stats.nodes} · 订阅 ${subscriptions}`
+    : `代理组 · 节点 · 订阅 ${subscriptions}`;
 }
 
 function proxySummaryText(stats) {
@@ -1520,7 +1522,10 @@ function refreshProxyStats(groups, dict, pIndex) {
   scheduleProxyOverviewPaint();
   const stats = proxyStats(groups, dict, pIndex);
   const el = document.getElementById('page-proxies');
-  const subtitleText = proxySubtitleText(stats);
+  const providerMap = providerData?.providers && typeof providerData.providers === 'object' ? providerData.providers : {};
+  const subscriptions = Object.entries(providerMap).filter(([key, p]) =>
+    String(p?.name || key) !== 'default' && (p?.vehicleType || '') !== 'Compatible').length;
+  const subtitleText = proxySubtitleText(stats, subscriptions);
   if (el) {
     // 写进 dataset：切页时 showPage 就是按它刷副标题的，前后不会打架
     el.dataset.sub = subtitleText;
