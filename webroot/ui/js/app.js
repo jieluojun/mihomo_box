@@ -1831,7 +1831,9 @@ function syncResourceBadgeMarquee(badgeEl) {
     if (!text || !badgeEl.clientWidth) return;
     badgeEl.classList.remove('is-overflow');
     badgeEl.style.removeProperty('--badge-shift');
-    const distance = Math.max(0, text.scrollWidth - badgeEl.clientWidth);
+    const css = getComputedStyle(badgeEl);
+    const innerWidth = badgeEl.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
+    const distance = Math.max(0, text.scrollWidth - innerWidth);
     if (distance > 2) {
       badgeEl.style.setProperty('--badge-shift', `${distance + 10}px`);
       badgeEl.classList.add('is-overflow');
