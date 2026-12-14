@@ -553,7 +553,7 @@ select { padding-right: 26px; appearance: none;
 .hero-status-line { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
 .hero-status-line .st-pill { flex: none; }
 .hero .hsub.hero-version {
-  display: block; flex: 1 1 auto; width: auto; min-width: 0; max-width: 100%; box-sizing: border-box;
+  display: block; flex: 0 1 200px; width: 200px; min-width: 0; max-width: 100%; box-sizing: border-box;
   margin: 0; padding: 3px 10px; border: none; border-radius: 999px; background: var(--fill);
   font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1.35;
   color: var(--text-2); text-align: left; cursor: pointer;

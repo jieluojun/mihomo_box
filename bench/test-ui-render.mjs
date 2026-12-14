@@ -224,6 +224,7 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   const v = txt(q('#page-dashboard .hero-version'));
   ok(!/jieluojun/.test(v), `版本胶囊不应再重复显示内核分支名（实际「${v}」）`);
   ok(/alpha-smart/.test(v), '版本胶囊应显示内核版本');
+  ok(q('#page-dashboard .hero-version .marquee-text'), '长内核版本使用滚动文字容器');
   const line = q('#page-dashboard .hero-status-line');
   okEq(line?.firstElementChild?.classList.contains('st-pill'), true, '版本胶囊前应先显示运行状态');
   okEq(line?.lastElementChild?.classList.contains('hero-version'), true, '内核版本紧随运行状态显示');
