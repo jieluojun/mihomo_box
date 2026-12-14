@@ -2031,13 +2031,15 @@ function groupCard(group, dict, pIndex) {
   const singleColumn = !proxyPrefs.twoColumn;
   let preview = null, content = null, nodeBody;
   if (singleColumn) {
-    const dots = group.all.slice(0, 32).map(name => {
+    // The collapsed preview must respect the same hide-dead filter as expanded nodes.
+    const previewNames = getVisibleNames();
+    const dots = previewNames.slice(0, 32).map(name => {
       const delay = delayValue(name, nodeMeta(name, dict, pIndex));
       const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
       return h('i', { class: `proxy-provider-dot ${status}` });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
-      ...dots, h('span', { class: 'proxy-group-preview-count', text: `${group.all.length} 个节点` }));
+      ...dots, h('span', { class: 'proxy-group-preview-count', text: `${previewNames.length} 个节点` }));
     content = h('div', { class: 'proxy-group-collapse-content' }, grid);
     nodeBody = h('div', { class: 'proxy-node-body proxy-group-collapse-body' + (isOpen ? ' collapse-motion-open' : '') }, preview, content);
     preview.hidden = isOpen;
