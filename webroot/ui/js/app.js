@@ -2927,7 +2927,24 @@ async function doToggleCore(v, el) {
   }
 }
 
-// Dashboard shows only the build identifier; full diagnostics remain available on tap.
+// Dashboard subtitle shows the kernel version in the same plain text style as the runtime label.
+function syncDashboardSubtitle(coreName, version) {
+  const subtitle = document.getElementById('pageSubtitle');
+  if (!subtitle || current !== 'page-dashboard') return;
+  clearEl(subtitle);
+  subtitle.append(document.createTextNode('内核运行状态'));
+  if (!version) { subtitle.title = ''; return; }
+  subtitle.title = version;
+  subtitle.append(document.createTextNode(' · '), h('button', {
+    type: 'button', class: 'subtitle-core-version',
+    text: compactCoreVersion(version) || '版本未知',
+    title: version,
+    'aria-label': '查看完整内核版本信息',
+    onclick: () => showFullCoreVersion(coreName, version),
+  }));
+}
+
+// Keep the subtitle compact; the full backend version is available by tapping it.
 function compactCoreVersion(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim()
     .replace(/^(?:mihomo(?:\s+meta)?|clash(?:[ .-]meta)?)\s*/i, '')
@@ -3025,6 +3042,7 @@ function renderDashboard(el) {
   const coreName = currentCoreName(st);
   const curVer = st.current_ver || st[coreKey + '_ver'] || '';
   const coreInstalled = st[coreKey + '_exists'];
+  syncDashboardSubtitle(coreName, curVer);
 
   // 代理模式统计值：只看「流量从哪条透明接管通道进内核」——聚合当前活跃连接的
   // metadata.type，只保留 Tun / Redir / TProxy / EBPF（见 connection-mode.js；
@@ -3074,15 +3092,7 @@ function renderDashboard(el) {
     running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
     running && st.pid ? resBadge('cpu', st) : null,
     running && st.pid ? resBadge('mem', st) : null);
-  // 内核版本紧随运行状态显示，不再把内核分支名重复拼在版本前面。
-  const verText = curVer ? (compactCoreVersion(curVer) || '版本未知') : (coreInstalled ? '版本未知' : '⚠ 尚未安装内核');
-  const verBtn = h('button', {
-    type: 'button', class: 'hsub hero-version',
-    title: curVer || '',
-    disabled: !curVer,
-    'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
-    onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
-  }, marqueeText(verText, 'hero-version-marquee'));
+
 
   // 圆形总开关（液体波）：静止时是实心圆，开启时换成波浪圆并持续慢转。
   // 开关与「总开关」语义一致：直接启停 mihomo 内核（无守护进程，不会自动拉起/停止）。
@@ -3115,7 +3125,7 @@ function renderDashboard(el) {
   });
 
   hero.append(h('div', { class: 'hero-top' },
-    h('div', { class: 'hero-info' }, h('div', { class: 'hero-status-line' }, stPill, verBtn), bds),
+    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds),
     blobBtn,
   ));
 
@@ -3298,7 +3308,6 @@ function renderDashboard(el) {
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
   // 取不到元素的问题不存在。
   el.append(hero, exitIpCard, trafficCard, modeCard);
-  observeMarqueeText(verBtn.querySelector('.hero-version-marquee'));
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
   // 这样首次采样被页面切换/滚动让路时不会露出初始化的 0.00 假数据。
   paintTrafficCard(trafficRefs);

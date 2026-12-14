@@ -142,7 +142,7 @@ body {
    所有页面的导航栏因此都是「一行大标题（+副标题）」的同一种高度。
    （:has 的旧条件里那个 .appbar-slot 已不在这一层，去掉以免误导。） */
 .appbar-sub:has(> .subtitle:empty) { display: none; }
-.appbar .subtitle { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text-3); }
+.appbar .subtitle { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
 .appbar .subtitle:empty { display: none; }
 /* 圆形悬浮按钮：白卡底 + 独立阴影（示范站 .ib）。按压缩到 86% 回弹，比原来的透明度变化更有触感。 */
 .icon-btn, .back-btn {
@@ -549,19 +549,12 @@ select { padding-right: 26px; appearance: none;
 .hero-top { display: flex; align-items: center; gap: 12px; }
 .hero-info { flex: 1; min-width: 0; }
 
-/* 状态与版本同排：版本胶囊紧跟状态显示，长版本单行省略。 */
-.hero-status-line { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
-.hero-status-line .st-pill { flex: none; }
-.hero .hsub.hero-version {
-  display: block; flex: 0 1 200px; width: 200px; min-width: 0; max-width: 100%; box-sizing: border-box;
-  margin: 0; padding: 3px 10px; border: none; border-radius: 999px; background: var(--fill);
-  font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1.35;
-  color: var(--text-2); text-align: left; cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  -webkit-appearance: none; appearance: none;
+.appbar .subtitle-core-version {
+  display: inline; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; line-height: inherit;
+  vertical-align: baseline; cursor: pointer; -webkit-appearance: none; appearance: none;
 }
-.hero .hsub.hero-version:active { color: var(--text-2); }
-.hero .hsub.hero-version:disabled { cursor: default; color: var(--text-3); }
+.appbar .subtitle-core-version:active { background: transparent; color: inherit; }
 
 /* 状态胶囊：运行中=绿底，已停止/启动中=灰底（由 .off 切换）。
    小圆点 + 文字，比原来「20px 粗体状态字」轻一档，把视觉重心让给圆形总开关。 */

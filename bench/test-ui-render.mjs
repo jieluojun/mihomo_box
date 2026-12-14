@@ -219,15 +219,13 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   okGt((vals[2] || '').length, 0, '代理模式格应有文字');
 }
 
-// 版本胶囊只显示版本号，并紧随运行状态；分支名由版本胶囊前缀中移除。
+// 内核版本显示在导航栏副标题中：纯文字、无胶囊，紧随运行状态文案。
 {
-  const v = txt(q('#page-dashboard .hero-version'));
-  ok(!/jieluojun/.test(v), `版本胶囊不应再重复显示内核分支名（实际「${v}」）`);
-  ok(/alpha-smart/.test(v), '版本胶囊应显示内核版本');
-  ok(q('#page-dashboard .hero-version .marquee-text'), '长内核版本使用滚动文字容器');
-  const line = q('#page-dashboard .hero-status-line');
-  okEq(line?.firstElementChild?.classList.contains('st-pill'), true, '版本胶囊前应先显示运行状态');
-  okEq(line?.lastElementChild?.classList.contains('hero-version'), true, '内核版本紧随运行状态显示');
+  const subtitle = q('#pageSubtitle');
+  const version = q('#pageSubtitle .subtitle-core-version');
+  ok(/内核运行状态 ·/.test(txt(subtitle)), '导航栏副标题先显示内核运行状态，再用点号分隔版本');
+  ok(/alpha-smart/.test(txt(version)), '导航栏副标题显示当前内核版本');
+  ok(!q('#page-dashboard .hero-version'), '首页状态卡不再重复显示内核版本胶囊');
 }
 
 // 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：
@@ -243,9 +241,9 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   okEq(qa('#page-dashboard .chip .v').map(txt).join('|').includes('…'), false,
     '统计值不应出现省略号（时长 / 端口要完整显示）');
 
-  const ver = q('#page-dashboard .hero-version');
-  okEq(ver?.tagName, 'BUTTON', '版本行是可点的 <button>（点开看完整版本）');
-  okGt(txt(ver).length, 0, '版本行应有内核名与版本');
+  const ver = q('#pageSubtitle .subtitle-core-version');
+  okEq(ver?.tagName, 'BUTTON', '导航栏内核版本是可点的纯文本按钮');
+  okGt(txt(ver).length, 0, '导航栏版本按钮显示非空版本号');
 }
 
 // ---------- 4. 配置页 ----------

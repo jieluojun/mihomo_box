@@ -278,7 +278,7 @@ const strip = (src) => {
     '.chev svg',
     // 入口卡（工具页内核）与主页版本行
     '.card.xp.top',
-    '.hero .hsub.hero-version',
+    '.appbar .subtitle-core-version',
   ];
   const missing = wanted.filter((sel) => {
     // 选择器在样式表里出现即可（可能与其他选择器共用一行）
@@ -287,7 +287,7 @@ const strip = (src) => {
         sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + '\\s*[,{]').test(css);
   });
   ok(missing.length === 0, `CSS 缺少样式：${missing.join('、')}`);
-  ok(css.includes('.hero-status-line {') && css.includes('flex-wrap: nowrap') && css.includes('flex: 0 1 200px; width: 200px; min-width: 0;') && sources.get('app.js').includes("observeMarqueeText(verBtn.querySelector('.hero-version-marquee'))"), '内核版本保持较窄单行胶囊，并在溢出时滚动显示');
+  ok(css.includes('.appbar .subtitle-core-version') && css.includes('background: transparent; color: inherit; font: inherit;') && sources.get('app.js').includes('syncDashboardSubtitle(coreName, curVer);'), '内核版本作为无背景纯文字显示在导航栏副标题，继承同款字体');
 
   // class 名必须是「被 CSS 定义过的」，防止改 HTML 时两边走散
   const pairs = [
