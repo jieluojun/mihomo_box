@@ -1434,6 +1434,7 @@ export function invalidateProxyData() {
   if (el && el.isConnected) {
     el._proxyMounted = false;
     renderProxyPage(el);
+    scheduleStartupHealthRefresh(el);
   }
 }
 onCoreConfigApplied(invalidateProxyData);
@@ -3406,6 +3407,31 @@ function showMetaDiag() {
 // 触发来源：① 总开关刚按下启动；② 重启服务按下瞬间（app.js cue）；③ 内核配置刚生效
 // （invalidateProxyData：保存后重启 / 热重载 / 服务重启）；④ 状态显示内核刚起不久（uptime_sec 很小）。
 let coreStartingUntil = 0;
+let startupHealthRefreshGeneration = 0;
+function scheduleStartupHealthRefresh(page) {
+  const generation = ++startupHealthRefreshGeneration;
+  let attempts = 0;
+  const poll = async () => {
+    if (generation !== startupHealthRefreshGeneration || !page?.isConnected
+      || attempts >= 8 || Date.now() >= coreStartingUntil || coreIsStopped()) return;
+    attempts++;
+    try {
+      const response = await apiGet('/proxies', { big: true });
+      const snapshot = parseJsonLoose(response && response.stdout);
+      if (generation !== startupHealthRefreshGeneration || !page.isConnected) return;
+      if (snapshot?.proxies && adoptProxyData(snapshot)) {
+        bumpDataRev();
+        paintSelections();
+        syncProxyAvailability();
+      }
+    } catch (_) { /* the next bounded startup poll can retry */ }
+    if (generation === startupHealthRefreshGeneration && page.isConnected
+      && attempts < 8 && Date.now() < coreStartingUntil && !coreIsStopped()) {
+      setTimeout(poll, 1800);
+    }
+  };
+  setTimeout(poll, 1200);
+}
 // 只延长不缩短：多个入口（总开关 30s、重启 cue、配置生效 20s）可能先后调用，
 // 后到的短窗口不能把先到的长窗口截短。
 export function markCoreStarting(ms = 30000) {
