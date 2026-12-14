@@ -1725,6 +1725,7 @@ function renderProxyData(el) {
           const opening = !collapseBody._collapseOpen;
           if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
           animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
+          if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee);
           cardEl.classList.toggle('is-open', opening);
         };
         bindCollapsibleCard(cardEl, header, collapseBody, null, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
@@ -1754,6 +1755,7 @@ function renderProxyData(el) {
       body.append(cardEl);
     });
     el.append(body);
+    body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee);
     syncHealthDots(el);
     return;
   }
