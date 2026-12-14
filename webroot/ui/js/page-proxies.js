@@ -1434,6 +1434,14 @@ export function invalidateProxyData() {
   if (el && el.isConnected) {
     el._proxyMounted = false;
     renderProxyPage(el);
+    // Zashboard schedules a single reloadAll shortly after a core generation change.
+    // Mirror that lifecycle: let the restart/reload settle, then fetch proxies and
+    // providers together instead of polling the API during the transition window.
+    clearTimeout(coreAppliedRefreshTimer);
+    coreAppliedRefreshTimer = setTimeout(() => {
+      coreAppliedRefreshTimer = 0;
+      if (el.isConnected) refreshProxyDataSoft();
+    }, 500);
   }
 }
 onCoreConfigApplied(invalidateProxyData);
@@ -1442,6 +1450,7 @@ onCoreConfigApplied(invalidateProxyData);
 // 只做一次原地替换；刷新期间旧内容原样保留，用户看不到「整页闪一下」。
 // 用于启动成功后补拉内核刚就绪时才有的延迟历史 / 选中项 / 可用性。
 let softPending = false;
+let coreAppliedRefreshTimer = 0;
 export function refreshProxyDataSoft() {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
