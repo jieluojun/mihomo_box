@@ -2312,7 +2312,7 @@ function nodeTypeText(apiProxy, type) {
 
 function providerConfigPath(name, config) {
   let path = String(config?.path || '').trim();
-  if (!path) path = `./proxies/${String(name).replace(/[^a-zA-Z0-9._-]/g, '_')}.yaml`;
+  if (!path) path = `./proxies/${String(name).replace(/[\\/:*?"<>|\s]+/g, '_')}.yaml`;
   if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? path : '';
   path = path.replace(/^\.\//, '');
   if (!path || path.split('/').includes('..')) return '';
