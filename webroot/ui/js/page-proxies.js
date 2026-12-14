@@ -985,7 +985,7 @@ function renderShell(el) {
     providersTab.classList.toggle('is-active', tab === 'providers');
     views.dataset.activeTab = tab;
     updateAll.hidden = tab !== 'providers';
-    menuWrap.hidden = tab === 'providers';
+    menuWrap.hidden = false;
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
@@ -994,7 +994,7 @@ function renderShell(el) {
   groupsTab.addEventListener('click', () => switchTab('proxies'));
   providersTab.addEventListener('click', () => switchTab('providers'));
   updateAll.hidden = proxyTabMode !== 'providers';
-  menuWrap.hidden = proxyTabMode === 'providers';
+  menuWrap.hidden = false;
   testAllBtn.hidden = proxyTabMode === 'providers';
   toggleAll.hidden = proxyTabMode === 'providers';
   syncAllLatencyButtons();
