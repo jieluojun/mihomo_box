@@ -298,7 +298,6 @@ function syncProxyAvailability() {
 
 function syncHealthDots(page) {
   const dict = liveData?.proxies || {};
-  const selected = new Set(Object.values(dict).map(proxy => String(proxy?.now || '')).filter(Boolean));
   page.querySelectorAll('[data-proxy-health-node]').forEach(dot => {
     const name = dot.dataset.proxyHealthNode;
     const meta = nodeMeta(name, dict, providerIndexCache);
@@ -306,7 +305,6 @@ function syncHealthDots(page) {
     dot.classList.toggle('is-unknown', !Number.isFinite(delay));
     dot.classList.toggle('is-fail', Number.isFinite(delay) && delay <= 0);
     dot.classList.toggle('is-ok', Number.isFinite(delay) && delay > 0);
-    dot.classList.toggle('is-selected', selected.has(name));
   });
 }
 
@@ -2046,8 +2044,7 @@ function groupCard(group, dict, pIndex) {
     const dots = previewNames.slice(0, 32).map(name => {
       const delay = delayValue(name, nodeMeta(name, dict, pIndex));
       const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
-      const selected = String(dict[group.name]?.now || '') === String(name);
-      return h('i', { class: `proxy-provider-dot ${status}${selected ? ' is-selected' : ''}`, 'data-proxy-health-node': String(name) });
+      return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(name) });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
       ...dots);
