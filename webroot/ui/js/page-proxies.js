@@ -1466,7 +1466,10 @@ export function refreshProxyDataSoft(forceLatest = false) {
     loading = false;
     softPending = false;
   } else if (loading) { softPending = true; return; }
-  loadProxyData(el, true, true);
+  // A lifecycle-confirmed refresh should follow the same full-render path as
+  // entering the proxies page; suppressing its first paint can leave the old
+  // provider tab empty while a slow /providers request is in flight.
+  loadProxyData(el, true, !forceLatest);
 }
 
 async function refreshSelectionAfterTest() {
