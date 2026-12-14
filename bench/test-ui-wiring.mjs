@@ -436,7 +436,7 @@ const strip = (src) => {
   ok(proxyPage.includes("rule: '规则'") && proxyPage.includes("global: '全局'") && proxyPage.includes("direct: '直连'"), '代理模式选项使用 Zashboard 对应的中文标签');
   ok(proxyPage.includes('await patchMode(nextMode)') && proxyPage.includes('state.status.mode = nextMode') && proxyPage.includes("new Event('mihomo-mode-changed')") && proxyPage.includes('refreshProxyDataSoft()'), '切换代理模式后更新运行态并刷新代理组');
   ok(collapseCss.includes('.proxy-controls .proxy-mode-select:active{background:var(--fill-2)}'), '代理模式选择器点击时显示与模块选择器一致的按压反馈');
-  ok(proxyPage.includes('animateDynamicCollapseBody(body, isThis, () =>') && collapseCss.includes('.proxy-node-body.collapse-grid-body { padding:0; }'), '代理组惰性分批挂载节点动态折叠时清除外层 padding，收起后恢复卡片原高度');
+  ok(proxyPage.includes('animateDynamicCollapseBody(body, isThis, () =>') && proxyPage.includes('c._prepareNodes = () => c._mountNodes(false, true)') && proxyPage.includes('grid?._nodesBuilt') && proxyPage.includes('mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady)') && proxyPage.includes("text: '准备中…'") && proxyPage.includes('animateCollapseBody(body, true)') && proxyPage.includes("nodeBody.classList.add('proxy-group-single-body')") && collapseCss.includes('.proxy-node-body.proxy-group-single-body { padding:0; }'), '单列代理组先分帧离屏准备被选节点，再对完整内容播放一次测量高度动画并保持原内边距');
   ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
   ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
   ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
