@@ -258,8 +258,8 @@ okGt(qa('#page-config .cg.config-grid').length, 0, '配置页应用 6 列入口�
 okEq(qa('#page-config .cg.config-grid > .c').length, 13, '配置页应有 13 个配置入口');
 okEq([...new Set(qa('#page-config .cg.config-grid > .c').map((c) => c.tagName))].join(','), 'BUTTON',
   '配置入口应是 <button>（键盘 / 读屏可达）');
-okEq(qa('#page-config .cg.config-grid > .c.s6').length, 2, '独占整行的入口有两格（全局配置 / 入站）');
-okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾的是 隧道 / NTP / 实验性 三格');
+okEq(qa('#page-config .cg.config-grid > .c.s6').length, 1, '独占整行的入口只有全局配置');
+okEq(qa('#page-config .cg.config-grid > .c.s2').length, 6, '规则相关三项与隧道 / NTP / 实验性配置各三列并排');
 // 跨度自洽：s2 = 2 列、s6 = 6 列、默认 = 3 列；每行必须正好占满 6 列，
 // 所以「总跨度 % 6 === 0」是一条很灵的排布回归断言（错位会立刻暴露）。
 {
@@ -267,8 +267,8 @@ okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾�
   const span = cells.reduce((n, c) => n + (c.classList.contains('s2') ? 2 : c.classList.contains('s6') ? 6 : 3), 0);
   okEq(span % 6, 0, `配置入口的栅格跨度应正好占满整行（总 ${span} 列）`);
   // 布局：全局配置(6) / DNS+嗅探(6) / 入站(6) / 出站+代理组(6) /
-  //       代理集合+规则集合(6) / 路由+子规则(6) / 隧道+NTP+实验性(6) = 42
-  okEq(span, 42, '配置入口总跨度为 42 列（7 行 × 6 列）');
+  //       入站+出站(6) / 代理组+代理合集(6) / 规则三列(6) / 低频三列(6) = 36
+  okEq(span, 36, '配置入口总跨度为 36 列（6 行 × 6 列）');
 }
 okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
 window.navTo && window.navTo('page-c-inbound');

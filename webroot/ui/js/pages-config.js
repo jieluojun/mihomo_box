@@ -53,7 +53,6 @@ export function renderConfigHub(el) { return renderKeepScroll(() => renderConfig
 function renderConfigHubCore(el) {
   el.innerHTML = '';
   const dns = state.cfg.dns || {};
-  const tun = state.cfg.tun || {};
   const sniffOn = !!(state.cfg.sniffer && state.cfg.sniffer.enable);
   const inCnt = Array.isArray(state.cfg.listeners) ? state.cfg.listeners.length : 0;
   const proxies = state.cfg.proxies || [];
@@ -73,9 +72,9 @@ function renderConfigHubCore(el) {
     { title: 'DNS', sub: dns.enable ? '已启用 · ' + (dns['enhanced-mode'] || '默认') : '未启用', page: 'page-c-dns' },
     { title: '域名嗅探', sub: sniffOn ? '已启用' : 'TLS/HTTP/QUIC 域名恢复', page: 'page-c-sniff' },
     // 计数一律写成「N 个X」，与「N 个代理组」「N 条隧道」同一句式；为 0 时也读得通
-    { title: '入站', sub: `${portsOn} 个端口 · TUN ${tun.enable ? '开' : '关'} · ${inCnt} 个监听器`, page: 'page-c-inbound' },
+    { title: '入站', sub: `${portsOn} 个端口 · ${inCnt} 个监听器`, page: 'page-c-inbound' },
     { title: '出站代理', sub: `${proxies.length} 个节点`, page: 'page-f-proxies' },
-    { title: '代理集合', sub: `${Object.keys(subs).length} 个订阅`, page: 'page-f-subs' },
+    { title: '代理合集', sub: `${Object.keys(subs).length} 个订阅`, page: 'page-f-subs' },
     { title: '代理组', sub: `${groups.length} 个代理组`, page: 'page-f-groups' },
     { title: '路由规则', sub: `${rules.length} 条规则`, page: 'page-f-rules' },
     { title: '规则集合', sub: `${Object.keys(eps).length} 个规则集`, page: 'page-c-ruleproviders' },
@@ -87,18 +86,17 @@ function renderConfigHubCore(el) {
 
   // 排布：功能相近的入口并排放，手机上一屏少滚一半。
   // 每行是一个数组——2 个 = 两列并排，3 个 = 三列并排，1 个 = 独占整行。
-  // 按流量走向配对：入站独占一行，出站代理配代理组，代理集合配规则集合，
-  // 路由规则配子规则；「全局配置」总入口独占，低频的流量隧道 / NTP /
+  // 按流量走向配对：入站配出站代理，代理组配代理合集；规则相关三项并排，
+  // 「全局配置」总入口独占，低频的流量隧道 / NTP /
   // 实验性配置三格并排收尾。
   // 具体列宽由 CSS 的 6 列栅格换算（2 个 → 各 3 列，3 个 → 各 2 列），
   // 窄屏（≤340px）自动退回单列；格子数量变了也不用改脚本。
   const hubLayout = [
     ['全局配置'],
     ['DNS', '域名嗅探'],
-    ['入站'],
-    ['出站代理', '代理组'],
-    ['代理集合', '规则集合'],
-    ['路由规则', '子规则'],
+    ['入站', '出站代理'],
+    ['代理组', '代理合集'],
+    ['路由规则', '规则集合', '子规则'],
     ['流量隧道', 'NTP', '实验性配置'],
   ];
 
