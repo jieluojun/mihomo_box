@@ -1139,14 +1139,13 @@ button.xp:active, button.card:active { transform: scale(.985); }
 }
 .sheet-grabber::before {
   content: ''; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2);
-  animation: sheetGrabberBreathe 2s ease-in-out infinite;
+  transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease;
 }
-@keyframes sheetGrabberBreathe {
-  0%, 100% { opacity: .65; transform: scaleX(.88); }
-  50% { opacity: 1; transform: scaleX(1.08); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sheet-grabber::before { animation: none; }
+/* 手指按住抓条时给即时视觉回馈；松开即恢复，不做常驻呼吸动画。 */
+.sheet-grabber:active::before {
+  transform: scaleX(1.22) scaleY(1.25);
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .sheet-grabber:active { cursor: grabbing; }
 .sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
