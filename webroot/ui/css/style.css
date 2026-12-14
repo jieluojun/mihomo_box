@@ -576,7 +576,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .bd-text { display: inline-block; width: max-content; white-space: nowrap; }
 .bd.is-overflow .bd-text {
   padding-right: 10px;
-  animation: resource-badge-marquee 5s ease-in-out 700ms infinite alternate;
+  animation: resource-badge-marquee 5s ease-in-out var(--badge-delay, 700ms) infinite alternate;
   will-change: transform;
 }
 @keyframes resource-badge-marquee {

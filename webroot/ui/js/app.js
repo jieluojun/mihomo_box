@@ -1837,9 +1837,13 @@ function syncResourceBadgeMarquee(badgeEl) {
       if (badgeEl.style.getPropertyValue('--badge-shift') !== shift) {
         badgeEl.style.setProperty('--badge-shift', shift);
       }
-      // Keep the existing animation running; toggling this class on every
-      // one-second resource refresh restarts the marquee at its first frame.
-      if (!badgeEl.classList.contains('is-overflow')) badgeEl.classList.add('is-overflow');
+      // Keep an existing animation running. On a newly built homepage badge,
+      // derive a negative delay from wall-clock time so navigation/remounts resume
+      // the shared marquee cycle instead of visibly jumping back to frame zero.
+      if (!badgeEl.classList.contains('is-overflow')) {
+        badgeEl.style.setProperty('--badge-delay', `-${Date.now() % 10000}ms`);
+        badgeEl.classList.add('is-overflow');
+      }
     } else {
       badgeEl.classList.remove('is-overflow');
       badgeEl.style.removeProperty('--badge-shift');
