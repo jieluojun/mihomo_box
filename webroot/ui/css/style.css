@@ -549,10 +549,11 @@ select { padding-right: 26px; appearance: none;
 .hero-top { display: flex; align-items: center; gap: 12px; }
 .hero-info { flex: 1; min-width: 0; }
 
-/* 内核版本信息做成与流量统计胶囊一致的浅底圆角标签，长版本仍单行省略。 */
+/* 状态与版本同排：版本胶囊紧跟状态显示，长版本单行省略。 */
+.hero-status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .hero .hsub.hero-version {
   display: inline-block; width: fit-content; max-width: 100%; box-sizing: border-box;
-  margin: 6px 0 0; padding: 3px 10px; border: none; border-radius: 999px; background: var(--fill);
+  margin: 0; padding: 3px 10px; border: none; border-radius: 999px; background: var(--fill);
   font-family: var(--font); font-size: 12px; font-weight: 600; line-height: 1.35;
   color: var(--text-2); text-align: left; cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

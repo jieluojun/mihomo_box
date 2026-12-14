@@ -3074,11 +3074,11 @@ function renderDashboard(el) {
     running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
     running && st.pid ? resBadge('cpu', st) : null,
     running && st.pid ? resBadge('mem', st) : null);
-  // 内核版本：胶囊行下方一行小字，点开看完整版本（原版式在状态行右侧，现在单独成行）
+  // 内核版本紧随运行状态显示，不再把内核分支名重复拼在版本前面。
   const verBtn = h('button', {
     type: 'button', class: 'hsub hero-version',
-    text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
-    title: curVer ? coreName + ' · ' + curVer : '',
+    text: curVer ? (compactCoreVersion(curVer) || '版本未知') : (coreInstalled ? '版本未知' : '⚠ 尚未安装内核'),
+    title: curVer || '',
     disabled: !curVer,
     'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
     onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
@@ -3115,7 +3115,7 @@ function renderDashboard(el) {
   });
 
   hero.append(h('div', { class: 'hero-top' },
-    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds, verBtn),
+    h('div', { class: 'hero-info' }, h('div', { class: 'hero-status-line' }, stPill, verBtn), bds),
     blobBtn,
   ));
 
