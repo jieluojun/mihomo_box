@@ -38,10 +38,9 @@ let providerData = null;
 // Server fields are intentionally absent from Mihomo's proxy REST objects. When
 // the user opts in, read the already-cached provider YAML and map node names to
 // their configured server host (no DNS resolution).
-// Reuse the last address map immediately after a panel reload; refresh it from
-// provider files in the background so first opt-in does not wait on disk reads.
-const cachedProviderAddresses = loadState('proxy-server-addresses', {});
-let providerServerAddresses = new Map(Object.entries(cachedProviderAddresses || {}));
+// Keep the address map in memory only; prewarm it from provider files when the
+// proxy data is first rendered. Do not persist node addresses in panel state.
+let providerServerAddresses = new Map();
 let providerServerLoadPromise = null;
 let providerServerLoaded = false;
 let proxyTabMode = 'proxies';
@@ -2369,7 +2368,6 @@ async function loadProviderServerAddresses(force = false) {
       }
     }));
     providerServerAddresses = next;
-    saveState('proxy-server-addresses', Object.fromEntries(next));
     providerServerLoaded = true;
   })().finally(() => { providerServerLoadPromise = null; });
   return providerServerLoadPromise;
