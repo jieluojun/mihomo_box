@@ -161,6 +161,13 @@ function showPage(id) {
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
   current = id;
+  // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
+  // 不依赖主页是否刚好触发一次重渲染。
+  if (id === 'page-dashboard' && state.status) {
+    const st = state.status;
+    const key = currentCoreKey(st);
+    syncDashboardSubtitle(currentCoreName(st), st.current_ver || st[key + '_ver'] || '');
+  }
   // 代理页、内核页和工具页在切换前预构建：首次落地即可同步画出内容，
   // 预构建后揭开时第一帧就不是空白，切换平滑秒开。
   const prebuild = !DEMO
@@ -1814,14 +1821,48 @@ function resBadge(kind, st) {
       ? 'mihomo 进程 CPU 占用（当前为生命期均值，稍后换成实时值）'
       : 'mihomo 进程 CPU 占用（实时窗口差分，每 2 秒刷新）')
     : 'mihomo 进程常驻内存（RSS，每 2 秒刷新）';
-  return h('span', { class: 'bd', dataset: { [kind]: '1' }, text: resText(kind, st), title });
+  return h('span', { class: 'bd', dataset: { [kind]: '1' }, title },
+    h('span', { class: 'bd-text', text: resText(kind, st) }));
+}
+function syncResourceBadgeMarquee(badgeEl) {
+  if (!badgeEl) return;
+  const measure = () => {
+    const text = badgeEl.querySelector('.bd-text');
+    if (!text || !badgeEl.clientWidth) return;
+    const css = getComputedStyle(badgeEl);
+    const innerWidth = badgeEl.clientWidth - (parseFloat(css.paddingLeft) || 0) - (parseFloat(css.paddingRight) || 0);
+    const distance = Math.max(0, text.scrollWidth - innerWidth);
+    if (distance > 2) {
+      const shift = `${distance + 10}px`;
+      if (badgeEl.style.getPropertyValue('--badge-shift') !== shift) {
+        badgeEl.style.setProperty('--badge-shift', shift);
+      }
+      // Keep an existing animation running. On a newly built homepage badge,
+      // derive a negative delay from wall-clock time so navigation/remounts resume
+      // the shared marquee cycle instead of visibly jumping back to frame zero.
+      if (!badgeEl.classList.contains('is-overflow')) {
+        badgeEl.style.setProperty('--badge-delay', `-${Date.now() % 10000}ms`);
+        badgeEl.classList.add('is-overflow');
+      }
+    } else {
+      badgeEl.classList.remove('is-overflow');
+      badgeEl.style.removeProperty('--badge-shift');
+    }
+  };
+  if (typeof ResizeObserver === 'function' && !badgeEl._badgeResizeObserver) {
+    badgeEl._badgeResizeObserver = new ResizeObserver(measure);
+    badgeEl._badgeResizeObserver.observe(badgeEl);
+  }
+  requestAnimationFrame(measure);
 }
 function paintResources() {
   const st = state.status;
   for (const kind of ['cpu', 'mem']) {
     const el = document.querySelector('#page-dashboard [data-' + kind + ']');
     if (el) {
-      el.textContent = resText(kind, st);
+      const text = el.querySelector('.bd-text');
+      if (text) text.textContent = resText(kind, st);
+      else el.textContent = resText(kind, st);
       // 占位值（生命期均值）与实时值的说明不同，同时把 title 换掉，长按/悬停看到的一直是对的
       const title = kind === 'cpu'
         ? (st && st.cpu_dbg === 'avg'
@@ -1831,6 +1872,7 @@ function paintResources() {
       if (el.title !== title) el.title = title;
     }
   }
+  document.querySelectorAll('#page-dashboard .bds .bd').forEach(syncResourceBadgeMarquee);
 }
 
 // ---------------- CPU / 内存实时刷新（主页徽标） ----------------
@@ -2927,7 +2969,24 @@ async function doToggleCore(v, el) {
   }
 }
 
-// Dashboard shows only the build identifier; full diagnostics remain available on tap.
+// Dashboard subtitle shows the kernel version in the same plain text style as the runtime label.
+function syncDashboardSubtitle(coreName, version) {
+  const subtitle = document.getElementById('pageSubtitle');
+  if (!subtitle || current !== 'page-dashboard') return;
+  clearEl(subtitle);
+  subtitle.append(document.createTextNode('内核运行状态'));
+  if (!version) { subtitle.title = ''; return; }
+  subtitle.title = version;
+  subtitle.append(document.createTextNode(' · '), h('button', {
+    type: 'button', class: 'subtitle-core-version',
+    text: compactCoreVersion(version) || '版本未知',
+    title: version,
+    'aria-label': '查看完整内核版本信息',
+    onclick: () => showFullCoreVersion(coreName, version),
+  }));
+}
+
+// Keep the subtitle compact; the full backend version is available by tapping it.
 function compactCoreVersion(raw) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim()
     .replace(/^(?:mihomo(?:\s+meta)?|clash(?:[ .-]meta)?)\s*/i, '')
@@ -3025,6 +3084,7 @@ function renderDashboard(el) {
   const coreName = currentCoreName(st);
   const curVer = st.current_ver || st[coreKey + '_ver'] || '';
   const coreInstalled = st[coreKey + '_exists'];
+  syncDashboardSubtitle(coreName, curVer);
 
   // 代理模式统计值：只看「流量从哪条透明接管通道进内核」——聚合当前活跃连接的
   // metadata.type，只保留 Tun / Redir / TProxy / EBPF（见 connection-mode.js；
@@ -3071,18 +3131,10 @@ function renderDashboard(el) {
     h('b', { text: starting ? '启动中' : (running ? '运行中' : '已停止') }));
   // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
   const bds = h('div', { class: 'bds' },
-    running && st.pid ? h('span', { class: 'bd', text: 'PID ' + st.pid }) : null,
+    running && st.pid ? h('span', { class: 'bd' }, h('span', { class: 'bd-text', text: 'PID ' + st.pid })) : null,
     running && st.pid ? resBadge('cpu', st) : null,
     running && st.pid ? resBadge('mem', st) : null);
-  // 内核版本：胶囊行下方一行小字，点开看完整版本（原版式在状态行右侧，现在单独成行）
-  const verBtn = h('button', {
-    type: 'button', class: 'hsub hero-version',
-    text: curVer ? `${coreName} · ${compactCoreVersion(curVer) || '版本未知'}` : (coreInstalled ? coreName : '⚠ 尚未安装内核'),
-    title: curVer ? coreName + ' · ' + curVer : '',
-    disabled: !curVer,
-    'aria-label': curVer ? '查看完整内核版本信息' : '内核版本信息不可用',
-    onclick: () => { if (curVer) showFullCoreVersion(coreName, curVer); },
-  });
+
 
   // 圆形总开关（液体波）：静止时是实心圆，开启时换成波浪圆并持续慢转。
   // 开关与「总开关」语义一致：直接启停 mihomo 内核（无守护进程，不会自动拉起/停止）。
@@ -3115,7 +3167,7 @@ function renderDashboard(el) {
   });
 
   hero.append(h('div', { class: 'hero-top' },
-    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds, verBtn),
+    h('div', { class: 'hero-info' }, h('div', {}, stPill), bds),
     blobBtn,
   ));
 

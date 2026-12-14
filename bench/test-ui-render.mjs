@@ -219,11 +219,18 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   okGt((vals[2] || '').length, 0, '代理模式格应有文字');
 }
 
-// 版本行应带内核名与版本（不能停在「⚠ 尚未安装内核」）
+// 内核版本显示在导航栏副标题中：纯文字、无胶囊，紧随运行状态文案。
 {
-  const v = txt(q('#page-dashboard .hero-version'));
-  ok(/jieluojun/.test(v), `版本行应显示当前内核名（实际「${v}」）`);
-  ok(/alpha-smart/.test(v), '版本行应显示内核版本');
+  const subtitle = q('#pageSubtitle');
+  const version = q('#pageSubtitle .subtitle-core-version');
+  ok(/内核运行状态 ·/.test(txt(subtitle)), '导航栏副标题先显示内核运行状态，再用点号分隔版本');
+  ok(/alpha-smart/.test(txt(version)), '导航栏副标题显示当前内核版本');
+  ok(!q('#page-dashboard .hero-version'), '首页状态卡不再重复显示内核版本胶囊');
+  window.navTo && window.navTo('page-config');
+  await tick(80);
+  window.navTo && window.navTo('page-dashboard');
+  await tick(80);
+  ok(/alpha-smart/.test(txt(q('#pageSubtitle .subtitle-core-version'))), '切到其他页面再回主页时仍恢复内核版本');
 }
 
 // 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：
@@ -239,9 +246,9 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   okEq(qa('#page-dashboard .chip .v').map(txt).join('|').includes('…'), false,
     '统计值不应出现省略号（时长 / 端口要完整显示）');
 
-  const ver = q('#page-dashboard .hero-version');
-  okEq(ver?.tagName, 'BUTTON', '版本行是可点的 <button>（点开看完整版本）');
-  okGt(txt(ver).length, 0, '版本行应有内核名与版本');
+  const ver = q('#pageSubtitle .subtitle-core-version');
+  okEq(ver?.tagName, 'BUTTON', '导航栏内核版本是可点的纯文本按钮');
+  okGt(txt(ver).length, 0, '导航栏版本按钮显示非空版本号');
 }
 
 // ---------- 4. 配置页 ----------
@@ -251,8 +258,8 @@ okGt(qa('#page-config .cg.config-grid').length, 0, '配置页应用 6 列入口�
 okEq(qa('#page-config .cg.config-grid > .c').length, 13, '配置页应有 13 个配置入口');
 okEq([...new Set(qa('#page-config .cg.config-grid > .c').map((c) => c.tagName))].join(','), 'BUTTON',
   '配置入口应是 <button>（键盘 / 读屏可达）');
-okEq(qa('#page-config .cg.config-grid > .c.s6').length, 2, '独占整行的入口有两格（全局配置 / 入站）');
-okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾的是 隧道 / NTP / 实验性 三格');
+okEq(qa('#page-config .cg.config-grid > .c.s6').length, 1, '独占整行的入口只有全局配置');
+okEq(qa('#page-config .cg.config-grid > .c.s2').length, 6, '规则相关三项与隧道 / NTP / 实验性配置各三列并排');
 // 跨度自洽：s2 = 2 列、s6 = 6 列、默认 = 3 列；每行必须正好占满 6 列，
 // 所以「总跨度 % 6 === 0」是一条很灵的排布回归断言（错位会立刻暴露）。
 {
@@ -260,8 +267,8 @@ okEq(qa('#page-config .cg.config-grid > .c.s2').length, 3, '三列并排收尾�
   const span = cells.reduce((n, c) => n + (c.classList.contains('s2') ? 2 : c.classList.contains('s6') ? 6 : 3), 0);
   okEq(span % 6, 0, `配置入口的栅格跨度应正好占满整行（总 ${span} 列）`);
   // 布局：全局配置(6) / DNS+嗅探(6) / 入站(6) / 出站+代理组(6) /
-  //       代理集合+规则集合(6) / 路由+子规则(6) / 隧道+NTP+实验性(6) = 42
-  okEq(span, 42, '配置入口总跨度为 42 列（7 行 × 6 列）');
+  //       入站+出站(6) / 代理组+代理合集(6) / 规则三列(6) / 低频三列(6) = 36
+  okEq(span, 36, '配置入口总跨度为 36 列（6 行 × 6 列）');
 }
 okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
 window.navTo && window.navTo('page-c-inbound');
@@ -311,7 +318,7 @@ okGt(qa('#page-proxies .proxy-update-all').length, 0, '代理提供商视图应�
 okEq(qa('#page-proxies #proxies-overview').length, 0, '旧延迟分布预览卡应已移除');
 q('#page-proxies .proxy-view-tabs button:nth-child(2)')?.click();
 ok(qa('#page-proxies .proxy-groups.proxy-provider-cards').length === 1, '切换代理提供商标签应显示提供商卡片列表容器');
-ok(!q('#page-proxies .proxy-update-all')?.hidden && q('#page-proxies .proxy-menu-wrap')?.hidden, '代理提供商视图以更新订阅按钮替换多余的功能菜单');
+ok(!q('#page-proxies .proxy-update-all')?.hidden && !q('#page-proxies .proxy-menu-wrap')?.hidden, '代理提供商视图同时显示更新订阅按钮与代理组选项菜单');
 q('#page-proxies .proxy-view-tabs button:first-child')?.click();
 
 // 代理页工具入口：选项菜单与全部测速位于页内控制栏红圈位置，诊断按钮保留在全局导航栏。

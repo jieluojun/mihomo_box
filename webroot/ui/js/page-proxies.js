@@ -1,10 +1,10 @@
-import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { animateCollapseBody, animateDynamicCollapseBody, animateCollapseContentSwap, resetCollapseBody, bindCollapsibleCard } from './collapse-ui.js';
 import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, controller } from './mihomo-api.js';
 // ============================================================
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
 // ============================================================
-import { h, state, cmdline, shell, parseJsonLoose, shq, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
+import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -31,10 +31,39 @@ let deadCountEl = null;   // 「隐藏不可用节点」菜单项上的数量标
 // ⋯ 菜单的收起句柄（renderShell 每轮重建时更新）：菜单按钮挂在跨页常驻的顶栏里，
 // 离开代理页 / 重挂 shell 前用它把还开着的菜单收起，摘掉 document 级监听。
 let proxyMenuCloser = null;
+const proxyNodePrebuildQueue = [];
+let proxyNodePrebuildRunning = false;
+function queueProxyNodePrebuild(cardEl) {
+  if (!cardEl || cardEl._nodePrebuildQueued || cardEl._mountPromise || cardEl.querySelector('.proxy-node-grid')?._nodesBuilt) return;
+  cardEl._nodePrebuildQueued = true;
+  proxyNodePrebuildQueue.push(cardEl);
+  const pump = () => {
+    if (proxyNodePrebuildRunning) return;
+    const next = proxyNodePrebuildQueue.shift();
+    if (!next) return;
+    next._nodePrebuildQueued = false;
+    if (!next.isConnected || next._mountPromise || next.querySelector('.proxy-node-grid')?._nodesBuilt) { pump(); return; }
+    proxyNodePrebuildRunning = true;
+    Promise.resolve(next._prepareNodes()).finally(() => {
+      proxyNodePrebuildRunning = false;
+      pump();
+    });
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(pump, { timeout: 1200 });
+  else setTimeout(pump, 0);
+}
 export function closeProxyMenu() {
   if (typeof proxyMenuCloser === 'function') { try { proxyMenuCloser(); } catch (e) { /* 收起失败不阻断 */ } }
 }
 let providerData = null;
+// Server fields are intentionally absent from Mihomo's proxy REST objects. When
+// the user opts in, read the already-cached provider YAML and map node names to
+// their configured server host (no DNS resolution).
+// Keep the address map in memory only; prewarm it from provider files when the
+// proxy data is first rendered. Do not persist node addresses in panel state.
+let providerServerAddresses = new Map();
+let providerServerLoadPromise = null;
+let providerServerLoaded = false;
 let proxyTabMode = 'proxies';
 let proxySearchMode = loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes';
 let proxySearchValue = '';
@@ -104,7 +133,7 @@ const NOW_LEAF_ARROW_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill
 // showFinalOutbound：zashboard 同款「显示最终出站」——组头「当前：A」后面再跟
 // 「→ 叶子节点」，把 A→B→C 这种嵌套选择链末端真正出网的节点摊开显示。
 // 默认开启：这本来就是用户要的「一眼看到最终从哪个节点出去」。
-const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
+const proxyPrefs = Object.assign({ hideDead: false, showIcons: false, disconnectOnSwitch: true, twoColumn: false, showNodeIP: false, showFinalOutbound: true }, loadState('proxy-prefs', {}));
 function saveProxyPrefs() { saveState('proxy-prefs', proxyPrefs); }
 // 双排布局下「展开」弹的是一张悬浮在暗底之上的浮层卡，跟单列那种「列表内联
 // 展开」完全是两回事——单列展开值得记住（刷新后原样续上，见上面 openGroups
@@ -816,6 +845,15 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
+  addMenuItem('showNodeIP', '显示节点 IP', null, () => {
+    // 立即切换显示状态；地址文件后台刷新完后再补齐实际地址。
+    renderProxyData(el);
+    if (proxyPrefs.showNodeIP) {
+      void loadProviderServerAddresses(true).then(() => {
+        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      }).catch(() => {});
+    }
+  });
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
   // 组里套组时一眼看出真正从哪个节点出去。
@@ -855,6 +893,7 @@ function renderShell(el) {
   providersTab.append(document.createTextNode('代理提供商 '), providersCount);
   proxyTabCountRefs = { groupsCount, providersCount, groupsTab, providersTab };
   views.append(groupsTab, providersTab);
+  views.dataset.activeTab = proxyTabMode;
   const actions = h('div', { class: 'proxy-control-actions' });
   const availableModes = state.cfg && (state.cfg['mode-list'] || state.cfg.modes);
   const rawModes = Array.isArray(availableModes) && availableModes.length ? availableModes : ['rule', 'global', 'direct'];
@@ -978,21 +1017,23 @@ function renderShell(el) {
   actions.append(mode, searchBox, menuWrap, updateAll, toggleAll, testAllBtn);
   controls.append(views, actions);
   el.append(toolbar, controls, h('div', { class: 'proxy-groups' }));
-  const switchTab = tab => {
+  const switchTab = async tab => {
     proxyTabMode = tab;
     groupsTab.classList.toggle('is-active', tab === 'proxies');
     providersTab.classList.toggle('is-active', tab === 'providers');
+    views.dataset.activeTab = tab;
     updateAll.hidden = tab !== 'providers';
-    menuWrap.hidden = tab === 'providers';
+    menuWrap.hidden = false;
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
+    if (tab === 'providers' && proxyPrefs.showNodeIP) await loadProviderServerAddresses();
     renderProxyData(el);
     applySearch();
   };
   groupsTab.addEventListener('click', () => switchTab('proxies'));
   providersTab.addEventListener('click', () => switchTab('providers'));
   updateAll.hidden = proxyTabMode !== 'providers';
-  menuWrap.hidden = proxyTabMode === 'providers';
+  menuWrap.hidden = false;
   testAllBtn.hidden = proxyTabMode === 'providers';
   toggleAll.hidden = proxyTabMode === 'providers';
   syncAllLatencyButtons();
@@ -1283,11 +1324,8 @@ export function closeProxyModal() {
     if (marker && marker.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
     else if (card.closest('.proxy-modal-body')) card.remove();
     refreshCardNowMarquee(card);
-    const name = card.dataset.proxyGroup;
     const body = card.querySelector('.proxy-node-body');
     if (body) resetCollapseBody(body, false);
-    const btn = card.querySelector('.proxy-group-toggle');
-    if (btn) syncCollapseButton(btn, false, name);
     card.classList.remove('is-open');
   });
   if (openGroups.size) setOpenGroups([]);
@@ -1500,8 +1538,10 @@ export function proxyDelayDistribution(groups, dict, pIndex) {
   return dist;
 }
 
-function proxySubtitleText(stats) {
-  return stats.ready ? `代理组 ${stats.groups} · 节点 ${stats.nodes}` : '代理组 · 节点';
+function proxySubtitleText(stats, subscriptions = 0) {
+  return stats.ready
+    ? `代理组 ${stats.groups} · 节点 ${stats.nodes} · 订阅 ${subscriptions}`
+    : `代理组 · 节点 · 订阅 ${subscriptions}`;
 }
 
 function proxySummaryText(stats) {
@@ -1520,7 +1560,10 @@ function refreshProxyStats(groups, dict, pIndex) {
   scheduleProxyOverviewPaint();
   const stats = proxyStats(groups, dict, pIndex);
   const el = document.getElementById('page-proxies');
-  const subtitleText = proxySubtitleText(stats);
+  const providerMap = providerData?.providers && typeof providerData.providers === 'object' ? providerData.providers : {};
+  const subscriptions = Object.entries(providerMap).filter(([key, p]) =>
+    String(p?.name || key) !== 'default' && (p?.vehicleType || '') !== 'Compatible').length;
+  const subtitleText = proxySubtitleText(stats, subscriptions);
   if (el) {
     // 写进 dataset：切页时 showPage 就是按它刷副标题的，前后不会打架
     el.dataset.sub = subtitleText;
@@ -1559,6 +1602,13 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
+  // Warm the address map as soon as proxy data is rendered, regardless of the
+  // display toggle. This keeps disk reads off the user's first opt-in path.
+  if (!providerServerLoaded && !providerServerLoadPromise) {
+    void loadProviderServerAddresses().then(() => {
+      if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+    }).catch(() => {});
+  }
   // 重建前把浮层里的组卡放回旧列（随旧 body 一起销毁），避免浮层里留下弃件
   dismissProxyModalCards();
   syncAllLatencyButtons();
@@ -1655,17 +1705,13 @@ function renderProxyData(el) {
       const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
       if (proxies.length) {
-        const collapseToggle = createCollapseButton(initiallyOpen, () => toggleProvider(), name);
-        collapseToggle.classList.add('proxy-provider-toggle');
-        providerActions.append(collapseToggle);
         toggleProvider = () => {
           const opening = !collapseBody._collapseOpen;
           if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
           animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
-          syncCollapseButton(collapseToggle, opening, name);
           cardEl.classList.toggle('is-open', opening);
         };
-        bindCollapsibleCard(cardEl, header, collapseBody, collapseToggle, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
+        bindCollapsibleCard(cardEl, header, collapseBody, null, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
       }
       const refreshBtn = header.querySelector('.proxy-provider-refresh');
       refreshBtn.addEventListener('click', async (event) => {
@@ -1833,20 +1879,46 @@ function groupCard(group, dict, pIndex) {
     page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
-      const btn = groupCardEl.querySelector('.proxy-group-toggle');
       if (body) {
         if (dualMode && !isThis && groupCardEl.closest('.proxy-modal-body')) {
           // 收起中的浮层卡保留展开内容参与整卡 FLIP 回位，完成后立即重置折叠态。
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
         } else {
-          // 全部页面复用 NA800 的 grid-row 0fr→1fr 动画；懒加载期间内容增长也会自适应。
-          animateDynamicCollapseBody(body, isThis, () => {
-            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-          });
+          if (dualMode) {
+            animateDynamicCollapseBody(body, isThis, () => {
+              if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+            });
+          } else {
+            const preview = body.querySelector('.proxy-group-collapse-preview');
+            const content = body.querySelector('.proxy-group-collapse-content');
+            if (!preview || !content) return;
+            if (!isThis) {
+              if (body._collapseOpen) animateCollapseContentSwap(body, preview, content, false);
+            } else {
+              const grid = body.querySelector('.proxy-node-grid');
+              const preparing = groupCardEl.querySelector('.proxy-group-preparing');
+              if (grid?._nodesBuilt) {
+                if (preparing) preparing.hidden = true;
+                animateCollapseContentSwap(body, preview, content, true);
+              } else if (groupCardEl._prepareNodes) {
+                if (preparing) preparing.hidden = false;
+                const ready = groupCardEl._prepareNodes();
+                if (body._pendingNodePrepare !== ready) {
+                  body._pendingNodePrepare = ready;
+                  ready.then(() => {
+                    if (body._pendingNodePrepare === ready) body._pendingNodePrepare = null;
+                    if (preparing) preparing.hidden = true;
+                    if (groupCardEl.isConnected && openGroups.has(groupCardEl.dataset.proxyGroup)) {
+                      animateCollapseContentSwap(body, preview, content, true);
+                    }
+                  });
+                }
+              }
+            }
+          }
         }
       }
-      if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
       groupCardEl.classList.toggle('is-open', isThis);
     });
     if (dualMode) {
@@ -1888,16 +1960,20 @@ function groupCard(group, dict, pIndex) {
     onpointerdown: (ev) => ev.stopPropagation(),
     onclick: onDelayChipClick,
   }, h('span', { class: 'proxy-node-delay' }));
+  const visibleCount = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))).length;
+  const nodeCountText = `${proxyPrefs.hideDead ? `${visibleCount}/` : ''}${group.all.length} 个节点`;
   const title = h('div', { class: 'proxy-group-title' },
-    h('span', { class: 'proxy-group-name', text: group.name }),
+    h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
     badge(group.type || '代理组', 'b'),
+    h('span', { class: 'proxy-group-node-count', text: nodeCountText }),
     // 类型徽章后的延迟胶囊：与单节点卡片里的胶囊同款样式
     // （.proxy-latency-tag 外壳 + .proxy-node-delay 内容：数字/闪电/红叹号）
     makeDelayChip());
   // 双排紧凑卡的「类型」副本容器：单列模式隐藏（徽章跟在组名后），
   // 双排模式落到组名下面一行；延迟胶囊改放第三行（见 rowDelay，与「当前」同行对齐）。
   const meta = h('div', { class: 'proxy-group-meta' },
-    badge(group.type || '代理组', 'b'));
+    badge(group.type || '代理组', 'b'),
+    h('span', { class: 'proxy-group-node-count', text: nodeCountText }));
   // 双排紧凑卡第三行右侧的延迟胶囊：与「当前选择」同一行，贴在展开按钮正下方
   // （zashboard 同款：当前节点靠左，延迟数字靠右）；单列/浮层整宽卡隐藏，
   // 延迟仍跟在标题徽章后面显示。
@@ -1922,8 +1998,6 @@ function groupCard(group, dict, pIndex) {
   const now = h('div', { class: 'proxy-group-now' },
     h('span', { class: 'proxy-group-now-label', text: current || group.live ? '当前：' : '' }),
     nowClipBox);
-  const toggle = createCollapseButton(isOpen, toggleGroupOpen, group.name);
-  toggle.classList.add('proxy-group-toggle');
   const batchBtn = h('button', {
     type: 'button', class: 'btn sm circle proxy-batch-btn', html: ALL_LATENCY_ICON,
     title: group.live ? '测速此代理组的全部节点' : '启动内核后才能测速',
@@ -1934,7 +2008,7 @@ function groupCard(group, dict, pIndex) {
     },
   });
   if (batchTestingGroups.has(group.name)) setBatchButtonBusy(batchBtn, true);
-  const headActions = h('div', { class: 'proxy-group-head-actions' }, batchBtn, toggle);
+  const headActions = h('div', { class: 'proxy-group-head-actions' }, batchBtn);
   // 组头是 CSS 网格：第一行「图标 | 组名 | 按钮」（展开按钮与组名对齐），
   // 第二行「当前节点」——单列模式与组名同宽，双排模式横贯整卡（含按钮下方）。
   // 无图标时切 no-icon 模板，避免留下空的图标列把组名右推。
@@ -1947,40 +2021,65 @@ function groupCard(group, dict, pIndex) {
     return true;
   });
   const grid = h('div', { class: 'proxy-node-grid' });
-  const nodeBody = h('div', { class: 'proxy-node-body' }, grid);
-  nodeBody.hidden = !isOpen;
+  const singleColumn = !proxyPrefs.twoColumn;
+  let preview = null, content = null, nodeBody;
+  if (singleColumn) {
+    // The collapsed preview must respect the same hide-dead filter as expanded nodes.
+    const previewNames = getVisibleNames();
+    const dots = previewNames.slice(0, 32).map(name => {
+      const delay = delayValue(name, nodeMeta(name, dict, pIndex));
+      const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
+      return h('i', { class: `proxy-provider-dot ${status}` });
+    });
+    preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
+      ...dots);
+    content = h('div', { class: 'proxy-group-collapse-content' }, grid);
+    nodeBody = h('div', { class: 'proxy-node-body proxy-group-collapse-body' + (isOpen ? ' collapse-motion-open' : '') }, preview, content);
+    preview.hidden = isOpen;
+    content.hidden = !isOpen;
+    nodeBody._collapseOpen = isOpen;
+  } else {
+    nodeBody = h('div', { class: 'proxy-node-body' }, grid);
+    nodeBody.hidden = !isOpen;
+  }
   const c = card();
   c.classList.add('proxy-group-card');
+  if (singleColumn) c.classList.add('single-column');
   // 双排布局靠它控制组测速按钮显隐（仅展开的组显示）；单列模式无副作用
   if (isOpen) c.classList.add('is-open');
   c.dataset.proxyGroup = group.name;
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
   c.append(head, nodeBody);
+  observeGroupMarquee(c.querySelector('.proxy-group-name'));
   syncGroupDelayChip(c);             // 建卡即按当前数据填延迟 chip
   paintFinalOutbound(c, dict);       // 同理：建卡即按当前数据填「→ 最终出站」
   // 点组头（图标/组名/当前节点/空白处）或卡片边距也能展开/收起，不必瞄准
   // 右上角的小按钮。排除两类点击：节点区里是选节点/测速，按钮（展开钮、
   // 组测速）各有自己的处理 —— 它们还会 stopPropagation，这里再兜一层。
-  bindCollapsibleCard(c, head, nodeBody, toggle, toggleGroupOpen);
+  bindCollapsibleCard(c, head, nodeBody, null, toggleGroupOpen);
 
   // 懒挂载：以前不管收起展开，每个组的全部节点卡片都在渲染时建好，
   // 大订阅一次就是上千张卡 —— 切页重建和点击展开都会被这一下卡住。
   // 现在收起的组只留组头，展开时才建；并且分批插入，首屏先出来。
   let mounted = false;
-  c._mountNodes = (full) => {
-    if (mounted) return;
+  c._mountNodes = (full, stageUntilReady = false) => {
+    if (mounted) return c._mountPromise || Promise.resolve();
     mounted = true;
     const visibleNames = getVisibleNames();
     if (!visibleNames.length) {
       grid.append(emptyHintEl());
       grid._nodesBuilt = true;
       flushPendingNodesSync(grid);
-      return;
+      c._mountPromise = Promise.resolve();
+      return c._mountPromise;
     }
-    mountNodeCards(grid, visibleNames, group, dict, pIndex, full);
+    c._mountPromise = mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady);
+    return c._mountPromise;
   };
-  if (isOpen) c._mountNodes(false);
+  c._prepareNodes = () => c._mountNodes(false, true);
+  if (isOpen) c._mountNodes(false, singleColumn);
+  else if (singleColumn) queueProxyNodePrebuild(c);
   return c;
 }
 
@@ -2086,15 +2185,20 @@ function syncProviderHeaders(grid, group, dict, pIndex, cardByName) {
     if (el.nextElementSibling !== firstCard) firstCard.before(el);
   });
 }
-function mountNodeCards(grid, names, group, dict, pIndex, full) {
-  const finish = () => {
-    grid._nodesBuilt = true;
-    // 挂载期间安排的筛选对齐（syncGroupCardNodes）在这里补做：
-    // 那时卡片还没建完，插队会和分批挂载抢同一块 DOM。
-    flushPendingNodesSync(grid);
+function mountNodeCards(grid, names, group, dict, pIndex, full, stageUntilReady = false) {
+  let resolveMount;
+  const mountedPromise = new Promise(resolve => { resolveMount = resolve; });
+  const finish = (commit = true, staged = null, stagedCards = []) => {
+    if (commit && staged) {
+      grid.append(staged);
+      stagedCards.forEach(observeMarquee);
+    }
+    if (commit) {
+      grid._nodesBuilt = true;
+      flushPendingNodesSync(grid);
+    }
+    resolveMount();
   };
-  // 按提供商分组开启且确有订阅节点时，把名单展开成「小节头 + 该小节节点」
-  // 的流水；头只是网格里横贯整行的元素，与节点卡走同一条分批通道。
   const items = [];
   if (proxyPrefs.groupByProvider) {
     const sections = providerSections(names, group, pIndex);
@@ -2115,12 +2219,18 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       observeMarquee(el);
     });
     finish();
-    return;
+    return mountedPromise;
   }
   let i = 0, raf = 0, cancelled = false;
-  grid._cancelMount = () => { cancelled = true; cancelAnimationFrame(raf); };
+  const staging = stageUntilReady ? document.createDocumentFragment() : null;
+  const stagedCards = [];
+  grid._cancelMount = () => {
+    cancelled = true;
+    cancelAnimationFrame(raf);
+    resolveMount();
+  };
   const step = () => {
-    if (cancelled || !grid.isConnected) return;
+    if (cancelled || !grid.isConnected) { resolveMount(); return; }
     const started = performance.now();
     const end = Math.min(items.length, i + CARD_CHUNK);
     const frag = document.createDocumentFragment();
@@ -2131,29 +2241,31 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       if (it.head) { frag.append(providerHeadEl(it.head)); continue; }
       const name = it.name;
       if (!keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))) continue;
-      // 单张卡构建失败只跳过它自己：以前异常会冒到外层把整批中断，
-      // 表现就是「展开后一个节点也没有」。错误照实打到控制台，不静默吞掉。
-      let el = null;
       try {
-        el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        const el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        made.push(el);
+        frag.append(el);
       } catch (e) {
         console.warn('节点卡构建失败', name, e);
-        continue;
       }
-      made.push(el);
-      frag.append(el);
     }
-    grid.append(frag);
-    made.forEach(observeMarquee);
+    if (staging) {
+      staging.append(frag);
+      stagedCards.push(...made);
+    } else {
+      grid.append(frag);
+      made.forEach(observeMarquee);
+    }
     if (i < items.length) {
       if (full) step();
       else raf = requestAnimationFrame(step);
     } else {
-      finish();
+      finish(true, staging, stagedCards);
     }
   };
   if (full) step();
   else raf = requestAnimationFrame(step);
+  return mountedPromise;
 }
 
 function flushPendingNodesSync(grid) {
@@ -2250,10 +2362,13 @@ function observeMarqueeClip(clip) {
   marqueeObserver.observe(clip);
 }
 function observeMarquee(nodeEl) {
-  observeMarqueeClip(nodeEl && nodeEl.querySelector ? nodeEl.querySelector('.proxy-node-name') : null);
+  if (!nodeEl?.querySelector) return;
+  observeMarqueeClip(nodeEl.querySelector('.proxy-node-name'));
+  observeMarqueeClip(nodeEl.querySelector('.proxy-node-server-address'));
 }
 // 组头「当前节点」行：创建时登记；选中节点变化后由 refreshNowMarquee 重测
 function observeNowMarquee(nowEl) { observeMarqueeClip(nowEl); }
+function observeGroupMarquee(nameEl) { observeMarqueeClip(nameEl); }
 function refreshNowMarquee(clip) {
   if (!clip) return;
   clip.classList.remove('is-overflow');
@@ -2271,7 +2386,7 @@ function refreshCardNowMarquee(card) {
 }
 
 function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-group-now-text');
+  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text');
   if (!text) return;
   clip.classList.remove('is-overflow');
   clip.style.removeProperty('--node-shift');
@@ -2292,6 +2407,64 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
+async function providerConfigPaths(_name, config) {
+  let path = String(config?.path || '').trim();
+  if (path) {
+    if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? [path] : [];
+    path = path.replace(/^\.\//, '');
+    if (!path || path.split('/').includes('..')) return [];
+    return [`${WORKDIR}/${path}`];
+  }
+  // Mihomo names implicit HTTP-provider cache files by MD5(url), without extension.
+  const url = String(config?.url || '').trim();
+  if (!url) return [];
+  const hashResult = await shell(`printf '%s' ${shq(url)} | md5sum`, { timeout: 5000 });
+  const hash = String(hashResult?.stdout || '').trim().split(/\s+/)[0];
+  return /^[a-f0-9]{32}$/i.test(hash) ? [`${WORKDIR}/proxies/${hash}`] : [];
+}
+
+async function loadProviderServerAddresses(force = false) {
+  if (providerServerLoadPromise) return providerServerLoadPromise;
+  if (providerServerLoaded && !force) return;
+  providerServerLoadPromise = (async () => {
+    const next = new Map();
+    const providers = state.cfg?.['proxy-providers'] || {};
+    await Promise.all(Object.entries(providers).map(async ([name, config]) => {
+      if (config?.type === 'inline') {
+        (Array.isArray(config.proxies) ? config.proxies : []).forEach(proxy => {
+          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+        });
+        return;
+      }
+      for (const path of await providerConfigPaths(name, config)) {
+        const result = await shell(`cat -- ${shq(path)}`, { timeout: 12000 });
+        if (result?.errno !== 0 || !result.stdout) continue;
+        const parsed = parseConfigText(result.stdout);
+        const proxies = parsed.obj?.proxies;
+        if (!Array.isArray(proxies)) continue;
+        proxies.forEach(proxy => {
+          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+        });
+        if (proxies.length) break;
+      }
+    }));
+    providerServerAddresses = next;
+    providerServerLoaded = true;
+  })().finally(() => { providerServerLoadPromise = null; });
+  return providerServerLoadPromise;
+}
+
+function nodeServerAddress(name, apiProxy, cfgMap) {
+  const cfg = cfgMap.get(name) || cfgMap.get(bareNodeName(name)) || {};
+  const runtime = (liveData?.proxies || {})[name] || {};
+  const bare = bareNodeName(name);
+  const candidates = [providerServerAddresses.get(name), providerServerAddresses.get(bare),
+    apiProxy?.server, apiProxy?.address, apiProxy?.['server-address'], apiProxy?.extra?.server,
+    runtime.server, runtime.address, runtime['server-address'], runtime.extra?.server,
+    cfg.server, cfg.address, cfg['server-address'], cfg.extra?.server];
+  return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
+}
+
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const cfgMap = group.cfgMap || cfgProxyMap();
   const isGroup = !!(apiProxy && Array.isArray(apiProxy.all));
@@ -2300,6 +2473,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const direct = isDirectProxy(name, apiProxy);
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
+  const serverAddress = proxyPrefs.showNodeIP ? nodeServerAddress(name, apiProxy, cfgMap) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2361,7 +2535,10 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     onclick: staticOnly ? undefined : () => selectNode(group, name),
     onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
-    h('div', { class: 'proxy-node-name', title: name }, h('span', { class: 'proxy-node-name-text', text: name })),
+    h('div', { class: `proxy-node-name${serverAddress ? ' has-server-address' : ''}`, title: name },
+      h('span', { class: 'proxy-node-name-text', text: name }),
+      serverAddress ? h('span', { class: 'proxy-node-server-address', title: `服务器地址：${serverAddress}` },
+        h('span', { class: 'proxy-node-server-address-text', text: serverAddress })) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
