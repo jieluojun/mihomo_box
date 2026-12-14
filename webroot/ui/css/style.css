@@ -1840,14 +1840,6 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
   flex: 1 1 0; min-width: 0;
   display: flex; flex-direction: column; gap: 10px;
 }
-/* In dual-column mode several group cards fit into the first viewport, and the
-   rest used to participate in layout/paint at once during initial navigation.
-   Skip off-screen cards until they approach the viewport; the intrinsic estimate
-   keeps the two-column scroll height stable without changing the visible cards. */
-.proxy-groups.dual .proxy-group-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 118px;
-}
 /* 组卡展开进浮层后，列里留的占位：高度=展开前紧凑卡的高度，纯占位不可点，
    列内其它卡片不会因为这张卡挪走而「补位」网上挤（zashboard 同款，展开只是
    盖一层浮层，身后两列的位置纹丝不动）。 */
