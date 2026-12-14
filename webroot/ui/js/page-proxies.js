@@ -2318,13 +2318,18 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
-function providerConfigPath(name, config) {
+function providerConfigPaths(name, config) {
   let path = String(config?.path || '').trim();
-  if (!path) path = `./proxies/${String(name).replace(/[\\/:*?"<>|\s]+/g, '_')}.yaml`;
-  if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? path : '';
-  path = path.replace(/^\.\//, '');
-  if (!path || path.split('/').includes('..')) return '';
-  return `${WORKDIR}/${path}`;
+  if (path) {
+    if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? [path] : [];
+    path = path.replace(/^\.\//, '');
+    if (!path || path.split('/').includes('..')) return [];
+    return [`${WORKDIR}/${path}`];
+  }
+  const stem = String(name).replace(/[\\/:*?"<>|\s]+/g, '_');
+  // App-created providers may use ./proxies; Mihomo's implicit HTTP provider
+  // cache is commonly under ./proxy-providers. Try both if path is omitted.
+  return [`${WORKDIR}/proxies/${stem}.yaml`, `${WORKDIR}/proxy-providers/${stem}.yaml`];
 }
 
 async function loadProviderServerAddresses(force = false) {
@@ -2340,16 +2345,17 @@ async function loadProviderServerAddresses(force = false) {
         });
         return;
       }
-      const path = providerConfigPath(name, config);
-      if (!path) return;
-      const result = await shell(`cat -- ${shq(path)}`, { timeout: 12000 });
-      if (result?.errno !== 0 || !result.stdout) return;
-      const parsed = parseConfigText(result.stdout);
-      const proxies = parsed.obj?.proxies;
-      if (!Array.isArray(proxies)) return;
-      proxies.forEach(proxy => {
-        if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
-      });
+      for (const path of providerConfigPaths(name, config)) {
+        const result = await shell(`cat -- ${shq(path)}`, { timeout: 12000 });
+        if (result?.errno !== 0 || !result.stdout) continue;
+        const parsed = parseConfigText(result.stdout);
+        const proxies = parsed.obj?.proxies;
+        if (!Array.isArray(proxies)) continue;
+        proxies.forEach(proxy => {
+          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+        });
+        if (proxies.length) break;
+      }
     }));
     providerServerAddresses = next;
     providerServerLoaded = true;
