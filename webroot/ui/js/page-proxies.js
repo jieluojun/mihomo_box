@@ -822,9 +822,14 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
-  addMenuItem('showNodeIP', '显示节点 IP', null, async () => {
-    if (proxyPrefs.showNodeIP) await loadProviderServerAddresses(true);
+  addMenuItem('showNodeIP', '显示节点 IP', null, () => {
+    // 先立即响应开关，再后台读取缓存；完成后补一次渲染填入地址。
     renderProxyData(el);
+    if (proxyPrefs.showNodeIP) {
+      void loadProviderServerAddresses(true).then(() => {
+        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      }).catch(() => {});
+    }
   });
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
