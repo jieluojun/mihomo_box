@@ -1584,27 +1584,6 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  // With two columns, painting group cards causes substantially more layout than
-  // single-column mode. The first /proxies and provider responses can arrive while
-  // the page is still sliding in; keep the skeleton on screen and apply the result
-  // immediately after that transition, rather than forcing layout mid-animation.
-  if (proxyPrefs.twoColumn && typeof el.getAnimations === 'function') {
-    const transition = el.getAnimations().find(animation =>
-      animation.effect?.target === el && animation.playState === 'running');
-    if (transition) {
-      el._proxyRenderAfterTransition = true;
-      if (!el._proxyTransitionWait) {
-        el._proxyTransitionWait = Promise.resolve(transition.finished).catch(() => {}).then(() => {
-          el._proxyTransitionWait = null;
-          if (el._proxyRenderAfterTransition && el.isConnected) {
-            el._proxyRenderAfterTransition = false;
-            renderProxyData(el);
-          }
-        });
-      }
-      return;
-    }
-  }
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
