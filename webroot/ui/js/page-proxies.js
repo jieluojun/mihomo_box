@@ -2051,6 +2051,7 @@ function groupCard(group, dict, pIndex) {
   }
   const c = card();
   c.classList.add('proxy-group-card');
+  if (singleColumn) c.classList.add('single-column');
   // 双排布局靠它控制组测速按钮显隐（仅展开的组显示）；单列模式无副作用
   if (isOpen) c.classList.add('is-open');
   c.dataset.proxyGroup = group.name;

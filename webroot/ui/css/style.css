@@ -1948,6 +1948,19 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   .proxy-groups.dual .proxy-col { gap: 8px; }
 }
 .proxy-group-card.card { padding: 0; margin-bottom: 0; }
+/* Single-column group cards follow the provider card's 14px shell padding and compact
+   30px action controls; 102px closed height matches the standard provider card row. */
+.proxy-group-card.single-column.card { min-height:102px; padding:14px; }
+.proxy-group-card.single-column .proxy-group-head { min-height:50px; padding:0; }
+.proxy-group-card.single-column .proxy-group-collapse-body { margin-top:10px; }
+.proxy-group-card.single-column .proxy-group-collapse-preview { height:14px; padding:0; flex-wrap:nowrap; overflow:hidden; align-items:center; }
+.proxy-group-card.single-column .proxy-provider-dot { flex:none; }
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-batch-btn,
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-group-toggle {
+  width:30px; height:30px; min-width:30px; min-height:30px; max-width:30px;
+}
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-batch-btn svg,
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-group-toggle svg { width:16px; height:16px; }
 /* 浮层里的组卡：组头固定不滚，节点列表单独在卡片内部滚动（zashboard 同款）。
    .card 本身自带 overflow:hidden + border-radius，卡片外缘圆角全程保持原样，
    纵向超高的部分只会让里面的节点列表区域出现滚动条。 */
