@@ -1891,7 +1891,10 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 .proxy-col .proxy-group-now { font-size: 12px; margin-top: 0; }
 /* 窄列里标题行的徽章/胶囊让位给组名；类型改由第二行 meta 显示，延迟改由第三行 rowDelay 显示 */
 .proxy-col .proxy-group-title .badge,
+.proxy-col .proxy-group-title .proxy-group-node-count,
 .proxy-col .proxy-group-title .proxy-group-delaytag { display: none; }
+.proxy-group-node-count { flex:none; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-col .proxy-group-meta .proxy-group-node-count { font-size:10.5px; }
 .proxy-col .proxy-group-meta {
   display: flex; grid-area: meta; align-items: center; gap: 4px;
   min-width: 0; overflow: hidden;

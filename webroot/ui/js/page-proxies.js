@@ -1969,16 +1969,20 @@ function groupCard(group, dict, pIndex) {
     onpointerdown: (ev) => ev.stopPropagation(),
     onclick: onDelayChipClick,
   }, h('span', { class: 'proxy-node-delay' }));
+  const visibleCount = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))).length;
+  const nodeCountText = `${proxyPrefs.hideDead ? `${visibleCount}/` : ''}${group.all.length} 个节点`;
   const title = h('div', { class: 'proxy-group-title' },
     h('span', { class: 'proxy-group-name', text: group.name }),
     badge(group.type || '代理组', 'b'),
+    h('span', { class: 'proxy-group-node-count', text: nodeCountText }),
     // 类型徽章后的延迟胶囊：与单节点卡片里的胶囊同款样式
     // （.proxy-latency-tag 外壳 + .proxy-node-delay 内容：数字/闪电/红叹号）
     makeDelayChip());
   // 双排紧凑卡的「类型」副本容器：单列模式隐藏（徽章跟在组名后），
   // 双排模式落到组名下面一行；延迟胶囊改放第三行（见 rowDelay，与「当前」同行对齐）。
   const meta = h('div', { class: 'proxy-group-meta' },
-    badge(group.type || '代理组', 'b'));
+    badge(group.type || '代理组', 'b'),
+    h('span', { class: 'proxy-group-node-count', text: nodeCountText }));
   // 双排紧凑卡第三行右侧的延迟胶囊：与「当前选择」同一行，贴在展开按钮正下方
   // （zashboard 同款：当前节点靠左，延迟数字靠右）；单列/浮层整宽卡隐藏，
   // 延迟仍跟在标题徽章后面显示。
