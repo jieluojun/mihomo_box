@@ -101,6 +101,8 @@ function rerenderCurrentDeferred() {
       if (current === 'page-dashboard') {
         startDashLogLoop(); refreshDashboardConnectionMode();   // 热缓存落地也立即采样
         refreshDashboardEgress(); // 切换节点后回到主页即重新探测，不复用离开前的出口 IP
+        if (lastEgress) paintDashboardEgress(lastEgress);
+        paintTrafficCard(trafficRefs);
         // 复用旧 DOM 时按钮态是上一次渲染时的快照：每次落地都按当前护栏重算一次，
         // 别让「保存/重启期间渲染出来的禁用态」跟着缓存一起被复用。
         paintDashboardProxyModeSelection();
@@ -1041,6 +1043,9 @@ async function readEgressPair() {
 }
 
 function paintDashboardEgress(pair) {
+  // An in-flight IP lookup may finish after navigation. Do not mutate/layout the
+  // hidden dashboard during another page's transition; cached data is reused on return.
+  if (current !== 'page-dashboard' || document.visibilityState !== 'visible') return;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return;
   for (const key of ['domestic', 'foreign']) {
@@ -1102,6 +1107,10 @@ function fmtBytes(n) {
 
 // 把流量卡的元素填上最新读数（传 null 表示「保持当前 DOM 不动」，重绘后首帧用）
 function paintTrafficCard(refs) {
+  // Traffic arrives continuously over the WebSocket even after leaving home.
+  // Keep samples in memory, but avoid DOM writes to the hidden dashboard (which
+  // can trigger style/layout work while the destination page is animating).
+  if (current !== 'page-dashboard' || document.visibilityState !== 'visible') return;
   if (!refs || !refs.dnEl || !refs.dnEl.isConnected) return;
   const n = lastNet;
   // 一次基线都没拿到 ≠ 网速是 0。早先直接把 0 写上去，真机上（脚本不可用 /
