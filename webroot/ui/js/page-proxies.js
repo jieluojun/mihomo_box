@@ -3411,7 +3411,6 @@ let startupHealthRefreshGeneration = 0;
 function scheduleStartupHealthRefresh(page) {
   const generation = ++startupHealthRefreshGeneration;
   let attempts = 0;
-  let fullRefreshRequested = false;
   const poll = async () => {
     if (generation !== startupHealthRefreshGeneration || !page?.isConnected
       || attempts >= 8 || Date.now() >= coreStartingUntil || coreIsStopped()) return;
@@ -3424,13 +3423,6 @@ function scheduleStartupHealthRefresh(page) {
         bumpDataRev();
         paintSelections();
         syncProxyAvailability();
-        // Once the controller answers, immediately refresh the complete page data
-        // (including /providers/proxies); a /proxies-only refresh cannot rebuild
-        // provider cards that were empty during the restart window.
-        if (!fullRefreshRequested) {
-          fullRefreshRequested = true;
-          refreshProxyDataSoft();
-        }
       }
     } catch (_) { /* the next bounded startup poll can retry */ }
     if (generation === startupHealthRefreshGeneration && page.isConnected
