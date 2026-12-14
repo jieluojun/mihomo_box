@@ -464,7 +464,7 @@ export function renderCore(el) {
   function showCoreInstall(o) {
     const close = openSheet('安装 · ' + o.name,
       note('此内核尚未安装。请先下载或本地导入，完成后再选择切换；当前内核保持不变。'),
-      h('div', { class: 'btn-grid keep2' },
+      h('div', { class: 'btn-grid keep2', style: 'gap:12px' },
         h('button', { class: 'btn pri', text: '下载 / 更新内核', onclick: () => { close(); runDownload(o.key); } }),
         h('button', { class: 'btn', text: '本地导入', dataset: { localImport: o.key }, onclick: () => { close(); openKernelPicker(o.key); } })));
     setSheetFooter(h('button', { class: 'btn', text: '取消', onclick: close }));
