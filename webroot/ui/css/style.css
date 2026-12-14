@@ -2280,7 +2280,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-group-row-delay { display: none; }
 
 /* ---------- 代理组批量测速按钮 ---------- */
-.proxy-group-head-actions { grid-area: actions; display: flex; align-items: center; gap: 7px; }
+.proxy-group-head-actions { grid-area: actions; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 7px; }
 /* 骨架组头：占位块横贯整个网格（没有图标/按钮列） */
 .proxy-group-head-sk { grid-column: 1 / -1; grid-row: 1 / -1; }
 /* 组/全部测速统一复用 .btn.circle 的圆形尺寸、背景、SVG 和按压样式。 */
