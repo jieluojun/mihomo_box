@@ -219,11 +219,14 @@ okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管�
   okGt((vals[2] || '').length, 0, '代理模式格应有文字');
 }
 
-// 版本行应带内核名与版本（不能停在「⚠ 尚未安装内核」）
+// 版本胶囊只显示版本号，并紧随运行状态；分支名由版本胶囊前缀中移除。
 {
   const v = txt(q('#page-dashboard .hero-version'));
-  ok(/jieluojun/.test(v), `版本行应显示当前内核名（实际「${v}」）`);
-  ok(/alpha-smart/.test(v), '版本行应显示内核版本');
+  ok(!/jieluojun/.test(v), `版本胶囊不应再重复显示内核分支名（实际「${v}」）`);
+  ok(/alpha-smart/.test(v), '版本胶囊应显示内核版本');
+  const line = q('#page-dashboard .hero-status-line');
+  okEq(line?.firstElementChild?.classList.contains('st-pill'), true, '版本胶囊前应先显示运行状态');
+  okEq(line?.lastElementChild?.classList.contains('hero-version'), true, '内核版本紧随运行状态显示');
 }
 
 // 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：
