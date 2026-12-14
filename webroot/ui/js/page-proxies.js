@@ -2318,7 +2318,7 @@ function nodeTypeText(apiProxy, type) {
   return [type, caps].filter(Boolean).join(' / ');
 }
 
-function providerConfigPaths(name, config) {
+async function providerConfigPaths(_name, config) {
   let path = String(config?.path || '').trim();
   if (path) {
     if (path.startsWith('/')) return path.startsWith(`${WORKDIR}/`) ? [path] : [];
@@ -2326,10 +2326,12 @@ function providerConfigPaths(name, config) {
     if (!path || path.split('/').includes('..')) return [];
     return [`${WORKDIR}/${path}`];
   }
-  const stem = String(name).replace(/[\\/:*?"<>|\s]+/g, '_');
-  // App-created providers may use ./proxies; Mihomo's implicit HTTP provider
-  // cache is commonly under ./proxy-providers. Try both if path is omitted.
-  return [`${WORKDIR}/proxies/${stem}.yaml`, `${WORKDIR}/proxy-providers/${stem}.yaml`];
+  // Mihomo names implicit HTTP-provider cache files by MD5(url), without extension.
+  const url = String(config?.url || '').trim();
+  if (!url) return [];
+  const hashResult = await shell(`printf '%s' ${shq(url)} | md5sum`, { timeout: 5000 });
+  const hash = String(hashResult?.stdout || '').trim().split(/\s+/)[0];
+  return /^[a-f0-9]{32}$/i.test(hash) ? [`${WORKDIR}/proxies/${hash}`] : [];
 }
 
 async function loadProviderServerAddresses(force = false) {
@@ -2345,7 +2347,7 @@ async function loadProviderServerAddresses(force = false) {
         });
         return;
       }
-      for (const path of providerConfigPaths(name, config)) {
+      for (const path of await providerConfigPaths(name, config)) {
         const result = await shell(`cat -- ${shq(path)}`, { timeout: 12000 });
         if (result?.errno !== 0 || !result.stdout) continue;
         const parsed = parseConfigText(result.stdout);
