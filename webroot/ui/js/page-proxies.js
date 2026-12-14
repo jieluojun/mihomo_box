@@ -1963,7 +1963,7 @@ function groupCard(group, dict, pIndex) {
   const visibleCount = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))).length;
   const nodeCountText = `${proxyPrefs.hideDead ? `${visibleCount}/` : ''}${group.all.length} 个节点`;
   const title = h('div', { class: 'proxy-group-title' },
-    h('span', { class: 'proxy-group-name', text: group.name }),
+    h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
     badge(group.type || '代理组', 'b'),
     h('span', { class: 'proxy-group-node-count', text: nodeCountText }),
     // 类型徽章后的延迟胶囊：与单节点卡片里的胶囊同款样式
@@ -2051,6 +2051,7 @@ function groupCard(group, dict, pIndex) {
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
   c.append(head, nodeBody);
+  observeGroupMarquee(c.querySelector('.proxy-group-name'));
   syncGroupDelayChip(c);             // 建卡即按当前数据填延迟 chip
   paintFinalOutbound(c, dict);       // 同理：建卡即按当前数据填「→ 最终出站」
   // 点组头（图标/组名/当前节点/空白处）或卡片边距也能展开/收起，不必瞄准
@@ -2367,6 +2368,7 @@ function observeMarquee(nodeEl) {
 }
 // 组头「当前节点」行：创建时登记；选中节点变化后由 refreshNowMarquee 重测
 function observeNowMarquee(nowEl) { observeMarqueeClip(nowEl); }
+function observeGroupMarquee(nameEl) { observeMarqueeClip(nameEl); }
 function refreshNowMarquee(clip) {
   if (!clip) return;
   clip.classList.remove('is-overflow');
@@ -2384,7 +2386,7 @@ function refreshCardNowMarquee(card) {
 }
 
 function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text');
+  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text');
   if (!text) return;
   clip.classList.remove('is-overflow');
   clip.style.removeProperty('--node-shift');
