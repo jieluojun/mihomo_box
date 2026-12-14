@@ -92,6 +92,7 @@ let providerIndexCache = new Map();
 let providerDiag = { ok: false, count: 0, indexed: 0, error: '' };
 let liveError = '';
 let loading = false;
+let proxyLoadGeneration = 0;
 let proxyMutationRev = 0;
 const selectingGroups = new Set();
 // 展开状态也落盘：浏览器刷新后该展开的组还在。
@@ -1415,6 +1416,9 @@ function adoptProxyData(j) {
 // 尾部的 revision 检查补排一次加载，页面不会停在空列表上。
 export function invalidateProxyData() {
   ++allLatencyGeneration;
+  ++proxyLoadGeneration;
+  loading = false;
+  softPending = false;
   liveData = null;
   nodeLatencyResults.clear();
   providerData = null;
@@ -1440,7 +1444,7 @@ export function invalidateProxyData() {
     clearTimeout(coreAppliedRefreshTimer);
     coreAppliedRefreshTimer = setTimeout(() => {
       coreAppliedRefreshTimer = 0;
-      if (el.isConnected) refreshProxyDataSoft();
+      if (el.isConnected) refreshProxyDataSoft(true);
     }, 500);
   }
 }
@@ -1451,11 +1455,17 @@ onCoreConfigApplied(invalidateProxyData);
 // 用于启动成功后补拉内核刚就绪时才有的延迟历史 / 选中项 / 可用性。
 let softPending = false;
 let coreAppliedRefreshTimer = 0;
-export function refreshProxyDataSoft() {
+export function refreshProxyDataSoft(forceLatest = false) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
   if (!el || !el._proxyMounted || !el.isConnected) return;   // 没打开过代理页：下次进入自然会拉新数据
-  if (loading) { softPending = true; return; }                 // 在途加载结束后补一轮
+  if (forceLatest) {
+    // Latest-request-wins, like Zashboard: do not let a stale request from before
+    // a restart block the fresh parallel proxies/providers fetch.
+    ++proxyLoadGeneration;
+    loading = false;
+    softPending = false;
+  } else if (loading) { softPending = true; return; }
   loadProxyData(el, true, true);
 }
 
@@ -3446,6 +3456,7 @@ async function loadProxyData(el, force = false, soft = false) {
   if (loading) return;
   if (!force && liveData) { renderProxyData(el); return; }
   loading = true;
+  const loadId = ++proxyLoadGeneration;
   // 软刷新且已有旧数据：中途不重绘（/proxies 先回、provider 后回会各画一次），
   // 等两路齐了只换一次，避免「先变一次、再变一次」的多次闪动。
   const quietFirst = soft && !!liveData;
@@ -3460,6 +3471,7 @@ async function loadProxyData(el, force = false, soft = false) {
     .catch(e => ({ errno: -1, stdout: '', stderr: String(e) }));
   try {
     let r = await proxyPromise;
+    if (loadId !== proxyLoadGeneration) return;
     let j = parseJsonLoose(r && r.stdout);
     if ((!j || !j.proxies) && !liveData && inStartGrace() && !coreIsStopped()) {
       // 内核刚启动、控制器还没监听：骨架原样保留，每 0.7 秒静默重试，最多约 9 秒。
@@ -3469,6 +3481,7 @@ async function loadProxyData(el, force = false, soft = false) {
         await sleep(700);
         if (revision !== proxyMutationRev || coreIsStopped()) break;
         r = await apiGet('/proxies', { big: true });
+        if (loadId !== proxyLoadGeneration) return;
         j = parseJsonLoose(r && r.stdout);
       }
     }
@@ -3476,6 +3489,7 @@ async function loadProxyData(el, force = false, soft = false) {
       // 大响应偶发一次拿不全（CGI 往返 + base64），重试一次再判失败。
       // 不重试的话整页会退回配置预览，节点协议类型全变「未知」。
       r = await apiGet('/proxies', { big: true });
+      if (loadId !== proxyLoadGeneration) return;
       j = parseJsonLoose(r && r.stdout);
     }
     if (!j || !j.proxies) {
@@ -3489,6 +3503,7 @@ async function loadProxyData(el, force = false, soft = false) {
     bumpDataRev();
     if (!quietFirst && revision === proxyMutationRev && el.isConnected) renderProxyData(el);
   } catch (e) {
+    if (loadId !== proxyLoadGeneration) return;
     liveError = e && e.message ? e.message : String(e);
     // 同上：只有确实没有数据时才置空，否则保留旧列表继续用
     if (!liveData) {
@@ -3506,6 +3521,7 @@ async function loadProxyData(el, force = false, soft = false) {
   }
   try {
     let pr = await providerPromise;
+    if (loadId !== proxyLoadGeneration) return;
     let pj = parseJsonLoose(pr && pr.stdout);
     if (pj && pj.providers) {
       providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: (pr.stdout || '').length, error: '' };
@@ -3513,6 +3529,7 @@ async function loadProxyData(el, force = false, soft = false) {
       // 订阅节点只存在于这个接口里：/proxies 通常不含它们，provider 一失败
       // 整片节点就只剩名字、类型全变「未知」。所以这里也要重试一次。
       pr = await apiGet('/providers/proxies', { big: true, trim: true });
+      if (loadId !== proxyLoadGeneration) return;
       pj = parseJsonLoose(pr && pr.stdout);
       if (pj && pj.providers) {
         providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: (pr.stdout || '').length, error: '' };
@@ -3520,6 +3537,7 @@ async function loadProxyData(el, force = false, soft = false) {
         // 全量接口仍然拿不到（内核不支持 / 响应依旧过大）：退一步按订阅逐个取。
         // 单次只拉一个订阅，响应体积小一个量级，成功率远高于全量。
         const part = await loadProvidersOneByOne();
+        if (loadId !== proxyLoadGeneration) return;
         if (part) {
           pj = part;
           providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: part._bytes || 0, error: '（已降级：按订阅逐个获取）' };
@@ -3545,10 +3563,12 @@ async function loadProxyData(el, force = false, soft = false) {
     bumpDataRev();
     if (revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
   } catch (e) {
+    if (loadId !== proxyLoadGeneration) return;
     // 旧版核心没有 provider API 时，普通 /proxies 节点仍然可以正常显示和测速。
     providerDiag = { ok: false, count: 0, indexed: providerIndexCache.size, error: String(e && e.message || e) };
     if (quietFirst && revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
   }
+  if (loadId !== proxyLoadGeneration) return;
   loading = false;
   loadedOnce = true;
   if (revision !== proxyMutationRev && !liveData && el.isConnected) {
