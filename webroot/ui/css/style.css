@@ -2468,14 +2468,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
 .collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
 .collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
-/* Match proxy-provider cards' 260ms easing, only for the single-column proxy groups.
-   Keep grid sizing so asynchronously mounted node batches don't cause a height jump. */
-.proxy-groups:not(.dual) .proxy-node-body.collapse-grid-body { transition:grid-template-rows .26s cubic-bezier(.34,.1,.2,1); }
-.proxy-groups:not(.dual) .proxy-node-body.collapse-grid-body > .collapse-body-inner { opacity:0; transition:opacity .26s cubic-bezier(.34,.1,.2,1); }
-.proxy-groups:not(.dual) .proxy-node-body.collapse-grid-body.collapse-grid-open > .collapse-body-inner { opacity:1; }
-@media(prefers-reduced-motion:reduce){
-  .collapse-grid-body,.proxy-groups:not(.dual) .proxy-node-body.collapse-grid-body>.collapse-body-inner{transition:none!important}
-}
+@media(prefers-reduced-motion:reduce){.collapse-grid-body{transition:none!important}}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
 
