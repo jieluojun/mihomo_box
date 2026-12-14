@@ -43,7 +43,6 @@ let providerData = null;
 let providerServerAddresses = new Map();
 let providerServerLoadPromise = null;
 let providerServerLoaded = false;
-let providerServerPreloadScheduled = false;
 let proxyTabMode = 'proxies';
 let proxySearchMode = loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes';
 let proxySearchValue = '';
@@ -1585,19 +1584,12 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  // Warm addresses after the page-switch animation / first paint, so reading
-  // provider files never competes with the transition's main-thread work.
-  if (!providerServerLoaded && !providerServerLoadPromise && !providerServerPreloadScheduled) {
-    providerServerPreloadScheduled = true;
-    const preload = () => {
-      providerServerPreloadScheduled = false;
-      if (providerServerLoaded || providerServerLoadPromise) return;
-      void loadProviderServerAddresses().then(() => {
-        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
-      }).catch(() => {});
-    };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(preload, { timeout: 1600 });
-    else setTimeout(preload, 700);
+  // Warm the address map as soon as proxy data is rendered, regardless of the
+  // display toggle. This keeps disk reads off the user's first opt-in path.
+  if (!providerServerLoaded && !providerServerLoadPromise) {
+    void loadProviderServerAddresses().then(() => {
+      if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+    }).catch(() => {});
   }
   // 重建前把浮层里的组卡放回旧列（随旧 body 一起销毁），避免浮层里留下弃件
   dismissProxyModalCards();
