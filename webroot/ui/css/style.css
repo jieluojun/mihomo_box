@@ -195,6 +195,13 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
+.page.slide-from-right:not([hidden]),
+.page.slide-from-left:not([hidden]) {
+  /* Promote only the entering page while it moves. Compositor can animate the
+     translated surface independently of dashboard cards finishing JS updates. */
+  will-change: transform;
+  backface-visibility: hidden;
+}
 .page.slide-from-right:not([hidden]) { animation: slide-from-right .3s cubic-bezier(.25,.72,.35,1); }
 .page.slide-from-left:not([hidden]) { animation: slide-from-left .3s cubic-bezier(.25,.72,.35,1); }
 @keyframes slide-from-right { from { transform: translateX(100%); } }
