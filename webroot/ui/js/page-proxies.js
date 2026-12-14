@@ -1872,10 +1872,38 @@ function groupCard(group, dict, pIndex) {
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
         } else {
-          // 全部页面复用 NA800 的 grid-row 0fr→1fr 动画；懒加载期间内容增长也会自适应。
-          animateDynamicCollapseBody(body, isThis, () => {
-            if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
-          });
+          if (dualMode) {
+            animateDynamicCollapseBody(body, isThis, () => {
+              if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+            });
+          } else {
+            const preview = body.querySelector('.proxy-group-collapse-preview');
+            const content = body.querySelector('.proxy-group-collapse-content');
+            if (!preview || !content) return;
+            if (!isThis) {
+              if (body._collapseOpen) animateCollapseContentSwap(body, preview, content, false);
+            } else {
+              const grid = body.querySelector('.proxy-node-grid');
+              const preparing = groupCardEl.querySelector('.proxy-group-preparing');
+              if (grid?._nodesBuilt) {
+                if (preparing) preparing.hidden = true;
+                animateCollapseContentSwap(body, preview, content, true);
+              } else if (groupCardEl._prepareNodes) {
+                if (preparing) preparing.hidden = false;
+                const ready = groupCardEl._prepareNodes();
+                if (body._pendingNodePrepare !== ready) {
+                  body._pendingNodePrepare = ready;
+                  ready.then(() => {
+                    if (body._pendingNodePrepare === ready) body._pendingNodePrepare = null;
+                    if (preparing) preparing.hidden = true;
+                    if (groupCardEl.isConnected && openGroups.has(groupCardEl.dataset.proxyGroup)) {
+                      animateCollapseContentSwap(body, preview, content, true);
+                    }
+                  });
+                }
+              }
+            }
+          }
         }
       }
       if (btn) syncCollapseButton(btn, isThis, groupCardEl.dataset.proxyGroup);
@@ -1979,8 +2007,25 @@ function groupCard(group, dict, pIndex) {
     return true;
   });
   const grid = h('div', { class: 'proxy-node-grid' });
-  const nodeBody = h('div', { class: 'proxy-node-body' }, grid);
-  nodeBody.hidden = !isOpen;
+  const singleColumn = !proxyPrefs.twoColumn;
+  let preview = null, content = null, nodeBody;
+  if (singleColumn) {
+    const dots = group.all.slice(0, 32).map(name => {
+      const delay = delayValue(name, nodeMeta(name, dict, pIndex));
+      const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
+      return h('i', { class: `proxy-provider-dot ${status}` });
+    });
+    preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
+      ...dots, h('span', { class: 'proxy-group-preview-count', text: `${group.all.length} 个节点` }));
+    content = h('div', { class: 'proxy-group-collapse-content' }, grid);
+    nodeBody = h('div', { class: 'proxy-node-body proxy-group-collapse-body' + (isOpen ? ' collapse-motion-open' : '') }, preview, content);
+    preview.hidden = isOpen;
+    content.hidden = !isOpen;
+    nodeBody._collapseOpen = isOpen;
+  } else {
+    nodeBody = h('div', { class: 'proxy-node-body' }, grid);
+    nodeBody.hidden = !isOpen;
+  }
   const c = card();
   c.classList.add('proxy-group-card');
   // 双排布局靠它控制组测速按钮显隐（仅展开的组显示）；单列模式无副作用
@@ -2000,19 +2045,22 @@ function groupCard(group, dict, pIndex) {
   // 大订阅一次就是上千张卡 —— 切页重建和点击展开都会被这一下卡住。
   // 现在收起的组只留组头，展开时才建；并且分批插入，首屏先出来。
   let mounted = false;
-  c._mountNodes = (full) => {
-    if (mounted) return;
+  c._mountNodes = (full, stageUntilReady = false) => {
+    if (mounted) return c._mountPromise || Promise.resolve();
     mounted = true;
     const visibleNames = getVisibleNames();
     if (!visibleNames.length) {
       grid.append(emptyHintEl());
       grid._nodesBuilt = true;
       flushPendingNodesSync(grid);
-      return;
+      c._mountPromise = Promise.resolve();
+      return c._mountPromise;
     }
-    mountNodeCards(grid, visibleNames, group, dict, pIndex, full);
+    c._mountPromise = mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady);
+    return c._mountPromise;
   };
-  if (isOpen) c._mountNodes(false);
+  c._prepareNodes = () => c._mountNodes(false, true);
+  if (isOpen) c._mountNodes(false, singleColumn);
   return c;
 }
 
@@ -2118,15 +2166,20 @@ function syncProviderHeaders(grid, group, dict, pIndex, cardByName) {
     if (el.nextElementSibling !== firstCard) firstCard.before(el);
   });
 }
-function mountNodeCards(grid, names, group, dict, pIndex, full) {
-  const finish = () => {
-    grid._nodesBuilt = true;
-    // 挂载期间安排的筛选对齐（syncGroupCardNodes）在这里补做：
-    // 那时卡片还没建完，插队会和分批挂载抢同一块 DOM。
-    flushPendingNodesSync(grid);
+function mountNodeCards(grid, names, group, dict, pIndex, full, stageUntilReady = false) {
+  let resolveMount;
+  const mountedPromise = new Promise(resolve => { resolveMount = resolve; });
+  const finish = (commit = true, staged = null, stagedCards = []) => {
+    if (commit && staged) {
+      grid.append(staged);
+      stagedCards.forEach(observeMarquee);
+    }
+    if (commit) {
+      grid._nodesBuilt = true;
+      flushPendingNodesSync(grid);
+    }
+    resolveMount();
   };
-  // 按提供商分组开启且确有订阅节点时，把名单展开成「小节头 + 该小节节点」
-  // 的流水；头只是网格里横贯整行的元素，与节点卡走同一条分批通道。
   const items = [];
   if (proxyPrefs.groupByProvider) {
     const sections = providerSections(names, group, pIndex);
@@ -2147,12 +2200,18 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       observeMarquee(el);
     });
     finish();
-    return;
+    return mountedPromise;
   }
   let i = 0, raf = 0, cancelled = false;
-  grid._cancelMount = () => { cancelled = true; cancelAnimationFrame(raf); };
+  const staging = stageUntilReady ? document.createDocumentFragment() : null;
+  const stagedCards = [];
+  grid._cancelMount = () => {
+    cancelled = true;
+    cancelAnimationFrame(raf);
+    resolveMount();
+  };
   const step = () => {
-    if (cancelled || !grid.isConnected) return;
+    if (cancelled || !grid.isConnected) { resolveMount(); return; }
     const started = performance.now();
     const end = Math.min(items.length, i + CARD_CHUNK);
     const frag = document.createDocumentFragment();
@@ -2163,29 +2222,31 @@ function mountNodeCards(grid, names, group, dict, pIndex, full) {
       if (it.head) { frag.append(providerHeadEl(it.head)); continue; }
       const name = it.name;
       if (!keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))) continue;
-      // 单张卡构建失败只跳过它自己：以前异常会冒到外层把整批中断，
-      // 表现就是「展开后一个节点也没有」。错误照实打到控制台，不静默吞掉。
-      let el = null;
       try {
-        el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        const el = nodeCard(group, name, nodeMeta(name, dict, pIndex), dict, pIndex);
+        made.push(el);
+        frag.append(el);
       } catch (e) {
         console.warn('节点卡构建失败', name, e);
-        continue;
       }
-      made.push(el);
-      frag.append(el);
     }
-    grid.append(frag);
-    made.forEach(observeMarquee);
+    if (staging) {
+      staging.append(frag);
+      stagedCards.push(...made);
+    } else {
+      grid.append(frag);
+      made.forEach(observeMarquee);
+    }
     if (i < items.length) {
       if (full) step();
       else raf = requestAnimationFrame(step);
     } else {
-      finish();
+      finish(true, staging, stagedCards);
     }
   };
   if (full) step();
   else raf = requestAnimationFrame(step);
+  return mountedPromise;
 }
 
 function flushPendingNodesSync(grid) {
