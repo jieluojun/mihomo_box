@@ -5022,6 +5022,22 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export function enableSheetGrab(panel, mask, close) {
   if (!panel || panel._grabReady) return;
   panel._grabReady = true;
+  // Explicit pressed state is more reliable than CSS :active in Android WebViews,
+  // where the grab gesture may move off the handle before the visual state paints.
+  let pressedGrabber = null;
+  const clearGrabberPress = () => {
+    if (pressedGrabber) pressedGrabber.classList.remove('grab-pressed');
+    pressedGrabber = null;
+  };
+  panel.addEventListener('pointerdown', e => {
+    const grabber = e.target?.closest?.('.sheet-grabber');
+    if (!grabber || !panel.contains(grabber)) return;
+    clearGrabberPress();
+    pressedGrabber = grabber;
+    pressedGrabber.classList.add('grab-pressed');
+  }, true);
+  window.addEventListener('pointerup', clearGrabberPress, true);
+  window.addEventListener('pointercancel', clearGrabberPress, true);
   const maskOf = typeof mask === 'function' ? mask : () => mask;
   const closeOf = typeof close === 'function' ? close : () => {};
   const reduced = prefersReducedMotion();

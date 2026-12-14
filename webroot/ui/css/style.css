@@ -1142,7 +1142,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
   transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease;
 }
 /* 手指按住抓条时给即时视觉回馈；松开即恢复，不做常驻呼吸动画。 */
-.sheet-grabber:active::before {
+.sheet-grabber:active::before,
+.sheet-grabber.grab-pressed::before {
   transform: scaleX(1.22) scaleY(1.25);
   background: var(--accent);
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
