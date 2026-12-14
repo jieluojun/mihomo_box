@@ -855,6 +855,7 @@ function renderShell(el) {
   providersTab.append(document.createTextNode('代理提供商 '), providersCount);
   proxyTabCountRefs = { groupsCount, providersCount, groupsTab, providersTab };
   views.append(groupsTab, providersTab);
+  views.dataset.activeTab = proxyTabMode;
   const actions = h('div', { class: 'proxy-control-actions' });
   const availableModes = state.cfg && (state.cfg['mode-list'] || state.cfg.modes);
   const rawModes = Array.isArray(availableModes) && availableModes.length ? availableModes : ['rule', 'global', 'direct'];
@@ -982,17 +983,12 @@ function renderShell(el) {
     proxyTabMode = tab;
     groupsTab.classList.toggle('is-active', tab === 'proxies');
     providersTab.classList.toggle('is-active', tab === 'providers');
+    views.dataset.activeTab = tab;
     updateAll.hidden = tab !== 'providers';
     menuWrap.hidden = tab === 'providers';
     testAllBtn.hidden = tab === 'providers';
     toggleAll.hidden = tab === 'providers';
     renderProxyData(el);
-    const body = el.querySelector('.proxy-groups');
-    if (body) {
-      body.classList.remove('proxy-tab-enter');
-      void body.offsetWidth;
-      body.classList.add('proxy-tab-enter');
-    }
     applySearch();
   };
   groupsTab.addEventListener('click', () => switchTab('proxies'));
