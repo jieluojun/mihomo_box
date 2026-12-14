@@ -472,6 +472,21 @@ export function renderCore(el) {
 
   function openCoreSelector() {
     if (busyFlag) return;
+    // The selector can stay mounted while a background download finishes. Its
+    // original coreChoices snapshot would then keep showing the old install
+    // flags (for example, “未安装” immediately after installation). Read the
+    // latest status each time the picker opens, while retaining the names and
+    // download metadata from this render.
+    const latestStatus = state.status || {};
+    const latestChoices = coreChoices.map(o => {
+      const existsKey = `${o.key}_exists`;
+      const versionKey = `${o.key}_ver`;
+      return {
+        ...o,
+        exists: latestStatus[existsKey] === true || Number(latestStatus[existsKey]) === 1,
+        ver: latestStatus[versionKey] || '',
+      };
+    });
     let picked = cur, submitting = false;
     const list = h('div', { class: 'optlist' });
     const hint = h('div', { class: 'note', style: 'margin:12px 0 0;white-space:pre-wrap', role: 'status' });
@@ -480,7 +495,7 @@ export function renderCore(el) {
     const close = openSheet('选择内核', list, hint);
     const renderOptions = () => {
       list.replaceChildren();
-      coreChoices.forEach(o => {
+      latestChoices.forEach(o => {
         const row = h('button', { type: 'button', class: `opt ${o.key === picked ? 'on' : ''}`, dataset: { coreChoice: o.key },
           style: 'width:100%;text-align:left;color:inherit;background:transparent;border:0;font:inherit', 'aria-pressed': String(o.key === picked),
           disabled: submitting, onclick: () => { if (submitting) return; picked = o.key; renderOptions(); } },
@@ -501,7 +516,7 @@ export function renderCore(el) {
         list.append(h('div', { style: 'padding:0 12px 12px' }, customUrl));
         return;
       }
-      const o = coreChoices.find(x => x.key === picked);
+      const o = latestChoices.find(x => x.key === picked);
       apply.textContent = !o.exists ? '下载安装' : picked === cur ? '确定' : '确认切换';
       hint.textContent = !o.exists ? '此内核尚未安装，请先下载或本地导入。' : picked === cur ? '当前已选择此内核，不会重复重启。' :
         ((state.status || {}).running ? '确认后切换实际使用的内核，并重启运行中的服务。' : '确认后切换内核选择，不启动当前已停止的服务。');
@@ -518,7 +533,7 @@ export function renderCore(el) {
         runDownload(shq(url) + ' ' + cur);
         return;
       }
-      const o = coreChoices.find(x => x.key === picked);
+      const o = latestChoices.find(x => x.key === picked);
       if (picked === cur && o.exists) { close(); return; }
       if (!o.exists) { close(); showCoreInstall(o); return; }
       submitting = true;
