@@ -328,6 +328,9 @@ const strip = (src) => {
 {
   const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
   okEq(order.join(','), 'hero,egress,traffic,mode,actions,logs', '主页骨架的卡片顺序');
+  const heroSkStart = html.indexOf('data-home-skeleton="hero"');
+  const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
+  ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
   const app = sources.get('app.js');
   const line = (app.match(/el\.append\(hero, exitIpCard, trafficCard, modeCard\);/) || [])[0];
   ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
