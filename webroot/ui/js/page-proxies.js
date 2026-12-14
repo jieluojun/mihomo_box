@@ -1585,10 +1585,9 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  // The setting persists across page reloads. Load provider YAML lazily on the
-  // first render too, so proxy-group cards get addresses without requiring the
-  // user to revisit the providers tab or toggle the option again.
-  if (proxyPrefs.showNodeIP && !providerServerLoaded && !providerServerLoadPromise) {
+  // Warm the address map as soon as proxy data is rendered, regardless of the
+  // display toggle. This keeps disk reads off the user's first opt-in path.
+  if (!providerServerLoaded && !providerServerLoadPromise) {
     void loadProviderServerAddresses().then(() => {
       if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
     }).catch(() => {});
