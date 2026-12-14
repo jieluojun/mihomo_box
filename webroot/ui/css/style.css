@@ -2044,9 +2044,11 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-node-name-text { display: inline-block; min-width: 100%; white-space: nowrap; }
 .proxy-node-name.has-server-address { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; }
 .proxy-node-server-address { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 10.5px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.proxy-node-server-address-text { display: inline-block; min-width: 100%; white-space: nowrap; }
 /* 名字超宽时改成左右滚动；末尾留一点空隙，滚到底不会贴边 */
 .proxy-node-name.is-overflow { text-overflow: clip; }
-.proxy-node-name.is-overflow .proxy-node-name-text {
+.proxy-node-name.is-overflow .proxy-node-name-text,
+.proxy-node-server-address.is-overflow .proxy-node-server-address-text {
   padding-right: 10px;   /* 计入 --node-shift，无需额外补偿 */
   animation: proxy-node-marquee 6s ease-in-out .9s infinite alternate;
   will-change: transform;
@@ -2122,7 +2124,8 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .proxy-node-delay.is-loading::after { animation: none; }
   .proxy-node { transition: none; }
-  .proxy-node-name.is-overflow .proxy-node-name-text { animation: none; }
+  .proxy-node-name.is-overflow .proxy-node-name-text,
+  .proxy-node-server-address.is-overflow .proxy-node-server-address-text { animation: none; }
   .proxy-group-now-clip.is-overflow .proxy-group-now-text { animation: none; }
   .proxy-modal, .proxy-menu { animation: none !important; }
 }

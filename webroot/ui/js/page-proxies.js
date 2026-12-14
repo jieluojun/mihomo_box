@@ -2276,7 +2276,9 @@ function observeMarqueeClip(clip) {
   marqueeObserver.observe(clip);
 }
 function observeMarquee(nodeEl) {
-  observeMarqueeClip(nodeEl && nodeEl.querySelector ? nodeEl.querySelector('.proxy-node-name') : null);
+  if (!nodeEl?.querySelector) return;
+  observeMarqueeClip(nodeEl.querySelector('.proxy-node-name'));
+  observeMarqueeClip(nodeEl.querySelector('.proxy-node-server-address'));
 }
 // 组头「当前节点」行：创建时登记；选中节点变化后由 refreshNowMarquee 重测
 function observeNowMarquee(nowEl) { observeMarqueeClip(nowEl); }
@@ -2297,7 +2299,7 @@ function refreshCardNowMarquee(card) {
 }
 
 function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-group-now-text');
+  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text');
   if (!text) return;
   clip.classList.remove('is-overflow');
   clip.style.removeProperty('--node-shift');
@@ -2448,7 +2450,8 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   },
     h('div', { class: `proxy-node-name${serverAddress ? ' has-server-address' : ''}`, title: name },
       h('span', { class: 'proxy-node-name-text', text: name }),
-      serverAddress ? h('span', { class: 'proxy-node-server-address', text: serverAddress, title: `服务器地址：${serverAddress}` }) : null),
+      serverAddress ? h('span', { class: 'proxy-node-server-address', title: `服务器地址：${serverAddress}` },
+        h('span', { class: 'proxy-node-server-address-text', text: serverAddress })) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
