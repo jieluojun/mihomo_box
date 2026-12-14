@@ -1713,6 +1713,7 @@ function renderProxyData(el) {
     });
     if (!entries.length) body.append(h('div', { class: 'empty', text: '暂无代理提供商。' }));
     entries.forEach(([key, provider]) => {
+      try {
       const name = String(provider?.name || key);
       const proxies = Array.isArray(provider?.proxies) ? provider.proxies : (provider?.proxies && typeof provider.proxies === 'object' ? Object.values(provider.proxies) : []);
       const visibleProxies = proxies.filter(proxy => keepWhenHidingDead(
@@ -1790,6 +1791,12 @@ function renderProxyData(el) {
         finally { setBatchButtonBusy(healthBtn, false); }
       });
       body.append(cardEl);
+      } catch (error) {
+        // One malformed provider must not abort the whole page render after the
+        // previous body has been removed (which otherwise presents as a blank tab).
+        uiLog('warn', `代理提供商卡片渲染失败：${String(provider?.name || key)}`, String(error?.stack || error));
+        body.append(note(`提供商「${String(provider?.name || key)}」卡片渲染失败，其余提供商仍可用。请查看工具日志。`, 'danger'));
+      }
     });
     el.append(body);
     body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee);
