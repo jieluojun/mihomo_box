@@ -3421,6 +3421,10 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 // 总开关已关：内核没在跑，/proxies 必然连不上。此时任何网络尝试（连接失败 → 重试 →
 // provider 降级逐个取）都只是空等，白白让用户盯几秒骨架。
 function coreIsStopped() {
+  // A restart may leave the last polled status at running=0 until the next poll.
+  // During the explicit startup grace, probe the controller instead of rendering
+  // a stopped/empty page and abandoning provider-card loading.
+  if (Date.now() < coreStartingUntil) return false;
   return !!(state.status && !Number(state.status.running));
 }
 
