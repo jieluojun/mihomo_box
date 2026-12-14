@@ -150,6 +150,7 @@ function showPage(id) {
     if (a !== undefined && b !== undefined) back = b < a;            // 主页面↔主页面：tab 顺序定方向
     else if (b !== undefined && fromEl.dataset.parent) back = true;  // 子页直接点回主页面＝「出来」，算返回
     sec.classList.add(back ? 'slide-from-left' : 'slide-from-right');
+    if (id === 'page-proxies') sec.dataset.proxyTransitionStartedAt = String(Date.now());
   }
   // 标题/返回键先行。内核页、工具页和代理页首次构建较重：若先把空页揭开、再等双 rAF
   // 才填充内容，Android 管理器 WebView 会在平移过程中先画一帧空白，再突然出现整页，

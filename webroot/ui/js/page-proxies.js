@@ -1587,19 +1587,33 @@ function runningProxyPageTransition(el) {
   return el.getAnimations().find(animation =>
     animation.effect?.target === el && animation.playState === 'running') || null;
 }
+function proxyPageTransitionActive(el) {
+  if (!proxyPrefs.twoColumn) return false;
+  if (runningProxyPageTransition(el)) return true;
+  const startedAt = Number(el?.dataset?.proxyTransitionStartedAt) || 0;
+  return startedAt > 0 && Date.now() - startedAt < 340;
+}
 function waitForProxyPageTransition(el) {
+  if (!proxyPrefs.twoColumn) return Promise.resolve();
   const transition = runningProxyPageTransition(el);
-  return transition ? Promise.resolve(transition.finished).catch(() => {}) : Promise.resolve();
+  if (transition) return Promise.resolve(transition.finished).catch(() => {});
+  // Android WebViews can omit the running CSS animation from getAnimations()
+  // immediately after visibility changes. Use the navigation timestamp as a
+  // fallback so large proxy responses still cannot parse during the slide.
+  const startedAt = Number(el?.dataset?.proxyTransitionStartedAt) || 0;
+  const remaining = Math.max(0, 340 - (Date.now() - startedAt));
+  return remaining ? new Promise(resolve => setTimeout(resolve, remaining)) : Promise.resolve();
 }
 
 function renderProxyData(el) {
   if (!el) return;
   // With two columns, group layout is heavier. If data was already in flight,
   // postpone DOM construction until the entering page finishes sliding.
-  if (runningProxyPageTransition(el)) {
+  const transitionWait = proxyPrefs.twoColumn ? waitForProxyPageTransition(el) : null;
+  if (transitionWait && proxyPageTransitionActive(el)) {
     el._proxyRenderAfterTransition = true;
     if (!el._proxyTransitionWait) {
-      el._proxyTransitionWait = waitForProxyPageTransition(el).then(() => {
+      el._proxyTransitionWait = transitionWait.then(() => {
         el._proxyTransitionWait = null;
         if (el._proxyRenderAfterTransition && el.isConnected) {
           el._proxyRenderAfterTransition = false;
