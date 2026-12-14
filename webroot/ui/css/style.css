@@ -260,23 +260,17 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
 .tab.active, .tab.on { color: var(--accent); }
 .tab.active span, .tab.on span { font-weight: 700; }
 
-/* ---------- 卡片 ----------
-   26px 圆角 + 三层阴影。主页承载卡（#page-dashboard .card）再叠一层内高光/内压暗，
-   比其它页「厚」一档——这是示范站的层次感来源，其它页用标准阴影。 */
+/* ---------- 全站统一卡片 ----------
+   所有页面共用主页承载卡的圆角、底色与三层阴影，保证视觉质感一致。 */
 .card {
   background: var(--card);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-hero);
   padding: 14px 16px;
   margin-bottom: 11px;
   overflow: hidden;
 }
 .card.tight { padding: 0; }
-#page-tools .core-management-card .card {
-  border: 1px solid var(--hairline);
-  box-shadow: none;
-}
-#page-dashboard .card { box-shadow: var(--shadow-hero); }
 /* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
 .card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
 
@@ -838,8 +832,8 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
  * 一眼看出「这堆节点里好的占多少」。横条按已测速节点为分母，未测速的只列在图例末尾。
  * ============================================================ */
 #proxies-overview {
-  background: var(--card); border-radius: var(--radius-m);
-  box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 11px;
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow-hero); padding: 16px 18px; margin-bottom: 11px;
 }
 .po-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .po-title { font-size: 16px; font-weight: 750; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -941,8 +935,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c {
   grid-column: span 3;
   width: 100%; cursor: pointer;
-  background: var(--card); border-radius: var(--radius-m);
-  box-shadow: var(--shadow); padding: 14px 16px; min-width: 0;
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow-hero); padding: 14px 16px; min-width: 0;
   transition: transform .25s var(--press);
   border: none; text-align: left; font-family: var(--font); color: var(--text);
 }
@@ -963,8 +957,6 @@ button.xp:active, button.card:active { transform: scale(.985); }
    格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
-/* 配置入口采用主页承载卡的圆角与厚阴影，统一两页卡片的立体质感。 */
-.cg.config-grid > .c { border-radius: var(--radius); box-shadow: var(--shadow-hero); }
 /* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
 .cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
 .cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
