@@ -1137,7 +1137,17 @@ button.xp:active, button.card:active { transform: scale(.985); }
   user-select: none; -webkit-user-select: none;
   cursor: grab;
 }
-.sheet-grabber::before { content: ''; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); }
+.sheet-grabber::before {
+  content: ''; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2);
+  animation: sheetGrabberBreathe 2s ease-in-out infinite;
+}
+@keyframes sheetGrabberBreathe {
+  0%, 100% { opacity: .65; transform: scaleX(.88); }
+  50% { opacity: 1; transform: scaleX(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-grabber::before { animation: none; }
+}
 .sheet-grabber:active { cursor: grabbing; }
 .sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
 .sheet h3 { font-size: 18px; font-weight: 800; margin: 10px 0 12px; }
