@@ -1427,31 +1427,50 @@ async function openDashboardConnections() {
 // 重新建立基线即可，2 秒就回来了）。
 let connBase = null;   // { rx, tx, at }
 
-async function fetchNetSpeedFromController() {
-  if (DEMO) return null;
-  const d = await getConnections();      // 已有 4s 超时
+function sampleNetFromConnections(d) {
   const rxTotal = Number(d && d.downloadTotal);
   const txTotal = Number(d && d.uploadTotal);
   if (!isFinite(rxTotal) || !isFinite(txTotal)) return null;
   const conns = Array.isArray(d && d.connections) ? d.connections.length : null;
   const now = Date.now();
-  let rx = 0, tx = 0, ok = 0;
+  let rx = 0, tx = 0, ready = 0;
   if (connBase) {
     const dt = (now - connBase.at) / 1000;
-    // dt 太小（连点刷新）算出来的速率会被放大成噪音；<400ms 就沿用上次读数
     if (dt >= 0.4) {
       const drx = rxTotal - connBase.rx, dtx = txTotal - connBase.tx;
-      // 内核重启会把这些计数清零：差值变负时按 0 处理，不显示负数速率
       rx = drx < 0 ? 0 : Math.round(drx / dt);
       tx = dtx < 0 ? 0 : Math.round(dtx / dt);
-      ok = 1;
+      ready = 1;
     } else if (lastNet) {
-      rx = lastNet.rx_bps; tx = lastNet.tx_bps; ok = 1;
+      rx = lastNet.rx_bps; tx = lastNet.tx_bps; ready = 1;
     }
   }
   connBase = { rx: rxTotal, tx: txTotal, at: now };
-  if (!ok) return { rx_bps: 0, tx_bps: 0, rx_total: rxTotal, tx_total: txTotal, conns, ready: 0 };
-  return { rx_bps: rx, tx_bps: tx, rx_total: rxTotal, tx_total: txTotal, conns, ready: 1 };
+  return { rx_bps: rx, tx_bps: tx, rx_total: rxTotal, tx_total: txTotal, conns, ready };
+}
+
+async function fetchNetSpeedFromController() {
+  if (DEMO) return null;
+  return sampleNetFromConnections(await getConnections()); // 同一份 /connections 数据也直接更新主页流量卡
+}
+
+function applyNetSample(j) {
+  if (!j) return null;
+  netFails = 0; netNextAt = 0;
+  const rx = Number(j.rx_bps) || 0;
+  const tx = Number(j.tx_bps) || 0;
+  if (Number(j.ready) === 1) {
+    netEverReady = true;
+    netSamples.push(rx);
+    if (netSamples.length > 24) netSamples.shift();
+  }
+  const rxTotal = Number(j.rx_total) || 0, txTotal = Number(j.tx_total) || 0;
+  const devMs = Number(j.ms);
+  if (devMs > 0) netBaseline = { ms: devMs, rx: rxTotal, tx: txTotal, at: Date.now() };
+  const connsNow = (j.conns != null) ? j.conns : (lastNet ? lastNet.conns : null);
+  lastNet = { rx_bps: rx, tx_bps: tx, rx_total: rxTotal,
+    tx_total: txTotal, conns: connsNow, at: Date.now() };
+  return lastNet;
 }
 
 async function fetchNetSpeedOnce() {
@@ -1475,24 +1494,7 @@ async function fetchNetSpeedOnce() {
       j = parseJsonLoose(r && r.stdout);
     }
     if (!j) { netFails++; netNextAt = Date.now() + NET_BACKOFF_MS(); return null; }
-    netFails = 0; netNextAt = 0;
-    const rx = Number(j.rx_bps) || 0;
-    const tx = Number(j.tx_bps) || 0;
-    // 只有真正拿到基线（ready=1）才入序列：首帧没有基线时入 0 会把曲线拽出一个坑
-    if (Number(j.ready) === 1) {
-      netEverReady = true;
-      netSamples.push(rx);
-      if (netSamples.length > 24) netSamples.shift();
-    }
-    const rxTotal = Number(j.rx_total) || 0, txTotal = Number(j.tx_total) || 0;
-    // shell 采样路径才需要维护设备时钟基线（控制器路径的基线在 connBase）
-    const devMs = Number(j.ms);
-    if (devMs > 0) netBaseline = { ms: devMs, rx: rxTotal, tx: txTotal, at: Date.now() };
-    // 连接数：控制器路径顺手带回来，比另发一次 /connections 更省
-    const connsNow = (j.conns != null) ? j.conns : (lastNet ? lastNet.conns : null);
-    lastNet = { rx_bps: rx, tx_bps: tx, rx_total: rxTotal,
-      tx_total: txTotal, conns: connsNow, at: Date.now() };
-    return lastNet;
+    return applyNetSample(j);
   } catch (e) {
     netFails++; netNextAt = Date.now() + NET_BACKOFF_MS();
     return null;
@@ -1524,21 +1526,23 @@ function startNetLoop() {
   const tick = async () => {
     if (panelForeground || current !== 'page-dashboard'
       || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
-    if (netNextAt && Date.now() < netNextAt) return;
-    // Zashboard-style /traffic push is the primary path. Keep the existing sampler
-    // only as a fallback while the WebSocket is unavailable; it also refreshes counts.
-    const n = trafficStreamConnected ? lastNet : await fetchNetSpeedOnce();
-    // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
-    // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
+    // The same successful /connections response that refreshes the connection count
+    // must also refresh totals and derived rates. Do not route this through the
+    // separate shell sampler's netBusy gate: a suspended/late shell request can stay
+    // pending while connection count keeps moving, freezing the rest of the card.
+    let sampled = false;
     if (current === 'page-dashboard' && Number(state.status?.running)) {
-      getConnections().then(d => {
-        const list = d && Array.isArray(d.connections) ? d.connections : null;
-        if (list && lastNet) lastNet.conns = list.length;
-        paintTrafficCard(trafficRefs);
-      }).catch(() => {});
-    } else {
-      paintTrafficCard(trafficRefs);
+      try {
+        const d = await getConnections();
+        const j = sampleNetFromConnections(d);
+        if (j) {
+          applyNetSample(j);
+          sampled = true;
+        }
+      } catch (_) { /* shell fallback below */ }
     }
+    if (!sampled && (!netNextAt || Date.now() >= netNextAt)) await fetchNetSpeedOnce();
+    paintTrafficCard(trafficRefs);
   };
   netTimer = setInterval(tick, NET_POLL_MS);
   void tick();

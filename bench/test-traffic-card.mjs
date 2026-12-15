@@ -178,8 +178,8 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(m && Number(m[1]) >= 8000 && Number(m[1]) <= 60000,
     `退避封顶应在 8~60 秒之间（实际：${m && m[1]}）——太短会一直打执行桥，太长恢复慢`);
   ok(/netFails = 0; netNextAt = 0;/.test(src), '成功后应清空退避，立刻回到常态频率');
-  ok(/if \(netNextAt && Date\.now\(\) < netNextAt\) return;/.test(src),
-    'tick 应按 netNextAt 跳过，而不是按 netFails 永久退出');
+  ok(/if \(!sampled && \(!netNextAt \|\| Date\.now\(\) >= netNextAt\)\) await fetchNetSpeedOnce\(\);/.test(src),
+    'shell 兜底应按 netNextAt 退避，但不能阻断 /connections 主采样');
   const apiSrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/mihomo-api.js'), 'utf8');
   ok(apiSrc.includes('new ReconnectingWebSocket(url.toString())')
     && apiSrc.includes('socket.onconnecting = () => onState(false)')
@@ -242,6 +242,12 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     '计数回退（内核重启）时速率应按 0 处理');
   // dt 太小会把速率放成噪音
   ok(/dt >= 0\.4/.test(src), '采样间隔过短（<400ms）应沿用上次读数，不放大成噪音');
+  // The successful response used for the connection count also updates all traffic fields.
+  ok(src.includes('const d = await getConnections();')
+    && src.includes('const j = sampleNetFromConnections(d);')
+    && src.includes('if (j) {\n          applyNetSample(j);')
+    && src.includes('if (!sampled && (!netNextAt || Date.now() >= netNextAt)) await fetchNetSpeedOnce();'),
+    '连接数成功刷新时必须同步更新累计流量、速率和曲线；shell 采样只作兜底');
   // 连接数顺手带回，不再为它单独多打一次 /connections
   ok(/connsNow/.test(src), '控制器路径应顺手带回连接数（省一次请求）');
 }
@@ -277,8 +283,9 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   // pickFn 从 `function name(` 开始截，会丢掉前面的 `async ` —— 这里补回来，
   // 否则函数体里的 await 会让 new Function 直接 SyntaxError。
   const rawFn = pickFn('fetchNetSpeedFromController');
+  const sampleSrc = pickFn('sampleNetFromConnections');
   const fnSrc = rawFn ? ('async ' + rawFn).replace(/^async async /, 'async ') : null;
-  ok(!!rawFn, '应能抽出 fetchNetSpeedFromController');
+  ok(!!rawFn && !!sampleSrc, '应能抽出 fetchNetSpeedFromController 与共享累计计数采样器');
   if (fnSrc) {
     // 造一个可控的 /connections 读数序列
     let seq = [];
@@ -295,6 +302,7 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     const build = new Function('ctx', `
       const { DEMO, getConnections, holder, lastNet, Date } = ctx;
       let connBase = holder.v;
+      ${sampleSrc}
       ${fnSrc}
       const wrapped = async () => {
         const r = await fetchNetSpeedFromController();
