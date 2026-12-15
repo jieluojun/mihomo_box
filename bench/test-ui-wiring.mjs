@@ -357,8 +357,11 @@ const strip = (src) => {
     && app.includes('updateConnectionRates(latest);'),
     '按相邻 /connections 累计字节与时间差计算每条连接的实时下载/上传速度');
   ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
-    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
-    '连接详情页应随活动连接快照刷新速率，并在详情关闭后停止更新');
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected')
+    && app.includes('detailFlowRefs[2].textContent'),
+    '连接详情页应随活动连接快照定点刷新速率，并在详情关闭后停止更新');
+  ok(app.includes('if (rows.isConnected) renderRows();'),
+    '详情子弹层展开时不应后台重建已脱离页面的整张连接列表');
   const connectionApi = read(path.join(JS, 'mihomo-api.js'));
   const coreSource = read(path.join(JS, 'core.js'));
   ok(connectionApi.includes('export function subscribeConnections(onSnapshot')

@@ -1353,6 +1353,7 @@ async function openDashboardConnections() {
         let detailConn = conn;
         const detailPane = h('div', { class: 'zconn-detail-pane' });
         const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
+        let detailFlowRefs = null;
         const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
         const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
         tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
@@ -1362,11 +1363,13 @@ async function openDashboardConnections() {
             ['类型', m.type || '未知'], ['下载', fmtBytes(detailConn.download || 0)], ['上传', fmtBytes(detailConn.upload || 0)],
             ['代理链', via.join(' → ') || '—'], ['规则', rule], ['进程', proc]]
             .map(([k, v]) => h('div', { class: 'zconn-detail-row' }, h('span', { text: k }), h('strong', { text: v })));
-          const flow = h('div', { class: 'zconn-detail-flow' },
+          detailFlowRefs = [
             h('div', { text: `↓ 下载总量  ${fmtBytes(detailConn.download || 0)}` }),
             h('div', { text: `↑ 上传总量  ${fmtBytes(detailConn.upload || 0)}` }),
             h('div', { text: `↓ 下载速率  ${fmtBytes(detailConn.downloadSpeed || 0)}/s` }),
-            h('div', { text: `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s` }));
+            h('div', { text: `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s` }),
+          ];
+          const flow = h('div', { class: 'zconn-detail-flow' }, ...detailFlowRefs);
           const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
             h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
           detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(detailConn, null, 2) })
@@ -1383,7 +1386,12 @@ async function openDashboardConnections() {
               return;
             }
             detailConn = latest;
-            paintDetail();
+            if (detailMode === 'flow' && detailFlowRefs?.every(el => el.isConnected)) {
+              detailFlowRefs[0].textContent = `↓ 下载总量  ${fmtBytes(detailConn.download || 0)}`;
+              detailFlowRefs[1].textContent = `↑ 上传总量  ${fmtBytes(detailConn.upload || 0)}`;
+              detailFlowRefs[2].textContent = `↓ 下载速率  ${fmtBytes(detailConn.downloadSpeed || 0)}/s`;
+              detailFlowRefs[3].textContent = `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s`;
+            }
           },
         };
         setSheetFooter(h('button', { type: 'button', class: 'btn block', text: '返回连接', onclick: () => {
@@ -1418,7 +1426,9 @@ async function openDashboardConnections() {
     const old = sourceFilter.value;
     sourceFilter.setOptions([['', '全部'], ...sourceIPs.map(ip => [ip, ip])]);
     sourceFilter.value = sourceIPs.includes(old) ? old : '';
-    renderRows();
+    // Child sheets detach the parent list from the shared sheet content. Avoid rebuilding
+    // dozens of hidden cards during the detail sheet's entry animation / live stream.
+    if (rows.isConnected) renderRows();
   };
   const refresh = async () => {
     if (busy || paused || !close.isInCurrentStack()) return;
