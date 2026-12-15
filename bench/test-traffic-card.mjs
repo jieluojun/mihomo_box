@@ -245,9 +245,15 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   // The successful response used for the connection count also updates all traffic fields.
   ok(src.includes('const d = await getConnections();')
     && src.includes('const j = sampleNetFromConnections(d);')
-    && src.includes('if (j) {\n          applyNetSample(j);')
+    && src.includes('if (j) {\n          // While /traffic is actively delivering samples')
+    && src.includes('j.rx_bps = lastNet.rx_bps;')
     && src.includes('if (!sampled && (!netNextAt || Date.now() >= netNextAt)) await fetchNetSpeedOnce();'),
-    '连接数成功刷新时必须同步更新累计流量、速率和曲线；shell 采样只作兜底');
+    '连接数成功刷新时必须同步累计量，且近期 WebSocket 速率不能被轮询覆盖');
+  ok(/const TRAFFIC_PAINT_MIN_MS = 500;/.test(src)
+    && /scheduleTrafficCardPaint\(\)/.test(src), '实时流量卡绘制频率应限制为每 500ms 至多一次');
+  ok(/Number\.isFinite\(downTotal\).*lastNet\?\.rx_total/.test(src)
+    && /Number\.isFinite\(upTotal\).*lastNet\?\.tx_total/.test(src),
+    'WebSocket 未提供累计值时应保留 /connections 数值，不能写回 0');
   // 连接数顺手带回，不再为它单独多打一次 /connections
   ok(/connsNow/.test(src), '控制器路径应顺手带回连接数（省一次请求）');
 }
