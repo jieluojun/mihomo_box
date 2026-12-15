@@ -242,6 +242,10 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     '计数回退（内核重启）时速率应按 0 处理');
   // dt 太小会把速率放成噪音
   ok(/dt >= 0\.4/.test(src), '采样间隔过短（<400ms）应沿用上次读数，不放大成噪音');
+  // REST counter sampling must continue even while the reconnecting WS reports OPEN.
+  ok(src.includes('const n = await fetchNetSpeedOnce();')
+    && !src.includes('trafficStreamConnected ? lastNet : await fetchNetSpeedOnce()'),
+    '即使 WebSocket 在线也周期性用累计计数独立校正速率，避免推送静止/假零');
   // 连接数顺手带回，不再为它单独多打一次 /connections
   ok(/connsNow/.test(src), '控制器路径应顺手带回连接数（省一次请求）');
 }

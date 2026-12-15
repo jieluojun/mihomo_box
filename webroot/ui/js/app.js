@@ -1525,12 +1525,15 @@ function startNetLoop() {
     if (panelForeground || current !== 'page-dashboard'
       || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
     if (netNextAt && Date.now() < netNextAt) return;
-    // Zashboard-style /traffic push is the primary path. Keep the existing sampler
-    // only as a fallback while the WebSocket is unavailable; it also refreshes counts.
-    const n = trafficStreamConnected ? lastNet : await fetchNetSpeedOnce();
-    // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
-    // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
-    if (current === 'page-dashboard' && Number(state.status?.running)) {
+    // Keep Zashboard's /traffic WebSocket as the immediate update path, but also
+    // sample /connections each interval: a WebView can leave its reconnecting socket
+    // apparently open while the pushed rates are stuck at zero. The cumulative totals
+    // are authoritative and let fetchNetSpeedOnce derive a fresh rate independently.
+    const n = await fetchNetSpeedOnce();
+    // fetchNetSpeedOnce gets active connections together with cumulative byte totals.
+    // Avoid a duplicate request when that count is available; only query separately
+    // when the shell fallback supplied the rate or the controller omitted the list.
+    if (current === 'page-dashboard' && Number(state.status?.running) && n?.conns == null) {
       getConnections().then(d => {
         const list = d && Array.isArray(d.connections) ? d.connections : null;
         if (list && lastNet) lastNet.conns = list.length;
