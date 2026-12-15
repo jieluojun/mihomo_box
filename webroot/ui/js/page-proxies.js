@@ -92,6 +92,7 @@ let providerIndexCache = new Map();
 let providerDiag = { ok: false, count: 0, indexed: 0, error: '' };
 let liveError = '';
 let loading = false;
+let proxyLoadGeneration = 0;
 let proxyMutationRev = 0;
 const selectingGroups = new Set();
 // 展开状态也落盘：浏览器刷新后该展开的组还在。
@@ -292,7 +293,23 @@ function syncProxyAvailability() {
   }));
   syncGroupDelayChips();
   groups.forEach(card => paintFinalOutbound(card));
+  syncHealthDots(page);
   refreshProxyStats();
+}
+
+function syncHealthDots(page) {
+  const dict = liveData?.proxies || {};
+  page.querySelectorAll('[data-proxy-health-node]').forEach(dot => {
+    const name = dot.dataset.proxyHealthNode;
+    const meta = nodeMeta(name, dict, providerIndexCache);
+    const delay = delayValue(name, meta);
+    dot.classList.toggle('is-unknown', !Number.isFinite(delay));
+    dot.classList.toggle('is-fail', Number.isFinite(delay) && delay <= 0);
+    dot.classList.toggle('is-ok', Number.isFinite(delay) && delay > 0);
+    const groupCard = dot.closest('.proxy-group-card');
+    const selectedName = groupCard ? String(dict[groupCard.dataset.proxyGroup]?.now || '') : '';
+    dot.classList.toggle('is-selected', !!selectedName && selectedName === name);
+  });
 }
 
 // ---------- 组头「当前选中节点延迟」chip ----------
@@ -1393,12 +1410,34 @@ function adoptProxyData(j) {
   return true;
 }
 
+function scheduleCoreAppliedRefresh(page) {
+  const generation = ++coreAppliedRefreshGeneration;
+  let attempts = 0;
+  clearTimeout(coreAppliedRefreshTimer);
+  const refreshWhenRunning = () => {
+    if (generation !== coreAppliedRefreshGeneration || !page?.isConnected) return;
+    if (!page._proxyMounted) renderProxyPage(page);
+    // The restart acknowledgement and the status poll can race. Wait for the
+    // authoritative running state before issuing Zashboard-style reloadAll.
+    if (coreIsStopped()) {
+      if (attempts++ < 16 && inStartGrace()) coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
+      return;
+    }
+    coreAppliedRefreshTimer = 0;
+    refreshProxyDataSoft(true);
+  };
+  coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
+}
+
 // 内核配置已生效（保存后重启 / 热重载 / 服务重启）：旧运行数据整体作废。
 // liveData 置空后，下次采纳必然走整体替换分支，陈旧出站不会再被合并回来。
 // 如果人就在代理页上，原地重挂骨架并重拉；加载途中收到失效则由 loadProxyData
 // 尾部的 revision 检查补排一次加载，页面不会停在空列表上。
 export function invalidateProxyData() {
   ++allLatencyGeneration;
+  ++proxyLoadGeneration;
+  loading = false;
+  softPending = false;
   liveData = null;
   nodeLatencyResults.clear();
   providerData = null;
@@ -1418,6 +1457,9 @@ export function invalidateProxyData() {
   if (el && el.isConnected) {
     el._proxyMounted = false;
     renderProxyPage(el);
+    // Re-enter the proxy page loader even if its previous mount was interrupted.
+    // Wait for the restarted controller to be available before the one full reload.
+    scheduleCoreAppliedRefresh(el);
   }
 }
 onCoreConfigApplied(invalidateProxyData);
@@ -1426,12 +1468,23 @@ onCoreConfigApplied(invalidateProxyData);
 // 只做一次原地替换；刷新期间旧内容原样保留，用户看不到「整页闪一下」。
 // 用于启动成功后补拉内核刚就绪时才有的延迟历史 / 选中项 / 可用性。
 let softPending = false;
-export function refreshProxyDataSoft() {
+let coreAppliedRefreshTimer = 0;
+let coreAppliedRefreshGeneration = 0;
+export function refreshProxyDataSoft(forceLatest = false) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
   if (!el || !el._proxyMounted || !el.isConnected) return;   // 没打开过代理页：下次进入自然会拉新数据
-  if (loading) { softPending = true; return; }                 // 在途加载结束后补一轮
-  loadProxyData(el, true, true);
+  if (forceLatest) {
+    // Latest-request-wins, like Zashboard: do not let a stale request from before
+    // a restart block the fresh parallel proxies/providers fetch.
+    ++proxyLoadGeneration;
+    loading = false;
+    softPending = false;
+  } else if (loading) { softPending = true; return; }
+  // A lifecycle-confirmed refresh should follow the same full-render path as
+  // entering the proxies page; suppressing its first paint can leave the old
+  // provider tab empty while a slow /providers request is in flight.
+  loadProxyData(el, true, !forceLatest);
 }
 
 async function refreshSelectionAfterTest() {
@@ -1660,6 +1713,7 @@ function renderProxyData(el) {
     });
     if (!entries.length) body.append(h('div', { class: 'empty', text: '暂无代理提供商。' }));
     entries.forEach(([key, provider]) => {
+      try {
       const name = String(provider?.name || key);
       const proxies = Array.isArray(provider?.proxies) ? provider.proxies : (provider?.proxies && typeof provider.proxies === 'object' ? Object.values(provider.proxies) : []);
       const visibleProxies = proxies.filter(proxy => keepWhenHidingDead(
@@ -1687,7 +1741,7 @@ function renderProxyData(el) {
       const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...visibleProxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}` });
+        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}`, 'data-proxy-health-node': String(proxy?.name || '') });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: true, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...visibleProxies.map(proxy =>
@@ -1704,11 +1758,12 @@ function renderProxyData(el) {
       if (!visibleProxies.length) openProviderCards.delete(name);
       const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
-      if (proxies.length) {
+      if (collapseBody) {
         toggleProvider = () => {
           const opening = !collapseBody._collapseOpen;
           if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
           animateCollapseContentSwap(collapseBody, dots, nodesBody, opening);
+          if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee);
           cardEl.classList.toggle('is-open', opening);
         };
         bindCollapsibleCard(cardEl, header, collapseBody, null, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' });
@@ -1736,8 +1791,16 @@ function renderProxyData(el) {
         finally { setBatchButtonBusy(healthBtn, false); }
       });
       body.append(cardEl);
+      } catch (error) {
+        // One malformed provider must not abort the whole page render after the
+        // previous body has been removed (which otherwise presents as a blank tab).
+        uiLog('warn', `代理提供商卡片渲染失败：${String(provider?.name || key)}`, String(error?.stack || error));
+        body.append(note(`提供商「${String(provider?.name || key)}」卡片渲染失败，其余提供商仍可用。请查看工具日志。`, 'danger'));
+      }
     });
     el.append(body);
+    body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee);
+    syncHealthDots(el);
     return;
   }
   if (coreStopped) {
@@ -1762,6 +1825,7 @@ function renderProxyData(el) {
     groups.forEach(g => putCard(groupCard(g, dict, pIndex)));
   }
   el.append(body);
+  syncHealthDots(el);
   // 双排布局：重建后仍处于展开态的组进浮层（数据刷新 / 刚勾上双排等场景），
   // 保证「紧凑两列 + 浮层展开」的形态不被重建打回原形。
   if (dualCols && openGroups.size) {
@@ -2029,7 +2093,7 @@ function groupCard(group, dict, pIndex) {
     const dots = previewNames.slice(0, 32).map(name => {
       const delay = delayValue(name, nodeMeta(name, dict, pIndex));
       const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
-      return h('i', { class: `proxy-provider-dot ${status}` });
+      return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(name) });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
       ...dots);
@@ -3417,6 +3481,7 @@ async function loadProxyData(el, force = false, soft = false) {
   if (loading) return;
   if (!force && liveData) { renderProxyData(el); return; }
   loading = true;
+  const loadId = ++proxyLoadGeneration;
   // 软刷新且已有旧数据：中途不重绘（/proxies 先回、provider 后回会各画一次），
   // 等两路齐了只换一次，避免「先变一次、再变一次」的多次闪动。
   const quietFirst = soft && !!liveData;
@@ -3431,6 +3496,7 @@ async function loadProxyData(el, force = false, soft = false) {
     .catch(e => ({ errno: -1, stdout: '', stderr: String(e) }));
   try {
     let r = await proxyPromise;
+    if (loadId !== proxyLoadGeneration) return;
     let j = parseJsonLoose(r && r.stdout);
     if ((!j || !j.proxies) && !liveData && inStartGrace() && !coreIsStopped()) {
       // 内核刚启动、控制器还没监听：骨架原样保留，每 0.7 秒静默重试，最多约 9 秒。
@@ -3440,6 +3506,7 @@ async function loadProxyData(el, force = false, soft = false) {
         await sleep(700);
         if (revision !== proxyMutationRev || coreIsStopped()) break;
         r = await apiGet('/proxies', { big: true });
+        if (loadId !== proxyLoadGeneration) return;
         j = parseJsonLoose(r && r.stdout);
       }
     }
@@ -3447,6 +3514,7 @@ async function loadProxyData(el, force = false, soft = false) {
       // 大响应偶发一次拿不全（CGI 往返 + base64），重试一次再判失败。
       // 不重试的话整页会退回配置预览，节点协议类型全变「未知」。
       r = await apiGet('/proxies', { big: true });
+      if (loadId !== proxyLoadGeneration) return;
       j = parseJsonLoose(r && r.stdout);
     }
     if (!j || !j.proxies) {
@@ -3460,6 +3528,7 @@ async function loadProxyData(el, force = false, soft = false) {
     bumpDataRev();
     if (!quietFirst && revision === proxyMutationRev && el.isConnected) renderProxyData(el);
   } catch (e) {
+    if (loadId !== proxyLoadGeneration) return;
     liveError = e && e.message ? e.message : String(e);
     // 同上：只有确实没有数据时才置空，否则保留旧列表继续用
     if (!liveData) {
@@ -3477,6 +3546,7 @@ async function loadProxyData(el, force = false, soft = false) {
   }
   try {
     let pr = await providerPromise;
+    if (loadId !== proxyLoadGeneration) return;
     let pj = parseJsonLoose(pr && pr.stdout);
     if (pj && pj.providers) {
       providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: (pr.stdout || '').length, error: '' };
@@ -3484,6 +3554,7 @@ async function loadProxyData(el, force = false, soft = false) {
       // 订阅节点只存在于这个接口里：/proxies 通常不含它们，provider 一失败
       // 整片节点就只剩名字、类型全变「未知」。所以这里也要重试一次。
       pr = await apiGet('/providers/proxies', { big: true, trim: true });
+      if (loadId !== proxyLoadGeneration) return;
       pj = parseJsonLoose(pr && pr.stdout);
       if (pj && pj.providers) {
         providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: (pr.stdout || '').length, error: '' };
@@ -3491,6 +3562,7 @@ async function loadProxyData(el, force = false, soft = false) {
         // 全量接口仍然拿不到（内核不支持 / 响应依旧过大）：退一步按订阅逐个取。
         // 单次只拉一个订阅，响应体积小一个量级，成功率远高于全量。
         const part = await loadProvidersOneByOne();
+        if (loadId !== proxyLoadGeneration) return;
         if (part) {
           pj = part;
           providerDiag = { ok: true, count: Object.keys(pj.providers).length, bytes: part._bytes || 0, error: '（已降级：按订阅逐个获取）' };
@@ -3516,10 +3588,12 @@ async function loadProxyData(el, force = false, soft = false) {
     bumpDataRev();
     if (revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
   } catch (e) {
+    if (loadId !== proxyLoadGeneration) return;
     // 旧版核心没有 provider API 时，普通 /proxies 节点仍然可以正常显示和测速。
     providerDiag = { ok: false, count: 0, indexed: providerIndexCache.size, error: String(e && e.message || e) };
     if (quietFirst && revision === proxyMutationRev && liveData && el.isConnected) renderProxyData(el);
   }
+  if (loadId !== proxyLoadGeneration) return;
   loading = false;
   loadedOnce = true;
   if (revision !== proxyMutationRev && !liveData && el.isConnected) {

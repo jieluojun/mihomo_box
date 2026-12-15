@@ -2407,7 +2407,7 @@ async function restartDashboardService() {
       // 与总开关启动流程同款收尾：新核确认活后给代理页补一次软刷新。
       // ACK 时点的那次重拉若已在控制器空窗里重试到放弃，这里就地再拉一轮，
       // 节点立刻上屏，不用切页再切回来。
-      refreshProxyDataSoft();
+      refreshProxyDataSoft(true);
       toastDoneFallback('服务已重启', 3200);
     } else {
       uiToast('重启未确认运行，请查看运行日志', 3200);
@@ -2950,7 +2950,7 @@ async function doToggleCore(v, el) {
     // 启动成功：内核刚就绪，补拉一次最新数据（延迟历史/选中项/可用性）。
     // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
-    if (!failed && v) refreshProxyDataSoft();
+    if (!failed && v) refreshProxyDataSoft(true);
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
     // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
