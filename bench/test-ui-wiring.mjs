@@ -351,6 +351,11 @@ const strip = (src) => {
   ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
     && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
     '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
+  ok(app.includes('const updateConnectionRates = latest =>')
+    && app.includes('(download - prev.download) / elapsed')
+    && app.includes('(upload - prev.upload) / elapsed')
+    && app.includes('updateConnectionRates(latest);'),
+    '按相邻 /connections 累计字节与时间差计算每条连接的实时下载/上传速度');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")

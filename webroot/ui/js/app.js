@@ -1203,6 +1203,23 @@ async function openDashboardConnections() {
   let hideRegex = typeof savedConnectionSettings.hideRegex === 'string' ? savedConnectionSettings.hideRegex : '';
   let connections = [], closedConnections = [];
   let detailState = null;
+  const connectionFlowHistory = new Map();
+  const updateConnectionRates = latest => {
+    const now = Date.now(), liveIds = new Set();
+    latest.forEach(conn => {
+      const id = String(conn.id), prev = connectionFlowHistory.get(id);
+      const download = Math.max(0, Number(conn.download) || 0);
+      const upload = Math.max(0, Number(conn.upload) || 0);
+      const elapsed = prev ? (now - prev.at) / 1000 : 0;
+      conn.downloadSpeed = prev && elapsed > 0
+        ? Math.max(0, Math.round((download - prev.download) / elapsed)) : 0;
+      conn.uploadSpeed = prev && elapsed > 0
+        ? Math.max(0, Math.round((upload - prev.upload) / elapsed)) : 0;
+      connectionFlowHistory.set(id, { download, upload, at: now });
+      liveIds.add(id);
+    });
+    for (const id of connectionFlowHistory.keys()) if (!liveIds.has(id)) connectionFlowHistory.delete(id);
+  };
   const saveConnectionSettings = () => saveState('dashboard-connection-settings', {
     quickFilterEnabled, searchAllFields, hideDetails, groupBy, hideRegex,
   });
@@ -1380,6 +1397,7 @@ async function openDashboardConnections() {
       const result = await getConnections();
       if (!close.isCurrent()) return;
       const latest = Array.isArray(result?.connections) ? result.connections : [];
+      updateConnectionRates(latest);
       const activeIds = new Set(latest.map(c => String(c.id)));
       const liveIds = new Set(connections.map(c => String(c.id)));
       const newlyClosed = connections.filter(c => !activeIds.has(String(c.id)) && liveIds.has(String(c.id)))
