@@ -130,6 +130,10 @@ function mirrorCard(parent) {
   return c;
 }
 
+// Keep references to mounted kernel-management views so a completed download can
+// update the version card even when its containing page is memoized and reused.
+const mountedCoreViews = new Set();
+
 // ---------- 下载进度 ----------
 function fmtMB(b) {
   b = Number(b) || 0;
@@ -155,7 +159,7 @@ async function runTask(cmd, sheetOpts) {
 }
 
 // 内核下载入口（默认弹窗配置即内核版）
-function runDownload(args) { return runTask(`download-core ${args}`, { waitStarted: true }); }
+function runDownload(args) { return runTask(`download-core ${args}`, { waitStarted: true, refreshCore: true }); }
 
 // Geo 数据下载入口
 function runGeoDownload() {
@@ -279,9 +283,13 @@ function progressSheet(opts) {
       closeBtn.style.display = '';
       clearInterval(timer);
       if (o.refresh) {
-        if (window.refreshStatus) await window.refreshStatus();
+        if (window.refreshStatus) {
+          if (o.refreshCore) await window.refreshStatus(false, false, null, true);
+          else await window.refreshStatus();
+        }
         if (!closeSheetFn.isCurrent()) return;
-        if (window.rerenderCurrent) window.rerenderCurrent();
+        if (o.refreshCore && window.refreshCoreManagement) window.refreshCoreManagement();
+        else if (window.rerenderCurrent) window.rerenderCurrent();
       }
       uiToast(o.doneToast);
     } else if (stage === 'uptodate') {
@@ -316,6 +324,7 @@ function progressSheet(opts) {
 }
 
 export function renderCore(el) {
+  mountedCoreViews.add(el);
   el.innerHTML = '';
   const st = state.status || {};
   const cur = st.core || 'liuran001';
@@ -558,6 +567,15 @@ export function renderCore(el) {
     setSheetFooter(h('button', { class: 'btn', text: '取消', onclick: close }), apply);
   }
 
+}
+
+if (typeof window !== 'undefined') {
+  window.refreshCoreManagement = () => {
+    for (const el of mountedCoreViews) {
+      if (!el.isConnected) mountedCoreViews.delete(el);
+      else renderCore(el);
+    }
+  };
 }
 
 function shq(s) { return "'" + s.replace(/'/g, "'\\''") + "'"; }

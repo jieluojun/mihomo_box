@@ -1620,9 +1620,9 @@ function startDashLogLoop() {
 // 一并带回来了，直接用它，不再多发一次 status 往返（慢设备上省一两百毫秒）。
 // 带回的 JSON 多两个字段：action_rc / action_msg —— 命令失败时把原因弹给用户
 // （以前总开关启动失败只会默默弹回，用户什么都看不到）。
-async function refreshStatus(showErr = false, background = false, prefetched = null) {
-  if (panelForeground) return;
-  if (panelForeground || (background && userScrollingOrEditing())) return;
+async function refreshStatus(showErr = false, background = false, prefetched = null, force = false) {
+  if (panelForeground && !force) return;
+  if (!force && (panelForeground || (background && userScrollingOrEditing()))) return;
   const requestedModeRev = modeRequestId;
   if (DEMO) {
     state.status = { running: 0, pid: '', core: 'liuran001', mode: 'rule', autostart: 'true', controller: '127.0.0.1:9090', config_exists: 1, liuran001_exists: 0, jieluojun_exists: 0, official_exists: 0, liuran001_ver: '', jieluojun_ver: '', official_ver: '', current_ver: '', uptime: '' };
