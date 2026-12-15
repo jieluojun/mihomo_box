@@ -348,6 +348,9 @@ const strip = (src) => {
   ok(app.includes('已关闭连接') && app.includes('zconn-group')
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
+  ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
+    '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")

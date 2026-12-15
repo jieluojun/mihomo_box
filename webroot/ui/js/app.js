@@ -1202,6 +1202,7 @@ async function openDashboardConnections() {
   let groupBy = ['none', 'host', 'inbound', 'rule'].includes(savedConnectionSettings.groupBy) ? savedConnectionSettings.groupBy : 'none';
   let hideRegex = typeof savedConnectionSettings.hideRegex === 'string' ? savedConnectionSettings.hideRegex : '';
   let connections = [], closedConnections = [];
+  let detailState = null;
   const saveConnectionSettings = () => saveState('dashboard-connection-settings', {
     quickFilterEnabled, searchAllFields, hideDetails, groupBy, hideRegex,
   });
@@ -1243,7 +1244,7 @@ async function openDashboardConnections() {
   let timer = 0, busy = false;
   const stop = () => { if (timer) clearInterval(timer); timer = 0; };
   const closeTabMenuOutside = e => { if (!tabs.contains(e.target)) tabMenu.hidden = true; };
-  const closeSheetNow = () => { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); close(); };
+  const closeSheetNow = () => { stop(); detailState = null; document.removeEventListener('pointerdown', closeTabMenuOutside, true); close(); };
   setSheetFooter(h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeSheetNow }));
   const connectionInboundLabel = metadata => {
     const candidates = [metadata?.inboundName, metadata?.inbound, metadata?.inboundUser, metadata?.inboundPort, metadata?.inboundType]
@@ -1328,6 +1329,7 @@ async function openDashboardConnections() {
       row.title = `${from} · ${m.type || '连接'}`;
       row.onclick = () => {
         let detailMode = 'overview';
+        let detailConn = conn;
         const detailPane = h('div', { class: 'zconn-detail-pane' });
         const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
         const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
@@ -1336,22 +1338,37 @@ async function openDashboardConnections() {
         const paintDetail = () => {
           [overviewTab, rawTab, flowTab, proxyTab].forEach((b, i) => b.classList.toggle('active', ['overview', 'raw', 'flow', 'proxies'][i] === detailMode));
           const detailRows = [['目标', destination], ['来源', from], ['入站', incoming], ['协议', String(m.network || '未知').toUpperCase()],
-            ['类型', m.type || '未知'], ['下载', fmtBytes(conn.download || 0)], ['上传', fmtBytes(conn.upload || 0)],
+            ['类型', m.type || '未知'], ['下载', fmtBytes(detailConn.download || 0)], ['上传', fmtBytes(detailConn.upload || 0)],
             ['代理链', via.join(' → ') || '—'], ['规则', rule], ['进程', proc]]
             .map(([k, v]) => h('div', { class: 'zconn-detail-row' }, h('span', { text: k }), h('strong', { text: v })));
           const flow = h('div', { class: 'zconn-detail-flow' },
-            h('div', { text: `↓ 下载总量  ${fmtBytes(conn.download || 0)}` }),
-            h('div', { text: `↑ 上传总量  ${fmtBytes(conn.upload || 0)}` }),
-            h('div', { text: `↓ 下载速率  ${fmtBytes(conn.downloadSpeed || 0)}/s` }),
-            h('div', { text: `↑ 上传速率  ${fmtBytes(conn.uploadSpeed || 0)}/s` }));
+            h('div', { text: `↓ 下载总量  ${fmtBytes(detailConn.download || 0)}` }),
+            h('div', { text: `↑ 上传总量  ${fmtBytes(detailConn.upload || 0)}` }),
+            h('div', { text: `↓ 下载速率  ${fmtBytes(detailConn.downloadSpeed || 0)}/s` }),
+            h('div', { text: `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s` }));
           const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
             h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
-          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(conn, null, 2) })
+          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(detailConn, null, 2) })
             : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : h('div', { class: 'zconn-detail-grid' }, ...detailRows));
         };
         paintDetail();
+        const detailId = String(conn.id);
         const detailClose = openChildSheet('连接详情', tabsDetail, detailPane);
-        setSheetFooter(h('button', { type: 'button', class: 'btn block', text: '返回连接', onclick: detailClose }));
+        detailState = {
+          id: detailId,
+          update: latest => {
+            if (!detailPane.isConnected || !detailClose.isCurrent()) {
+              if (detailState?.id === detailId) detailState = null;
+              return;
+            }
+            detailConn = latest;
+            paintDetail();
+          },
+        };
+        setSheetFooter(h('button', { type: 'button', class: 'btn block', text: '返回连接', onclick: () => {
+          if (detailState?.id === detailId) detailState = null;
+          detailClose();
+        } }));
       };
       rows.append(row);
     });
@@ -1370,6 +1387,10 @@ async function openDashboardConnections() {
       if (newlyClosed.length) closedConnections = [...newlyClosed, ...closedConnections].slice(0, 100);
       closedConnections = closedConnections.filter(c => Date.now() - c._zClosedAt < 30 * 60 * 1000);
       connections = latest;
+      if (detailState) {
+        const updatedDetail = latest.find(c => String(c.id) === detailState.id);
+        if (updatedDetail) detailState.update(updatedDetail);
+      }
       activeTab.textContent = `活跃 ${connections.length}`;
       allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
       const sourceIPs = [...new Set([...connections, ...closedConnections].map(c => String(c.metadata?.sourceIP || '未知来源')))].sort();
