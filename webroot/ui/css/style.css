@@ -1139,6 +1139,9 @@ button.xp:active, button.card:active { transform: scale(.985); }
   display: flex; flex-direction: column;
 }
 @keyframes sheetUp { from { transform: translateY(24px); opacity: .6; } }
+/* Child sheets reuse the same fixed panel; only swap content and keep the parent box still.
+   Replaying the whole-sheet entrance animation here causes a visible mid-transition hitch. */
+.sheet.sheet-child-view { animation: none !important; }
 /* 抓条拖动进行时：#sheet / #selPop 的入场动画必须让位，否则动画中的 transform 会盖掉
    内联位移（CSS 动画优先级高于内联样式），表现为「按住了但不动」。
    .grab-intro-off 是它的持久版：手势收尾后仍留着，直到下一次打开才摘 —— 只摘 .grab-drag

@@ -4881,6 +4881,8 @@ function mountSheet(parent, title, children) {
   // Keep nested sheets at the parent's measured height while swapping content; otherwise
   // intrinsic content height changes mid-entry and the panel visibly jumps/stalls.
   sheet.style.height = parent ? `${parent.height}px` : '';
+  if (parent) sheet.classList.add('sheet-child-view');
+  else sheet.classList.remove('sheet-child-view');
   const owner = { parent };
   activeSheet = owner;
   clearEl(content);
@@ -4897,7 +4899,7 @@ function mountSheet(parent, title, children) {
   content.append(...nodes);
   // 抓条下滑关闭：回调里现取 activeSheet，保证换层/嵌套时关的都是当前那一层。
   enableSheetGrab(sheet, mask, () => { if (activeSheet && activeSheet.close) activeSheet.close(); });
-  if (sheet._grabReset) sheet._grabReset(true);   // 新一轮打开：清残留位移，并允许入场动画重新播
+  if (sheet._grabReset) sheet._grabReset(!parent); // 只有新弹窗播放入场动画；子层切换不重播整张面板
   mask.hidden = false; sheet.hidden = false;
   // 滚动归零必须放在「显示之后」：弹层隐藏时是 display:none，.sheet-content 没有盒模型，
   // 此时给 scrollTop 赋值会被规范直接忽略（静默无效）。旧代码在隐藏状态下清零，等于没清 ——
@@ -4918,7 +4920,7 @@ function mountSheet(parent, title, children) {
     } else {
       // 收起前清零（还在显示状态，赋值有效）：滚动位置属于本次弹层，不带给下一个弹层。
       resetTop();
-      mask.hidden = true; sheet.hidden = true; sheet.style.height = ''; clearSheetFooter(); activeSheet = null;
+      mask.hidden = true; sheet.hidden = true; sheet.style.height = ''; sheet.classList.remove('sheet-child-view'); clearSheetFooter(); activeSheet = null;
       if (sheet._grabReset) sheet._grabReset();
     }
   };
@@ -4969,6 +4971,7 @@ export function closeSheet() {
   const sheet = document.getElementById('sheet');
   sheet.hidden = true;
   sheet.style.height = '';
+  sheet.classList.remove('sheet-child-view');
   clearSheetFooter();
   // 与 close() 一致：清掉拖动残留与手势状态，否则拖到一半被程序关掉，下次打开抓条可能按不动
   if (sheet._grabReset) sheet._grabReset();

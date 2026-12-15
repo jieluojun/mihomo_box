@@ -376,6 +376,10 @@ const strip = (src) => {
     && coreSource.includes('sheet.style.height = parent ? `${parent.height}px` :')
     && coreSource.includes('sheet.style.height = parent.heightStyle ||'),
     '嵌套弹窗切换内容时锁定父层高度，避免内容高度重算造成中途卡顿');
+  ok(coreSource.includes('sheet.classList.add(\'sheet-child-view\')')
+    && coreSource.includes('sheet._grabReset(!parent)')
+    && uiCss.includes('.sheet.sheet-child-view { animation: none !important; }'),
+    '嵌套弹窗不应重播父弹窗的整体入场动画');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
