@@ -1189,7 +1189,9 @@ async function openDashboardConnections() {
     allTab.classList.toggle('active', viewMode !== 'active');
     allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ▾`;
   };
-  const sort = selectCtl([['host', '主机'], ['time', '连接时间'], ['download', '下载量'], ['upload', '上传量']], 'host', { title: '排序字段' });
+  const sort = selectCtl([['host', '主机'], ['type', '类型'], ['rule', '规则'], ['chains', '代理链'], ['time', '连接时间'],
+    ['downloadSpeed', '下载速度'], ['uploadSpeed', '上传速度'], ['download', '下载量'], ['upload', '上传量'],
+    ['sourceIP', '源 IP'], ['inboundUser', '入站用户']], 'host', { title: '排序字段' });
   sort.classList.add('zconn-select');
   sort.setAttribute('aria-label', '排序字段');
   const savedConnectionSettings = loadState('dashboard-connection-settings', {});
@@ -1254,11 +1256,26 @@ async function openDashboardConnections() {
     const sourceRows = viewMode === 'active' ? connections : viewMode === 'closed' ? closedConnections : [...connections, ...closedConnections];
     groupsBtn.hidden = groupBy === 'none';
     const rowsToShow = [...sourceRows].sort((a, b) => {
-      const ma = a.metadata || {}, mb = b.metadata || {}; let n;
-      if (sort.value === 'time') n = Date.parse(a.start || 0) - Date.parse(b.start || 0);
+      const ma = a.metadata || {}, mb = b.metadata || {};
+      const chainsOf = (c, m) => Array.isArray(c.chains) ? c.chains.join(' › ')
+        : (Array.isArray(m.chains) ? m.chains.join(' › ') : '');
+      const valueOf = (c, m) => {
+        switch (sort.value) {
+          case 'type': return m.type || '';
+          case 'rule': return [c.rule, c.rulePayload].filter(Boolean).join(' ');
+          case 'chains': return chainsOf(c, m);
+          case 'sourceIP': return m.sourceIP || '';
+          case 'inboundUser': return m.inboundUser || m.inboundName || m.inbound || m.inboundPort || '';
+          default: return m.host || m.destinationIP || '';
+        }
+      };
+      let n;
+      if (sort.value === 'time') n = (Date.parse(a.start || '') || 0) - (Date.parse(b.start || '') || 0);
       else if (sort.value === 'download') n = Number(a.download || 0) - Number(b.download || 0);
       else if (sort.value === 'upload') n = Number(a.upload || 0) - Number(b.upload || 0);
-      else n = String(ma.host || ma.destinationIP || '').localeCompare(String(mb.host || mb.destinationIP || ''), undefined, { numeric: true });
+      else if (sort.value === 'downloadSpeed') n = Number(a.downloadSpeed || 0) - Number(b.downloadSpeed || 0);
+      else if (sort.value === 'uploadSpeed') n = Number(a.uploadSpeed || 0) - Number(b.uploadSpeed || 0);
+      else n = String(valueOf(a, ma)).localeCompare(String(valueOf(b, mb)), undefined, { numeric: true, sensitivity: 'base' });
       return descending ? -n : n;
     });
     rows.replaceChildren(h('div', { class: 'zconn-count', text: `${viewMode === 'closed' ? '已关闭' : '活跃'}连接 ${rowsToShow.length}` }));
