@@ -1758,7 +1758,7 @@ function renderProxyData(el) {
       if (!visibleProxies.length) openProviderCards.delete(name);
       const cardEl = h('article', { class: 'proxy-provider-card' + (initiallyOpen ? ' is-open' : '') }, header, ...(usage ? [usage] : []), h('span', { class: 'proxy-provider-updated', text: `更新于 ${updated}` }), ...(collapseBody ? [collapseBody] : [dots]));
       let toggleProvider = () => {};
-      if (proxies.length) {
+      if (collapseBody) {
         toggleProvider = () => {
           const opening = !collapseBody._collapseOpen;
           if (opening) openProviderCards.add(name); else openProviderCards.delete(name);
