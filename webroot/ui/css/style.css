@@ -234,14 +234,10 @@ html[data-theme="dark"] .tabbar.dock-press {
 }
 /* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
 .ind {
-  position: absolute; top: 6px; bottom: 6px; left: 6px;
-  width: calc((100% - 12px) / 4);
-  border-radius: 9999px; background: var(--pill); z-index: 1;
-  transition: transform .62s var(--liquid), box-shadow .35s ease;
-  will-change: transform; pointer-events: none;
+  /* Selection background now belongs to the active tab itself; retain the legacy
+     node harmlessly so older markup/scripts cannot create a second, drifting pill. */
+  display: none;
 }
-.ind.inflating { transition: none; box-shadow: 0 4px 16px rgba(10, 124, 255, .16); }
-html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 255, .28); }
 .tab {
   position: relative; z-index: 2; height: 100%;
   display: flex; align-items: center; justify-content: center;
@@ -257,7 +253,11 @@ html[data-theme="dark"] .ind.inflating { box-shadow: 0 4px 18px rgba(10, 124, 25
 .tab.press .ct { transition: none; }
 .tab svg { width: 24px; height: 24px; }
 .tab span { display: block; font-size: 11.5px; line-height: 1.15; font-weight: 500; }
-.tab.active, .tab.on { color: var(--accent); }
+.tab.active, .tab.on {
+  color: var(--accent);
+  background: var(--pill);
+  transition: color .34s ease, background-color .34s ease;
+}
 .tab.active span, .tab.on span { font-weight: 700; }
 
 /* ---------- 全站统一卡片 ----------
