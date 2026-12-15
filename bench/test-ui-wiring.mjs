@@ -348,6 +348,27 @@ const strip = (src) => {
   ok(app.includes('已关闭连接') && app.includes('zconn-group')
     && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
     && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
+  ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
+    '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
+  ok(app.includes('const updateConnectionRates = latest =>')
+    && app.includes('(download - prev.download) / elapsed')
+    && app.includes('(upload - prev.upload) / elapsed')
+    && app.includes('updateConnectionRates(latest);'),
+    '按相邻 /connections 累计字节与时间差计算每条连接的实时下载/上传速度');
+  ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
+    '连接详情页应随活动连接快照刷新速率，并在详情关闭后停止更新');
+  const connectionApi = read(path.join(JS, 'mihomo-api.js'));
+  const coreSource = read(path.join(JS, 'core.js'));
+  ok(connectionApi.includes('export function subscribeConnections(onSnapshot')
+    && connectionApi.includes("url.pathname = '/connections'")
+    && connectionApi.includes('onSnapshot(data)'), '连接页使用 Zashboard 风格的 /connections WebSocket 数据流');
+  ok(app.includes('connectionUnsubscribe = subscribeConnections(snapshot =>')
+    && app.includes('Date.now() - connectionLastStreamAt > 3000')
+    && app.includes('updateConnectionRates(latest)'), '使用推送更新连接速度，断流时才回退 HTTP 轮询');
+  ok(coreSource.includes('close.isInCurrentStack = () =>') && app.includes('close.isInCurrentStack()'),
+    '连接详情子弹层打开时保持数据流，完整关闭连接面板后才清理');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
