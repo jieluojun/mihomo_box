@@ -1209,7 +1209,7 @@ async function openDashboardConnections() {
   const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
   const sortDownPath = '<path d="M3 4.5h14.25M3 9h9.75M3 13.5h9.75m4.5-4.5v12m0 0-3.75-3.75M17.25 21 21 17.25"/>';
   const sortUpPath = '<path d="M3 4.5h14.25M3 9h9.75M3 13.5h5.25m5.25-.75L17.25 9m0 0L21 12.75M17.25 9v12"/>';
-  const sortBtn = mkButton('', '切换排序方向', descending ? sortDownPath : sortUpPath);
+  const sortBtn = mkButton('no-highlight', '切换排序方向', descending ? sortDownPath : sortUpPath);
   const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
   const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
   const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
