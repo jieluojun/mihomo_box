@@ -1082,6 +1082,25 @@ let netBaseline = null;    // { ms, rx, tx }：上一次采样，随 net-speed �
 let netTimer = null;
 let trafficUnsubscribe = null;
 let trafficStreamConnected = false;
+let trafficLastMessageAt = 0;
+let trafficPaintTimer = 0;
+let trafficLastPaintAt = 0;
+const TRAFFIC_PAINT_MIN_MS = 500;
+const TRAFFIC_STREAM_HOLD_MS = 3000;
+
+function scheduleTrafficCardPaint() {
+  const delay = Math.max(0, TRAFFIC_PAINT_MIN_MS - (Date.now() - trafficLastPaintAt));
+  if (delay === 0) {
+    trafficLastPaintAt = Date.now();
+    paintTrafficCard(trafficRefs);
+    return;
+  }
+  if (!trafficPaintTimer) trafficPaintTimer = setTimeout(() => {
+    trafficPaintTimer = 0;
+    trafficLastPaintAt = Date.now();
+    paintTrafficCard(trafficRefs);
+  }, delay);
+}
 
 // 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
 function fmtBps(n) {
@@ -1513,15 +1532,19 @@ const NET_BACKOFF_MS = () => Math.min(30000, NET_POLL_MS * Math.pow(2, Math.min(
 function startNetLoop() {
   if (netTimer || DEMO) return;
   trafficStreamConnected = false;
+  trafficLastMessageAt = 0;
   trafficUnsubscribe = subscribeTraffic(sample => {
+    trafficLastMessageAt = Date.now();
     const rx = Math.max(0, Number(sample.down) || 0), tx = Math.max(0, Number(sample.up) || 0);
     netSamples.push(rx);
     if (netSamples.length > 24) netSamples.shift();
     netEverReady = true; netFails = 0; netNextAt = 0;
+    const downTotal = Number(sample.downTotal), upTotal = Number(sample.upTotal);
     lastNet = { rx_bps: rx, tx_bps: tx,
-      rx_total: Number(sample.downTotal) || 0, tx_total: Number(sample.upTotal) || 0,
+      rx_total: Number.isFinite(downTotal) && downTotal >= 0 ? downTotal : (lastNet?.rx_total || 0),
+      tx_total: Number.isFinite(upTotal) && upTotal >= 0 ? upTotal : (lastNet?.tx_total || 0),
       conns: lastNet ? lastNet.conns : null, at: Date.now() };
-    paintTrafficCard(trafficRefs);
+    scheduleTrafficCardPaint();
   }, connected => { trafficStreamConnected = connected; });
   const tick = async () => {
     if (panelForeground || current !== 'page-dashboard'
@@ -1536,6 +1559,15 @@ function startNetLoop() {
         const d = await getConnections();
         const j = sampleNetFromConnections(d);
         if (j) {
+          // While /traffic is actively delivering samples, use /connections only for
+          // totals and connection count. Mixing its 2s-derived rate into the live
+          // stream makes the displayed number jump back and forth between sources.
+          if (lastNet && trafficLastMessageAt
+            && Date.now() - trafficLastMessageAt < TRAFFIC_STREAM_HOLD_MS) {
+            j.rx_bps = lastNet.rx_bps;
+            j.tx_bps = lastNet.tx_bps;
+            j.ready = 0;
+          }
           applyNetSample(j);
           sampled = true;
         }
@@ -1550,7 +1582,9 @@ function startNetLoop() {
 function stopNetLoop() {
   if (netTimer) { clearInterval(netTimer); netTimer = null; }
   if (trafficUnsubscribe) { trafficUnsubscribe(); trafficUnsubscribe = null; }
+  if (trafficPaintTimer) { clearTimeout(trafficPaintTimer); trafficPaintTimer = 0; }
   trafficStreamConnected = false;
+  trafficLastMessageAt = 0;
 }
 
 let modeRequestId = 0;
