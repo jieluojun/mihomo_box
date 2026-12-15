@@ -1,6 +1,6 @@
 import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
-import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
+import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic, subscribeConnections } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
 // ============================================================
@@ -1258,8 +1258,12 @@ async function openDashboardConnections() {
   const close = openSheet('活动连接', body);
   const title = document.querySelector('#sheetContent > h3');
   if (title) title.classList.add('dashboard-connections-title');
-  let timer = 0, busy = false;
-  const stop = () => { if (timer) clearInterval(timer); timer = 0; };
+  let timer = 0, busy = false, connectionUnsubscribe = null, connectionLastStreamAt = 0;
+  const stop = () => {
+    if (timer) clearInterval(timer);
+    timer = 0;
+    if (connectionUnsubscribe) { connectionUnsubscribe(); connectionUnsubscribe = null; }
+  };
   const closeTabMenuOutside = e => { if (!tabs.contains(e.target)) tabMenu.hidden = true; };
   const closeSheetNow = () => { stop(); detailState = null; document.removeEventListener('pointerdown', closeTabMenuOutside, true); close(); };
   setSheetFooter(h('button', { class: 'btn pri', style: 'flex:1', text: '关闭', onclick: closeSheetNow }));
@@ -1390,33 +1394,36 @@ async function openDashboardConnections() {
       rows.append(row);
     });
   };
-  const refresh = async () => {
-    if (busy || paused || !close.isCurrent()) return;
-    busy = true;
-    try {
-      const result = await getConnections();
-      if (!close.isCurrent()) return;
-      const latest = Array.isArray(result?.connections) ? result.connections : [];
-      updateConnectionRates(latest);
-      const activeIds = new Set(latest.map(c => String(c.id)));
-      const liveIds = new Set(connections.map(c => String(c.id)));
-      const newlyClosed = connections.filter(c => !activeIds.has(String(c.id)) && liveIds.has(String(c.id)))
-        .map(c => ({ ...c, _zClosed: true, _zClosedAt: Date.now() }));
-      if (newlyClosed.length) closedConnections = [...newlyClosed, ...closedConnections].slice(0, 100);
-      closedConnections = closedConnections.filter(c => Date.now() - c._zClosedAt < 30 * 60 * 1000);
-      connections = latest;
-      if (detailState) {
-        const updatedDetail = latest.find(c => String(c.id) === detailState.id);
-        if (updatedDetail) detailState.update(updatedDetail);
-      }
-      activeTab.textContent = `活跃 ${connections.length}`;
-      allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
-      const sourceIPs = [...new Set([...connections, ...closedConnections].map(c => String(c.metadata?.sourceIP || '未知来源')))].sort();
-      const old = sourceFilter.value;
-      sourceFilter.setOptions([['', '全部'], ...sourceIPs.map(ip => [ip, ip])]);
-      sourceFilter.value = sourceIPs.includes(old) ? old : '';
-      renderRows();
+  const applySnapshot = result => {
+    if (!close.isInCurrentStack()) return;
+    const latest = Array.isArray(result?.connections) ? result.connections : [];
+    updateConnectionRates(latest);
+    // Like Zashboard, continue advancing per-connection baselines while paused, but
+    // do not replace/render the visible connection list until the user resumes.
+    if (paused) return;
+    const activeIds = new Set(latest.map(c => String(c.id)));
+    const liveIds = new Set(connections.map(c => String(c.id)));
+    const newlyClosed = connections.filter(c => !activeIds.has(String(c.id)) && liveIds.has(String(c.id)))
+      .map(c => ({ ...c, _zClosed: true, _zClosedAt: Date.now() }));
+    if (newlyClosed.length) closedConnections = [...newlyClosed, ...closedConnections].slice(0, 100);
+    closedConnections = closedConnections.filter(c => Date.now() - c._zClosedAt < 30 * 60 * 1000);
+    connections = latest;
+    if (detailState) {
+      const updatedDetail = latest.find(c => String(c.id) === detailState.id);
+      if (updatedDetail) detailState.update(updatedDetail);
     }
+    activeTab.textContent = `活跃 ${connections.length}`;
+    allTab.textContent = `${viewMode === 'closed' ? '已关闭' : '全部'} ${connections.length + closedConnections.length} ▾`;
+    const sourceIPs = [...new Set([...connections, ...closedConnections].map(c => String(c.metadata?.sourceIP || '未知来源')))].sort();
+    const old = sourceFilter.value;
+    sourceFilter.setOptions([['', '全部'], ...sourceIPs.map(ip => [ip, ip])]);
+    sourceFilter.value = sourceIPs.includes(old) ? old : '';
+    renderRows();
+  };
+  const refresh = async () => {
+    if (busy || paused || !close.isInCurrentStack()) return;
+    busy = true;
+    try { applySnapshot(await getConnections()); }
     catch (_) { if (close.isCurrent() && !rows.querySelector('.zconn-card')) rows.replaceChildren(note('读取活动连接失败，请稍后重试。')); }
     finally { busy = false; }
   };
@@ -1483,7 +1490,20 @@ async function openDashboardConnections() {
   allTab.onclick = () => { tabMenu.hidden = !tabMenu.hidden; };
   document.addEventListener('pointerdown', closeTabMenuOutside, true);
   closeAllBtn.onclick = async () => { try { await controller.request('DELETE', '/connections'); uiToast('已关闭全部连接'); void refresh(); } catch (_) { uiToast('关闭全部连接失败'); } };
-  void refresh(); timer = setInterval(() => { if (!close.isCurrent()) { stop(); document.removeEventListener('pointerdown', closeTabMenuOutside, true); } else void refresh(); }, 2000);
+  connectionUnsubscribe = subscribeConnections(snapshot => {
+    connectionLastStreamAt = Date.now();
+    applySnapshot(snapshot);
+  });
+  // The WebSocket delivers the initial payload as well as live updates; the timer below
+  // only polls HTTP when that stream is unavailable.
+  timer = setInterval(() => {
+    if (!close.isInCurrentStack()) {
+      stop();
+      document.removeEventListener('pointerdown', closeTabMenuOutside, true);
+    } else if (!connectionLastStreamAt || Date.now() - connectionLastStreamAt > 3000) {
+      void refresh(); // fallback only while the /connections stream is unavailable/stale
+    }
+  }, 2000);
 }
 
 

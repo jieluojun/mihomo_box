@@ -4917,6 +4917,14 @@ function mountSheet(parent, title, children) {
     }
   };
   close.isCurrent = () => activeSheet === owner;
+  close.isInCurrentStack = () => {
+    let currentOwner = activeSheet;
+    while (currentOwner) {
+      if (currentOwner === owner) return true;
+      currentOwner = currentOwner.parent && currentOwner.parent.owner;
+    }
+    return false;
+  };
   owner.close = close; mask.onclick = close;
   return close;
 }
