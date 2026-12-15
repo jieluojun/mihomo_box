@@ -77,40 +77,41 @@ async function bridge(method, path, body, opts) {
 export const controller = createControllerClient({ connection, bridge, onEvent: (level, ...args) => uiLog(level, ...args) });
 export const getConfigs = () => controller.request('GET', '/configs');
 export const getConnections = () => controller.request('GET', '/connections', undefined, { timeout: 4000 });
-// Match Zashboard's live /traffic WebSocket stream; callers can keep REST polling as fallback.
+// Match Zashboard's driver: createClashWebSocket('/traffic') uses the
+// reconnectingwebsocket package, then debounces incoming samples by 100 ms.
 export function subscribeTraffic(onSample, onState = () => {}) {
   const cfg = connection();
-  if (!cfg || typeof WebSocket === 'undefined') return () => {};
-  let stopped = false, socket = null, retryTimer = 0, retryMs = 1000;
-  const connect = () => {
-    if (stopped) return;
-    try {
-      const url = new URL(cfg.url);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.pathname = '/traffic'; url.search = ''; url.hash = '';
-      url.searchParams.set('token', cfg.secret || '');
-      socket = new WebSocket(url.toString());
-      socket.onopen = () => { retryMs = 1000; onState(true); };
-      socket.onmessage = event => {
-        try {
-          const data = JSON.parse(String(event.data || ''));
-          if (Number.isFinite(Number(data.down)) && Number.isFinite(Number(data.up))) onSample(data);
-        } catch (_) {}
-      };
-      socket.onerror = () => { try { socket?.close(); } catch (_) {} };
-      socket.onclose = () => {
-        onState(false);
-        if (!stopped) { retryTimer = setTimeout(connect, retryMs); retryMs = Math.min(10000, retryMs * 2); }
-      };
-    } catch (_) {
-      onState(false);
-      if (!stopped) { retryTimer = setTimeout(connect, retryMs); retryMs = Math.min(10000, retryMs * 2); }
-    }
+  const ReconnectingWebSocket = window.ReconnectingWebSocket;
+  if (!cfg || typeof ReconnectingWebSocket !== 'function') return () => {};
+  const url = new URL(cfg.url);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.pathname = '/traffic'; url.search = ''; url.hash = '';
+  url.searchParams.set('token', cfg.secret || '');
+  const socket = new ReconnectingWebSocket(url.toString());
+  let messageTimer = 0, pendingEvent = null, closed = false;
+  socket.onconnecting = () => onState(false);
+  socket.onopen = () => onState(true);
+  socket.onclose = () => onState(false);
+  socket.onmessage = event => {
+    pendingEvent = event;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => {
+      messageTimer = 0;
+      const current = pendingEvent;
+      pendingEvent = null;
+      if (closed || !current) return;
+      try {
+        const data = JSON.parse(String(current.data || ''));
+        if (Number.isFinite(Number(data.down)) && Number.isFinite(Number(data.up))) onSample(data);
+      } catch (_) {}
+    }, 100);
   };
-  connect();
   return () => {
-    stopped = true; clearTimeout(retryTimer);
-    if (socket) { socket.onclose = null; socket.close(); }
+    closed = true;
+    clearTimeout(messageTimer);
+    pendingEvent = null;
+    socket.onconnecting = socket.onopen = socket.onclose = socket.onmessage = null;
+    socket.close();
     onState(false);
   };
 }
