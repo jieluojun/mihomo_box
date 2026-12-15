@@ -1142,7 +1142,21 @@ button.xp:active, button.card:active { transform: scale(.985); }
 /* Connection list data arrives asynchronously; reserve the final panel height before the
    first snapshot so the loading placeholder cannot open as a short sheet and then jump tall. */
 .sheet:has(.dashboard-connection-list) {
+  /* Keep the sheet top below the system status/navigation bars while matching the
+     available viewport height. The close footer remains fixed at the bottom. */
   height: min(86dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
+}
+/* The connection list scrolls inside the sheet; hide only its scrollbar chrome. */
+.sheet:has(.dashboard-connection-list) .sheet-content,
+.sheet:has(.dashboard-connection-list) .dashboard-connection-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sheet:has(.dashboard-connection-list) .sheet-content::-webkit-scrollbar,
+.sheet:has(.dashboard-connection-list) .dashboard-connection-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 /* Child sheets reuse the same fixed panel; only swap content and keep the parent box still.
    Replaying the whole-sheet entrance animation here causes a visible mid-transition hitch. */
