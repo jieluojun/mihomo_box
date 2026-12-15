@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
@@ -4022,7 +4022,7 @@ function coreManagementCard() {
     toolsCoreOpen = !!open;
     head.style.marginBottom = toolsCoreOpen ? '' : '0';
     syncToggleBtn(toggleBtn, toolsCoreOpen);
-    animateCollapseBody(body, toolsCoreOpen, () => {
+    animateDynamicCollapseBody(body, toolsCoreOpen, () => {
       const content = body._collapseInner || body;
       if (toolsCoreOpen && !content.childElementCount) renderCore(content);
     });
@@ -4084,9 +4084,9 @@ function renderTools(el) {
     if (toolsAnchorOpen) {
       // 先让按钮反馈落帧，再扫描 YAML 并从当前高度动画展开。
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (toolsAnchorOpen) animateCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
+        if (toolsAnchorOpen) animateDynamicCollapseBody(anchorBody, true, () => renderKeepScroll(renderAnchorBody));
       }));
-    } else animateCollapseBody(anchorBody, false);
+    } else animateDynamicCollapseBody(anchorBody, false);
   };
   bindCollapsibleCard(anchorCard, anchorHead, anchorBody, anchorToggleBtn, () => setAnchorOpen(!toolsAnchorOpen));
   const renderAnchorBody = () => {
@@ -4112,7 +4112,7 @@ function renderTools(el) {
     // 只更新源码/锚点区域，不销毁 textarea 或整页 DOM，避免丢焦点/滚动位置。
     const afterOp = () => {
       syncToolsDraft();
-      if (toolsAnchorOpen && anchorBody.isConnected) animateCollapseBody(anchorBody, true);
+      if (toolsAnchorOpen && anchorBody.isConnected) animateDynamicCollapseBody(anchorBody, true);
     };
     // 取锚点定义所在的整块（定义行 + 所有缩进更深的子行；序列项从 '- ' 那行起算）
     const blockRange = (txt, ln, name = null) => {
@@ -4892,11 +4892,12 @@ function renderTools(el) {
       syncToggleBtn(toggle, !!open);
       if (open) {
         stopLiveRefresh();
-        // 使用与代理提供商卡一致的实测高度 + 淡入淡出动画。
-        animateCollapseBody(body, true);
+        // 先立即挂载内容，再用内容驱动的折叠动画；磁盘读取完成后高度随内容自然变化，
+        // 不预先测量占位高度，避免异步更新后裁切。
+        animateDynamicCollapseBody(body, true);
         void loadLatest().finally(() => { if (isOpen()) startLiveRefresh(); });
       } else {
-        animateCollapseBody(body, false);
+        animateDynamicCollapseBody(body, false);
         stopLiveRefresh();
       }
     };
@@ -5406,7 +5407,7 @@ function webAccessCard() {
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {
     toolsWebOpen = !!v;
-    if (c.isConnected) animateCollapseBody(webBody, toolsWebOpen);
+    if (c.isConnected) animateDynamicCollapseBody(webBody, toolsWebOpen);
     else webBody.hidden = !toolsWebOpen;
     webHead.style.marginBottom = toolsWebOpen ? '' : '0';
     if (webToggleBtn) syncToggleBtn(webToggleBtn, toolsWebOpen);
@@ -5711,7 +5712,7 @@ function netMatchCard() {
       (toggleBtn = cardToggle(toolsNetMatchOpen, () => setOpen(!toolsNetMatchOpen)))));
   const setOpen = (v) => {
     toolsNetMatchOpen = !!v;
-    if (c.isConnected) animateCollapseBody(body, toolsNetMatchOpen);
+    if (c.isConnected) animateDynamicCollapseBody(body, toolsNetMatchOpen);
     else body.hidden = !toolsNetMatchOpen;
     head.style.marginBottom = toolsNetMatchOpen ? '' : '0';
     if (toggleBtn) syncToggleBtn(toggleBtn, toolsNetMatchOpen);
