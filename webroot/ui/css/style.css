@@ -1144,7 +1144,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .sheet:has(.dashboard-connection-list) {
   /* Keep the sheet top below the system status/navigation bars while matching the
      available viewport height. The close footer remains fixed at the bottom. */
-  height: min(86dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
+  height: min(96dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
 }
 /* The connection list scrolls inside the sheet; hide only its scrollbar chrome. */
 .sheet:has(.dashboard-connection-list) .sheet-content,
