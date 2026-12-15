@@ -379,9 +379,9 @@ const strip = (src) => {
   ok(idxUse > idxCard, 'renderTools 里应调用 coreManagementCard()');
   const idxAnchor = app.indexOf('el.append(anchorCard);');
   ok(idxAnchor > idxUse, '资源管理卡应排在锚点管理卡之前');
-  ok(/animateDynamicCollapseBody\(body, toolsCoreOpen/.test(app.slice(idxCard, idxCard + 1500)), '资源管理卡以内容驱动方式展开 / 收起');
+  ok(/animateCollapseBody\(body, toolsCoreOpen/.test(app.slice(idxCard, idxCard + 1500)), '资源管理卡使用实测高度淡入淡出展开 / 收起');
   ok(app.includes("h3', { text: '锚点管理' })"), '锚点卡片名恢复为锚点管理');
-  ok(app.includes('const afterOp = () => {') && app.includes('if (toolsAnchorOpen && anchorBody.isConnected) animateDynamicCollapseBody(anchorBody, true);'), '锚点增删后由内容驱动卡体高度，避免固定高度导致留白或裁切');
+  ok(app.includes('const afterOp = () => {') && app.includes('if (toolsAnchorOpen && anchorBody.isConnected) animateCollapseBody(anchorBody, true);'), '锚点增删后按实测高度更新卡体');
   ok(app.includes("h3', { text: '面板服务' })"), '面板服务卡片名恢复为面板服务');
   ok(app.includes("h3', { text: '资源管理' })"), '资源管理卡片名恢复为资源管理');
   ok(app.includes('mod-settings-apn-status') && read(path.join(UI, 'css/style.css')).includes('.mod-settings-apn-status { min-height: 2.8em; }'), '模块设置预留 APN 状态两行高度，避免读取完成后弹层二次扩展');
@@ -389,16 +389,16 @@ const strip = (src) => {
     ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
   }
   ok(app.includes('void loadLatest().finally(() => {') && app.includes('if (open) {') && app.includes('startLiveRefresh();') && app.includes('stopLiveRefresh();'), '工具数据卡展开后刷新最新内容并在展开期间自动轮询');
-  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('animateDynamicCollapseBody(body, true);') && app.includes('void loadLatest().finally(() => {') && app.includes('先立即挂载内容，再用内容驱动的折叠动画'), '工具卡片使用内容驱动展开，异步内容变化时自然适应高度');
-  ok((app.match(/animateDynamicCollapseBody\(/g) || []).length >= 6, '工具页动态内容卡片统一使用内容驱动折叠，规避测量动画高度失准');
+  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('animateCollapseBody(body, true);') && app.includes('void loadLatest().finally(() => {') && app.includes('与代理提供商卡一致的实测高度 + 淡入淡出动画'), '工具卡片使用与提供商卡一致的实测高度展开动画');
+  ok((app.match(/animateCollapseBody\(/g) || []).length >= 7 && !app.includes('animateDynamicCollapseBody'), '工具页所有折叠卡统一使用实测高度淡入淡出动画');
   ok((app.match(/justify-content:flex-end/g) || []).length >= 2, '操作耗时与界面日志操作按钮靠右对齐');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
   ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
-  ok(app.includes('animateDynamicCollapseBody'), '工具页折叠卡共用内容驱动展开动画');
+  ok(app.includes('animateCollapseBody'), '工具页折叠卡共用实测高度淡入淡出动画');
   for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
-    ok(app.includes(`animateDynamicCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入内容驱动展开动画`);
+    ok(app.includes(`animateCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入统一展开动画`);
   }
   ok(!app.includes("el.append(groupTitle('锚点管理"), '锚点卡前不再重复显示分组标题');
   ok(!app.includes("el.append(groupTitle('面板服务"), '面板服务卡前不再重复显示分组标题');
