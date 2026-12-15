@@ -1207,7 +1207,9 @@ async function openDashboardConnections() {
   });
   const collapsedGroups = new Set();
   const mkButton = (cls, label, path) => h('button', { type: 'button', class: `zconn-icon-btn ${cls || ''}`, title: label, 'aria-label': label, html: icon(path) });
-  const sortBtn = mkButton('', '切换排序方向', '<path d="M4 7h16M7 12h13m-10 5h10"/><path d="m4 16 3 3 3-3"/>');
+  const sortDownPath = '<path d="M3 4.5h14.25M3 9h9.75M3 13.5h9.75m4.5-4.5v12m0 0-3.75-3.75M17.25 21 21 17.25"/>';
+  const sortUpPath = '<path d="M3 4.5h14.25M3 9h9.75M3 13.5h5.25m5.25-.75L17.25 9m0 0L21 12.75M17.25 9v12"/>';
+  const sortBtn = mkButton('', '切换排序方向', descending ? sortDownPath : sortUpPath);
   const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
   const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
   const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
@@ -1381,7 +1383,11 @@ async function openDashboardConnections() {
   };
   search.oninput = renderRows; sourceFilter.onchange = renderRows; sort.onchange = renderRows;
   clear.onclick = () => { search.value = ''; renderRows(); search.focus(); };
-  sortBtn.onclick = () => { descending = !descending; sortBtn.classList.toggle('selected', !descending); renderRows(); };
+  sortBtn.onclick = () => {
+    descending = !descending;
+    sortBtn.innerHTML = icon(descending ? sortDownPath : sortUpPath);
+    renderRows();
+  };
   groupsBtn.onclick = () => {
     const labels = [...new Set(connections.map(c => { const m=c.metadata||{}; return groupBy==='host'?(m.host||m.destinationIP||'未知目标'):groupBy==='inbound'?connectionInboundLabel(m):(c.rule||'无规则'); }))];
     const ids = labels.map(label => `${groupBy}:${label}`);
