@@ -180,6 +180,15 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/netFails = 0; netNextAt = 0;/.test(src), '成功后应清空退避，立刻回到常态频率');
   ok(/if \(netNextAt && Date\.now\(\) < netNextAt\) return;/.test(src),
     'tick 应按 netNextAt 跳过，而不是按 netFails 永久退出');
+  const apiSrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/mihomo-api.js'), 'utf8');
+  ok(apiSrc.includes('new ReconnectingWebSocket(url.toString())')
+    && apiSrc.includes('socket.onconnecting = () => onState(false)')
+    && apiSrc.includes('socket.onmessage = event =>'), '实时流量连接使用 Zashboard 同款 ReconnectingWebSocket 生命周期');
+  ok(!src.includes('lastTrafficPushAt') && !src.includes('TRAFFIC_STREAM_STALE_MS')
+    && !src.includes('netResumeHandler'), '不保留上次“推送超时检测 + 前台强制补采”修复路径');
+  const html = fs.readFileSync(path.join(ROOT, 'webroot/ui/index.html'), 'utf8');
+  ok(html.indexOf('js/vendor/reconnecting-websocket.js') >= 0
+    && html.indexOf('js/vendor/reconnecting-websocket.js') < html.lastIndexOf('<script type="module" src="js/app.js'), '先加载 ReconnectingWebSocket UMD，再启动 app 模块');
 }
 
 // ---------- ⑥ 采样序列在切页 / 重启后要有重置口 ----------
