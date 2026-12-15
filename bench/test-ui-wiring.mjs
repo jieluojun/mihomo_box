@@ -383,6 +383,9 @@ const strip = (src) => {
   ok(uiCss.includes('.sheet:has(.dashboard-connection-list)')
     && uiCss.includes('height: min(96dvh, calc(100dvh - var(--kb-h'),
     '活动连接弹窗初始空态就预留最终高度，等待首个连接快照时不应二次扩张');
+  ok(!/\.dashboard-connection-list\s*\{[^}]*max-height/.test(uiCss)
+    && !/\.dashboard-connection-list\s*\{[^}]*overflow:\s*auto/.test(uiCss),
+    '活动连接弹窗列表不应另设嵌套滚动区域，以免长弹层底部留下空洞');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
