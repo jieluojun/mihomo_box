@@ -1082,6 +1082,9 @@ let netBaseline = null;    // { ms, rx, tx }：上一次采样，随 net-speed �
 let netTimer = null;
 let trafficUnsubscribe = null;
 let trafficStreamConnected = false;
+let lastTrafficPushAt = 0;
+let netResumeHandler = null;
+const TRAFFIC_STREAM_STALE_MS = 5000;
 
 // 把 bps 格式化成「数字 + 单位」（B/s / KB/s / MB/s）——示范站用 MB/s，这里按量级自动切。
 function fmtBps(n) {
@@ -1511,7 +1514,9 @@ const NET_BACKOFF_MS = () => Math.min(30000, NET_POLL_MS * Math.pow(2, Math.min(
 function startNetLoop() {
   if (netTimer || DEMO) return;
   trafficStreamConnected = false;
+  lastTrafficPushAt = 0;
   trafficUnsubscribe = subscribeTraffic(sample => {
+    lastTrafficPushAt = Date.now();
     const rx = Math.max(0, Number(sample.down) || 0), tx = Math.max(0, Number(sample.up) || 0);
     netSamples.push(rx);
     if (netSamples.length > 24) netSamples.shift();
@@ -1525,9 +1530,12 @@ function startNetLoop() {
     if (panelForeground || current !== 'page-dashboard'
       || document.visibilityState !== 'visible' || userScrollingOrEditing()) return;
     if (netNextAt && Date.now() < netNextAt) return;
-    // Zashboard-style /traffic push is the primary path. Keep the existing sampler
-    // only as a fallback while the WebSocket is unavailable; it also refreshes counts.
-    const n = trafficStreamConnected ? lastNet : await fetchNetSpeedOnce();
+    // A half-open WebSocket can stay `open` after Android suspends the WebView,
+    // without delivering onclose. Treat a silent stream as disconnected and resume
+    // the controller/shell sampler until a fresh push arrives.
+    const streamFresh = trafficStreamConnected && lastTrafficPushAt > 0
+      && Date.now() - lastTrafficPushAt <= TRAFFIC_STREAM_STALE_MS;
+    const n = streamFresh ? lastNet : await fetchNetSpeedOnce();
     // 连接数：只在控制器可用时取，失败静默（那块 tag 就显示「—」，不写 0 骗人）。
     // 与速度同频但互不阻塞：一次 /connections 在本地是毫秒级，走桥时也只是一次小请求。
     if (current === 'page-dashboard' && Number(state.status?.running)) {
@@ -1541,12 +1549,26 @@ function startNetLoop() {
     }
   };
   netTimer = setInterval(tick, NET_POLL_MS);
+  netResumeHandler = () => {
+    if (document.visibilityState !== 'visible') return;
+    // Do not wait for a throttled interval after returning from the background.
+    netNextAt = 0;
+    void tick();
+  };
+  document.addEventListener('visibilitychange', netResumeHandler);
+  window.addEventListener('focus', netResumeHandler);
   void tick();
 }
 function stopNetLoop() {
   if (netTimer) { clearInterval(netTimer); netTimer = null; }
+  if (netResumeHandler) {
+    document.removeEventListener('visibilitychange', netResumeHandler);
+    window.removeEventListener('focus', netResumeHandler);
+    netResumeHandler = null;
+  }
   if (trafficUnsubscribe) { trafficUnsubscribe(); trafficUnsubscribe = null; }
   trafficStreamConnected = false;
+  lastTrafficPushAt = 0;
 }
 
 let modeRequestId = 0;

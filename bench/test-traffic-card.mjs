@@ -180,6 +180,14 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/netFails = 0; netNextAt = 0;/.test(src), '成功后应清空退避，立刻回到常态频率');
   ok(/if \(netNextAt && Date\.now\(\) < netNextAt\) return;/.test(src),
     'tick 应按 netNextAt 跳过，而不是按 netFails 永久退出');
+  ok(src.includes('const TRAFFIC_STREAM_STALE_MS = 5000;')
+    && src.includes('lastTrafficPushAt = Date.now();')
+    && src.includes('const streamFresh = trafficStreamConnected && lastTrafficPushAt > 0')
+    && src.includes('Date.now() - lastTrafficPushAt <= TRAFFIC_STREAM_STALE_MS'),
+    'WebSocket 假在线但长时间无推送时应切回实际采样，避免卡片冻结');
+  ok(src.includes("document.addEventListener('visibilitychange', netResumeHandler)")
+    && src.includes("window.addEventListener('focus', netResumeHandler)")
+    && src.includes('netNextAt = 0;'), '回到前台时立即解除退避并补采一次流量');
 }
 
 // ---------- ⑥ 采样序列在切页 / 重启后要有重置口 ----------
