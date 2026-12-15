@@ -372,6 +372,10 @@ const strip = (src) => {
     && app.includes('updateConnectionRates(latest)'), '使用推送更新连接速度，断流时才回退 HTTP 轮询');
   ok(coreSource.includes('close.isInCurrentStack = () =>') && app.includes('close.isInCurrentStack()'),
     '连接详情子弹层打开时保持数据流，完整关闭连接面板后才清理');
+  ok(coreSource.includes('height: sheet.getBoundingClientRect().height')
+    && coreSource.includes('sheet.style.height = parent ? `${parent.height}px` :')
+    && coreSource.includes('sheet.style.height = parent.heightStyle ||'),
+    '嵌套弹窗切换内容时锁定父层高度，避免内容高度重算造成中途卡顿');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")

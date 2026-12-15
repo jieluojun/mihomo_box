@@ -4861,12 +4861,14 @@ export function openSheet(title, ...children) {
 export function openChildSheet(title, ...children) {
   let parent = null;
   if (activeSheet && !document.getElementById('sheet').hidden) {
+    const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent'), footer = document.getElementById('sheetFooter');
     parent = {
       owner: activeSheet,
       content: Array.from(content.childNodes || content.children),
       footer: Array.from(footer.childNodes || footer.children),
       footerHidden: footer.hidden, top: content.scrollTop || 0,
+      height: sheet.getBoundingClientRect().height, heightStyle: sheet.style.height,
     };
   }
   return mountSheet(parent, title, children);
@@ -4876,6 +4878,9 @@ function mountSheet(parent, title, children) {
   const sheet = document.getElementById('sheet');
   const content = document.getElementById('sheetContent');
   const footer = document.getElementById('sheetFooter');
+  // Keep nested sheets at the parent's measured height while swapping content; otherwise
+  // intrinsic content height changes mid-entry and the panel visibly jumps/stalls.
+  sheet.style.height = parent ? `${parent.height}px` : '';
   const owner = { parent };
   activeSheet = owner;
   clearEl(content);
@@ -4908,11 +4913,12 @@ function mountSheet(parent, title, children) {
       clearEl(content); content.append(...parent.content);
       clearSheetFooter(); footer.append(...parent.footer); footer.hidden = parent.footerHidden;
       content.scrollTop = parent.top;
+      sheet.style.height = parent.heightStyle || '';
       activeSheet = parent.owner; mask.onclick = parent.owner.close;
     } else {
       // 收起前清零（还在显示状态，赋值有效）：滚动位置属于本次弹层，不带给下一个弹层。
       resetTop();
-      mask.hidden = true; sheet.hidden = true; clearSheetFooter(); activeSheet = null;
+      mask.hidden = true; sheet.hidden = true; sheet.style.height = ''; clearSheetFooter(); activeSheet = null;
       if (sheet._grabReset) sheet._grabReset();
     }
   };
@@ -4962,6 +4968,7 @@ export function closeSheet() {
   document.getElementById('sheetMask').hidden = true;
   const sheet = document.getElementById('sheet');
   sheet.hidden = true;
+  sheet.style.height = '';
   clearSheetFooter();
   // 与 close() 一致：清掉拖动残留与手势状态，否则拖到一半被程序关掉，下次打开抓条可能按不动
   if (sheet._grabReset) sheet._grabReset();
