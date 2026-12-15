@@ -1139,6 +1139,11 @@ button.xp:active, button.card:active { transform: scale(.985); }
   display: flex; flex-direction: column;
 }
 @keyframes sheetUp { from { transform: translateY(24px); opacity: .6; } }
+/* Connection list data arrives asynchronously; reserve the final panel height before the
+   first snapshot so the loading placeholder cannot open as a short sheet and then jump tall. */
+.sheet:has(.dashboard-connection-list) {
+  height: min(86dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
+}
 /* Child sheets reuse the same fixed panel; only swap content and keep the parent box still.
    Replaying the whole-sheet entrance animation here causes a visible mid-transition hitch. */
 .sheet.sheet-child-view { animation: none !important; }

@@ -380,6 +380,9 @@ const strip = (src) => {
     && coreSource.includes('sheet._grabReset(!parent)')
     && uiCss.includes('.sheet.sheet-child-view { animation: none !important; }'),
     '嵌套弹窗不应重播父弹窗的整体入场动画');
+  ok(uiCss.includes('.sheet:has(.dashboard-connection-list)')
+    && uiCss.includes('height: min(86dvh, calc(100dvh - var(--kb-h'),
+    '活动连接弹窗初始空态就预留最终高度，等待首个连接快照时不应二次扩张');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
