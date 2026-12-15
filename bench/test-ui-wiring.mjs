@@ -357,8 +357,11 @@ const strip = (src) => {
     && app.includes('updateConnectionRates(latest);'),
     '按相邻 /connections 累计字节与时间差计算每条连接的实时下载/上传速度');
   ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
-    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
-    '连接详情页应随活动连接快照刷新速率，并在详情关闭后停止更新');
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected')
+    && app.includes('detailFlowRefs[2].textContent'),
+    '连接详情页应随活动连接快照定点刷新速率，并在详情关闭后停止更新');
+  ok(app.includes('if (rows.isConnected) renderRows();'),
+    '详情子弹层展开时不应后台重建已脱离页面的整张连接列表');
   const connectionApi = read(path.join(JS, 'mihomo-api.js'));
   const coreSource = read(path.join(JS, 'core.js'));
   ok(connectionApi.includes('export function subscribeConnections(onSnapshot')
@@ -369,6 +372,20 @@ const strip = (src) => {
     && app.includes('updateConnectionRates(latest)'), '使用推送更新连接速度，断流时才回退 HTTP 轮询');
   ok(coreSource.includes('close.isInCurrentStack = () =>') && app.includes('close.isInCurrentStack()'),
     '连接详情子弹层打开时保持数据流，完整关闭连接面板后才清理');
+  ok(coreSource.includes('height: sheet.getBoundingClientRect().height')
+    && coreSource.includes('sheet.style.height = parent ? `${parent.height}px` :')
+    && coreSource.includes('sheet.style.height = parent.heightStyle ||'),
+    '嵌套弹窗切换内容时锁定父层高度，避免内容高度重算造成中途卡顿');
+  ok(coreSource.includes('sheet.classList.add(\'sheet-child-view\')')
+    && coreSource.includes('sheet._grabReset(!parent)')
+    && uiCss.includes('.sheet.sheet-child-view { animation: none !important; }'),
+    '嵌套弹窗不应重播父弹窗的整体入场动画');
+  ok(uiCss.includes('.sheet:has(.dashboard-connection-list)')
+    && uiCss.includes('height: min(96dvh, calc(100dvh - var(--kb-h'),
+    '活动连接弹窗初始空态就预留最终高度，等待首个连接快照时不应二次扩张');
+  ok(!/\.dashboard-connection-list\s*\{[^}]*max-height/.test(uiCss)
+    && !/\.dashboard-connection-list\s*\{[^}]*overflow:\s*auto/.test(uiCss),
+    '活动连接弹窗列表不应另设嵌套滚动区域，以免长弹层底部留下空洞');
   ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
   ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
     && app.includes("pauseBtn.classList.remove('selected')")
