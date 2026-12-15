@@ -1386,7 +1386,6 @@ async function openDashboardConnections() {
   sortBtn.onclick = () => {
     descending = !descending;
     sortBtn.innerHTML = icon(descending ? sortDownPath : sortUpPath);
-    sortBtn.classList.toggle('selected', !descending);
     renderRows();
   };
   groupsBtn.onclick = () => {
