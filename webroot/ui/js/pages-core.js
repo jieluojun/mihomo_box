@@ -283,7 +283,10 @@ function progressSheet(opts) {
       closeBtn.style.display = '';
       clearInterval(timer);
       if (o.refresh) {
-        if (window.refreshStatus) await window.refreshStatus();
+        if (window.refreshStatus) {
+          if (o.refreshCore) await window.refreshStatus(false, false, null, true);
+          else await window.refreshStatus();
+        }
         if (!closeSheetFn.isCurrent()) return;
         if (o.refreshCore && window.refreshCoreManagement) window.refreshCoreManagement();
         else if (window.rerenderCurrent) window.rerenderCurrent();
