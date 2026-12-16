@@ -523,6 +523,10 @@ const strip = (src) => {
   ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
 }
 
+// Desktop sidebar navigation should start at the upper-left, not center vertically.
+ok(css.includes('flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;'),
+  '桌面端侧栏导航从左上方开始排列，不应在视口垂直居中');
+
 // ---------- 汇总 ----------
 if (fails.length) {
   console.error('ui-wiring regression: FAIL');
