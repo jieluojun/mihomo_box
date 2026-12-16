@@ -304,7 +304,9 @@ function syncHealthDots(page) {
     const name = dot.dataset.proxyHealthNode;
     const meta = nodeMeta(name, dict, providerIndexCache);
     const delay = delayValue(name, meta);
-    const nonNode = isBuiltinProxy(name, meta);
+    // DIRECT is a measurable outbound (same as Zashboard): keep its lamp grey only
+    // until a real result exists, then reflect the manual/API delay.
+    const nonNode = isBuiltinProxy(name, meta) && !isDirectProxy(name, meta);
     dot.classList.toggle('is-unknown', nonNode || !Number.isFinite(delay));
     dot.classList.toggle('is-fail', !nonNode && Number.isFinite(delay) && delay <= 0);
     dot.classList.toggle('is-ok', !nonNode && Number.isFinite(delay) && delay > 0);
@@ -1744,7 +1746,7 @@ function renderProxyData(el) {
       const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...visibleProxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        const nonNode = isBuiltinProxy(proxy?.name, proxy);
+        const nonNode = isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy);
         const status = nonNode || !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
         return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(proxy?.name || '') });
       }));
@@ -2105,7 +2107,7 @@ function groupCard(group, dict, pIndex) {
     const dots = previewNames.slice(0, 32).map(name => {
       const meta = nodeMeta(name, dict, pIndex);
       const delay = delayValue(name, meta);
-      const status = isBuiltinProxy(name, meta) || !Number.isFinite(delay) || delay < 0
+      const status = (isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)) || !Number.isFinite(delay) || delay < 0
         ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
       return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(name) });
     });
