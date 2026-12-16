@@ -2921,10 +2921,11 @@ function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest
       const uri = proxyConfigUri(resolved);
       const openReadonly = () => {
         const pre = h('pre', { class: 'logbox', text: resolved ? (yaml || JSON.stringify(resolved, null, 2)) : '当前选择的节点配置暂不可用', style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
+        let readonlyClose;
         const actions = h('div', { class: 'proxy-action-menu-actions' },
-          h('button', { class: 'btn block', text: '关闭', onclick: () => closeSheet() }),
+          h('button', { class: 'btn block', text: '关闭', onclick: () => readonlyClose() }),
           h('button', { class: 'btn block pri', text: '复制', onclick: async () => { await copyText(pre.textContent); uiToast('配置已复制'); } }));
-        openChildSheet('配置查看（只读）', pre, actions);
+        readonlyClose = openProxyActionSheet('配置查看（只读）', pre, actions);
       };
       submenu.replaceChildren(
         h('button', { class: 'proxy-action-menu-item', text: '生成二维码', disabled: !uri, onclick: () => {
