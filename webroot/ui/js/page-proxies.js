@@ -2921,7 +2921,10 @@ async function runProxySpeedTest() {
 
 async function runProxyConnectivityTest() {
   const targets = [
+    ['Baidu', 'https://www.baidu.com/'],
+    ['Cloudflare', 'https://www.cloudflare.com/cdn-cgi/trace'],
     ['Google', 'https://www.google.com/generate_204'],
+    ['GitHub', 'https://github.com/'],
     ['YouTube', 'https://www.youtube.com/generate_204'],
     ['Reddit', 'https://www.reddit.com/robots.txt'],
   ];
