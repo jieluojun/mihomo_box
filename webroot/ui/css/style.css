@@ -1993,7 +1993,19 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   display: flex; flex-direction: column;
   max-height: min(78dvh, 680px);
 }
-.proxy-modal .proxy-group-head { flex: none; }
+.proxy-modal .proxy-group-head {
+  flex: none;
+  /* The card leaves its compact .proxy-col CSS context when moved into the modal.
+     Reassert the full-width two-row template explicitly so the current-node row
+     cannot disappear when the first tap races initial layout. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "icon title actions" "icon now actions";
+}
+.proxy-modal .proxy-group-head.no-icon {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title actions" "now actions";
+}
+.proxy-modal .proxy-group-now { grid-area: now; display: flex; visibility: visible; }
 .proxy-modal .proxy-node-body {
   flex: 1 1 auto; min-height: 0; padding: 0;
   overscroll-behavior: contain;
