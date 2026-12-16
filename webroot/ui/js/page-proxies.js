@@ -2144,8 +2144,10 @@ function groupCard(group, dict, pIndex) {
     ev.preventDefault();
     ev.stopPropagation();
     const page = document.getElementById('page-proxies');
-    const dualMode = !!page?.querySelector('.proxy-groups')?.classList.contains('dual');
     const currentDict = liveData?.proxies || dict;
+    // PASS / REJECT / DIRECT 等内置出站策略不提供长按快捷操作。
+    if (isBuiltinProxy(group.name, nodeMeta(group.name, currentDict, providerIndexCache) || group)) return;
+    const dualMode = !!page?.querySelector('.proxy-groups')?.classList.contains('dual');
     const selectedName = String(currentDict?.[group.name]?.now || '');
     const selectedMeta = nodeMeta(selectedName, currentDict, providerIndexCache);
     if (!selectedName || !Array.isArray(selectedMeta?.all)) return;
@@ -2156,11 +2158,10 @@ function groupCard(group, dict, pIndex) {
     setOpenGroups([selectedName]);
     applyOpenGroups();
     if (!dualMode) requestAnimationFrame(() => {
-      // 单列跳转后把目标组放到固定底栏上方，而不是视口正中；底栏高度随安全区/屏幕变化测量。
-      const bottomNav = document.getElementById('tabbar');
-      const navHeight = bottomNav?.getBoundingClientRect().height || 0;
-      const desiredBottom = window.innerHeight - navHeight - 12;
-      const delta = target.getBoundingClientRect().bottom - desiredBottom;
+      // 单列跳转后把目标组放到顶部标题栏下方，而不是视口正中；栏高随安全区/副标题变化测量。
+      const topNav = document.getElementById('appbar');
+      const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;
+      const delta = target.getBoundingClientRect().top - desiredTop;
       if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
     });
   });
@@ -3240,6 +3241,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     oncontextmenu: staticOnly ? undefined : (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      if (builtin) return; // 内置出站策略不打开长按动作菜单，也不冒泡到父策略组
       const currentDict = liveData?.proxies || dict;
       const target = isGroup ? selectedLeafForGroup(name, currentDict, providerIndexCache)
         : { name, meta: nodeMeta(name, currentDict, providerIndexCache) || apiProxy };
