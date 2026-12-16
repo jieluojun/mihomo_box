@@ -2760,7 +2760,7 @@ function readSpeedTestPrefs() {
     const saved = JSON.parse(localStorage.getItem(SPEED_TEST_PREF_KEY) || '{}');
     return {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
-      provider: saved.provider === 'tencent' ? 'tencent' : 'cloudflare',
+      provider: ['truefilesize', 'cachefly', 'vultr'].includes(saved.provider) ? saved.provider : 'cloudflare',
       threads: Math.max(1, Math.min(32, Number(saved.threads) || 8)),
       limitMB: ['10', '25', '50', '100', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '25',
     };
@@ -2773,9 +2773,14 @@ function saveSpeedTestPrefs(prefs) {
 async function runProxySpeedTest() {
   const prefs = readSpeedTestPrefs();
   const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
-  const settings = h('div', { class: 'proxy-speed-settings', hidden: true });
+  const settings = h('div', { class: 'proxy-speed-settings' });
   const unit = selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']], prefs.unit, { title: '测速单位' });
-  const provider = selectCtl([['cloudflare', 'Cloudflare（海外）'], ['tencent', '腾讯 CDN（国内）']], prefs.provider, { title: '测速地址' });
+  const provider = selectCtl([
+    ['cloudflare', 'Cloudflare Edge'],
+    ['truefilesize', 'TrueFileSize CDN'],
+    ['cachefly', 'CacheFly CDN'],
+    ['vultr', 'Vultr CDN'],
+  ], prefs.provider, { title: '测速地址' });
   const threads = selectCtl(Array.from({ length: 32 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
   const limit = selectCtl([['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
   for (const select of [unit, provider, threads, limit]) {
@@ -2784,7 +2789,7 @@ async function runProxySpeedTest() {
   }
   const savePrefs = () => {
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
-    prefs.provider = provider.value === 'tencent' ? 'tencent' : 'cloudflare';
+    prefs.provider = ['truefilesize', 'cachefly', 'vultr'].includes(provider.value) ? provider.value : 'cloudflare';
     prefs.threads = Math.max(1, Math.min(32, Number(threads.value) || 1));
     prefs.limitMB = limit.value;
     saveSpeedTestPrefs(prefs);
@@ -2796,9 +2801,7 @@ async function runProxySpeedTest() {
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '下载量' }), limit),
   );
-  const gear = h('button', { type: 'button', class: 'proxy-speed-settings-btn', text: '⚙', title: '测速设置', 'aria-label': '测速设置',
-    onclick: () => { settings.hidden = !settings.hidden; } });
-  const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }), gear);
+  const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }));
   let controller = null;
   const start = h('button', { class: 'btn block pri', text: '开始测速' });
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
@@ -2812,9 +2815,13 @@ async function runProxySpeedTest() {
     controller = new AbortController();
     const currentController = controller;
     start.disabled = true; stop.disabled = false;
-    const speedProvider = prefs.provider === 'tencent'
-      ? { name: '腾讯 CDN（国内）', url: 'https://dldir1.qq.com/qqfile/qq/PCQQ9.7.17/QQ9.7.17.29225.exe', sized: false }
-      : { name: 'Cloudflare（海外）', url: 'https://speed.cloudflare.com/__down', sized: true };
+    const speedProviders = {
+      cloudflare: { name: 'Cloudflare Edge', url: 'https://speed.cloudflare.com/__down', sized: true },
+      truefilesize: { name: 'TrueFileSize CDN', url: 'https://cdn.truefilesize.com/test/test-100mb.bin', sized: false },
+      cachefly: { name: 'CacheFly CDN', url: 'https://cachefly.cachefly.net/100mb.test', sized: false },
+      vultr: { name: 'Vultr CDN', url: 'https://sgp-ping.vultr.com/vultr.com.100MB.bin', sized: false },
+    };
+    const speedProvider = speedProviders[prefs.provider] || speedProviders.cloudflare;
     result.textContent = `连接 ${speedProvider.name} · ${prefs.threads} 线程…`;
     const started = performance.now(); let bytes = 0; let lastPaint = 0;
     const targetBytes = prefs.limitMB === '0' ? Infinity : Number(prefs.limitMB) * 1024 * 1024;

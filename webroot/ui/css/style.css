@@ -2645,8 +2645,6 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-speed-panel { display:grid; gap:12px; }
 .proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .proxy-speed-heading h3 { margin:0; font-size:18px; font-weight:800; }
-.proxy-speed-settings-btn { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); font-size:20px; }
-.proxy-speed-settings-btn:active { transform:scale(.94); background:var(--fill-2, var(--fill)); }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
 .proxy-speed-setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
