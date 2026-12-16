@@ -271,7 +271,15 @@ printf '%s\n' "$$" > "$TMPDIR/pid" 2>/dev/null
 trap 'rm -rf "$TMPDIR"' 0
 # PIPE 必须捕获：客户端断开时回包管道断裂，shell 默认被 SIGPIPE 直杀，
 # EXIT trap 不会执行（OpenWrt 上 webui.cgi.* 目录叠加的主因之一）
-trap 'exit 1' HUP INT TERM PIPE
+_WEBUI_CHILD=''
+webui_abort_child() {
+  # 请求端断开（例如测速点击停止）时，不只退出 CGI 包装壳，
+  # 也终止正在执行的命令子进程，避免 curl 在后台遗留。
+  [ -n "$_WEBUI_CHILD" ] && kill "$_WEBUI_CHILD" 2>/dev/null
+  [ -n "$_WEBUI_CHILD" ] && wait "$_WEBUI_CHILD" 2>/dev/null
+  exit 1
+}
+trap 'webui_abort_child' HUP INT TERM PIPE
 webui_sweep_stale
 # 逐字节读（dd bs=1）在保存大 config.yaml 时是几十万次系统调用，慢到能被
 # 当成超时；head -c 一次读完。极简环境没有 head 时再退回 dd。
@@ -293,8 +301,11 @@ rm -f "$TMP.b64"
 # ---------- 执行 ----------
 # 以脚本文件方式执行，命令长度只受磁盘限制，不再受 argv 上限约束
 cd / 2>/dev/null
-sh "$TMP.cmd" > "$TMP.out" 2> "$TMP.err"
+sh "$TMP.cmd" > "$TMP.out" 2> "$TMP.err" &
+_WEBUI_CHILD=$!
+wait "$_WEBUI_CHILD"
 RC=$?
+_WEBUI_CHILD=''
 json_out "$RC" "$TMP.out" "$TMP.err"
 rm -f "$TMP.cmd" "$TMP.out" "$TMP.err"
 exit 0

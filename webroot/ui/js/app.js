@@ -999,7 +999,24 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // ============================================================
 
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
+let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
+function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
+function formatEgressDetail(info) {
+  const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
+  return `${place || '—'}${info && info.ip ? ` (${displayEgressIp(info.ip)})` : ''}`;
+}
+function syncEgressHideButton() {
+  const button = document.querySelector('#page-dashboard .egress-hide-ip');
+  if (!button) return;
+  button.setAttribute('aria-pressed', String(egressHideIp));
+  button.setAttribute('aria-label', egressHideIp ? '显示 IP' : '隐藏 IP');
+  button.title = egressHideIp ? '显示 IP' : '隐藏 IP';
+  button.dataset.hiddenIp = egressHideIp ? 'true' : 'false';
+  button.innerHTML = egressHideIp
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3 21 21"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+}
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', () => {
   egressNeedsRefresh = true;
@@ -1054,11 +1071,9 @@ function paintDashboardEgress(pair) {
     if (!row) continue;
     const info = pair && pair[key];
     if (!info) continue; // a slower parallel source has not completed yet
-    const ip = row.querySelector('.egress-ip');
     const detail = row.querySelector('.egress-detail');
-    ip.textContent = info && info.ip ? info.ip : '检测失败';
-    ip.classList.toggle('pending', !(info && info.ip));
-    detail.querySelector('.marquee-text').textContent = [info && info.isp, info && info.region].filter(Boolean).join(' ') || '—';
+    detail.querySelector('.marquee-text').textContent = formatEgressDetail(info);
+    detail.classList.toggle('pending', !(info && (info.ip || info.region || info.isp)));
     observeMarqueeText(detail);
   }
 }
@@ -2746,13 +2761,12 @@ function closeExternalPanel(fromPop = false) {
   finish();
   return true;
 }
-function openExternalPanel(st) {
+function openEmbeddedExternalUrl(url, title = '外部面板') {
   // 已开着就只换内容、沿用原来那条历史：不能 back() 再 pushState ——
   // back() 是异步的，会在新层弹出之后才到，popstate 里把刚开的新层一起关掉。
   const prev = teardownExternalPanel();
   if (!prev) panelScrollY0 = window.scrollY || 0;   // 换层（prev 存在）时沿用最初那次的位置
-  const url = externalPanelUrl(st);
-  const frame = h('iframe', { class: 'pembed-frame', src: url, title: '外部面板' });
+  const frame = h('iframe', { class: 'pembed-frame', src: url, title });
   // 内嵌被拦/面板没下载/内核没跑时 iframe 只会白着：8 秒没 load 就把出路说出来
   const hint = h('div', { class: 'pembed-hint', hidden: true },
     h('span', { text: '面板一直没出来？多半是内核未运行、外部面板尚未下载，或 WebView 拦了内嵌。' }),
@@ -2858,6 +2872,16 @@ function openExternalPanel(st) {
   suspendPanelWork();
   markPanelOpenClass(self);
 }
+function openExternalPanel(st) {
+  openEmbeddedExternalUrl(externalPanelUrl(st), '外部面板');
+}
+// 代理纯净度报告等外部页面复用主页外部面板的全屏内嵌、返回历史与关闭动画。
+window.addEventListener('mihomo-open-external-url', (event) => {
+  const url = event.detail && event.detail.url;
+  if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+    openEmbeddedExternalUrl(url, String(event.detail.title || '外部页面'));
+  }
+});
 // Selection card: valid unsaved replacements show their target mode, explicitly
 // marked as a draft. Confirmed backend mode still wins when the draft is clean.
 // The hero statistic above remains connection metadata ONLY.
@@ -3324,12 +3348,19 @@ function renderDashboard(el) {
     const makeRow = (key, label) => {
       const info = cachedPair && cachedPair[key];
       return h('div', { class: 'egress-row', dataset: { egress: key } },
-        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
-          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
+        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label })),
         h('div', { class: 'egress-detail-line' },
-          marqueeText([info?.isp, info?.region].filter(Boolean).join(' ') || '—', 'egress-detail')));
+          marqueeText(info ? formatEgressDetail(info) : '正在获取…', 'egress-detail' + (!info ? ' pending' : ''))));
     };
-    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
+    const hideIpBtn = h('button', { type: 'button', class: 'egress-action egress-hide-ip', 'aria-label': '隐藏 IP', title: '隐藏 IP',
+      html: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg>' });
+    hideIpBtn.addEventListener('click', () => {
+      egressHideIp = !egressHideIp;
+      saveState('dashboard-egress-hide-ip', egressHideIp);
+      syncEgressHideButton();
+      if (lastEgress) paintDashboardEgress(lastEgress);
+    });
+    const rf = h('button', { type: 'button', class: 'egress-action rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
     rf.addEventListener('click', async () => {
       if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
@@ -3341,7 +3372,8 @@ function renderDashboard(el) {
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
-      rf));
+      h('div', { class: 'egress-actions' }, hideIpBtn, rf)));
+    syncEgressHideButton();
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
     if (running && !DEMO) setTimeout(() => {
       if (exitIpCard.isConnected) void refreshDashboardEgress();
@@ -3497,6 +3529,8 @@ function renderDashboard(el) {
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
   // 取不到元素的问题不存在。
   el.append(hero, exitIpCard, trafficCard, modeCard);
+  // The egress controls are created while detached; synchronize only after insertion.
+  syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
   // 这样首次采样被页面切换/滚动让路时不会露出初始化的 0.00 假数据。
   paintTrafficCard(trafficRefs);

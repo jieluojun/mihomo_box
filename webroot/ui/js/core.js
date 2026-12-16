@@ -35,7 +35,7 @@ export const state = {
 // ---------------- Shell 桥 ----------------
 export async function shell(cmd, opts = {}) {
   try {
-    const r = await exec(cmd, { cwd: '/', timeout: opts.timeout });
+    const r = await exec(cmd, { cwd: '/', timeout: opts.timeout, signal: opts.signal });
     return r;
   } catch (e) {
     return { errno: -1, stdout: '', stderr: String(e) };
@@ -4911,6 +4911,10 @@ function mountSheet(parent, title, children) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetTop);
   const close = () => {
     if (activeSheet !== owner) return;   // 旧按钮/旧异步回调不能关掉后来打开的弹层
+    // 弹层被抓条、遮罩或键盘关闭时统一触发清理；不能只依赖面板内的关闭按钮。
+    if (typeof close.onClose === 'function') {
+      try { close.onClose(); } catch (_) { /* 清理回调失败不应阻止弹层关闭 */ }
+    }
     if (parent) {
       clearEl(content); content.append(...parent.content);
       clearSheetFooter(); footer.append(...parent.footer); footer.hidden = parent.footerHidden;
@@ -5048,8 +5052,9 @@ export function enableSheetGrab(panel, mask, close) {
     pressedGrabber = null;
   };
   panel.addEventListener('pointerdown', e => {
-    const grabber = e.target?.closest?.('.sheet-grabber');
-    if (!grabber || !panel.contains(grabber)) return;
+    let grabber = e.target?.closest?.('.sheet-grabber');
+    if (!grabber && panel.classList.contains('sel-pop') && inGrabZone(e.clientY, e.clientX)) grabber = panel;
+    if (!grabber || (grabber !== panel && !panel.contains(grabber))) return;
     clearGrabberPress();
     pressedGrabber = grabber;
     pressedGrabber.classList.add('grab-pressed');
@@ -5459,6 +5464,14 @@ export function selectCtl(options, current, opts = {}) {
       const row = h('div', { class: `opt ${on ? 'on' : ''}` },
         h('span', { class: 'radio' }),
         h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: l })));
+      if (typeof opts.optionActions === 'function') {
+        const actions = opts.optionActions(v, l);
+        if (actions && actions.length) {
+          const actionBox = h('div', { class: 'selctl-option-actions' }, ...actions);
+          actionBox.addEventListener('click', event => event.stopPropagation());
+          row.append(actionBox);
+        }
+      }
       row.onclick = () => {
         if (String(v) !== cur) {
           cur = String(v);
@@ -5469,7 +5482,10 @@ export function selectCtl(options, current, opts = {}) {
       };
       return row;
     });
-    const closeFn = openSelPop(opts.title || '请选择', h('div', { class: 'optlist' }, ...rows));
+    const popupHeader = typeof opts.popupAction === 'function'
+      ? h('div', { class: 'selctl-popup-header' }, h('h3', { text: opts.title || '请选择' }), opts.popupAction())
+      : null;
+    const closeFn = openSelPop(popupHeader ? '' : (opts.title || '请选择'), popupHeader, h('div', { class: 'optlist' }, ...rows));
   };
   Object.defineProperty(btn, 'value', {
     get: () => cur,

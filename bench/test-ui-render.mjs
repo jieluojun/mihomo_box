@@ -354,9 +354,10 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
   ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)
     && /@keyframes egress-refresh-spin/.test(css), '出口 IP 刷新图标应使用可重复旋转动画');
   ok(/\.egress-ip-card \.egress-label[^}]*font-size:\s*15px/.test(css)
-    && /\.egress-ip-card \.egress-ip\s*\{[^}]*font-size:\s*15px/.test(css),
-    '国内/国外 IP 与中文出口标签应同为 15px');
-  ok(/\.egress-ip-card \.egress-rows[^}]*gap:\s*0/.test(css), '国内出口与国外出口之间不留间距');
+    && /\.egress-ip-card \.egress-detail\s*\{[^}]*font-size:\s*13px/.test(css)
+    && !/\.egress-ip-card \.egress-detail\s*\{[^}]*background:\s*var\(--fill\)/.test(css),
+    '出口标签、地区/运营商/IP 信息分层显示且详情不再使用胶囊背景');
+  ok(/\.egress-ip-card \.egress-rows[^}]*gap:\s*8px/.test(css), '国内出口与国外出口之间保持清晰行距');
   ok(/\.egress-ip-card \.egress-layout[^}]*min-height:\s*0/.test(css)
     && qa('#page-dashboard .egress-ip-card.std-h').length === 1
     && qa('#page-dashboard .card.std-h').length === 2,

@@ -800,16 +800,23 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .rf svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rf:active { color: var(--accent); }
 
-/* 国内 / 国外出口 IP：上下两行呈现 IP 与运营商，刷新钮垂直居中靠右 */
-.egress-ip-card .egress-layout { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 0; }
-.egress-ip-card .egress-rows { min-width: 0; display: grid; gap: 0; }
-.egress-ip-card .egress-row { min-width: 0; display: grid; gap: 3px; }
+/* 出口 IP：国内/国外各两行，操作按钮与国内出口标题同行。 */
+.egress-ip-card .egress-layout { position:relative; display:block; min-height:0; }
+.egress-ip-card .egress-rows { width:100%; min-width:0; display:grid; gap:8px; }
+.egress-ip-card .egress-row { min-width:0; display:grid; gap:2px; }
 .egress-ip-card .egress-ip-line,
-.egress-ip-card .egress-detail-line { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
-.egress-ip-card .egress-label { flex: none; color: var(--text-2); font-size: 15px; font-weight: 650; white-space: nowrap; }
-.egress-ip-card .egress-ip { min-width: 0; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.egress-ip-card .egress-ip.pending { color: var(--text-3); font-size: 15px; font-weight: 500; }
-.egress-ip-card .egress-detail { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 1.35; }
+.egress-ip-card .egress-detail-line { min-width:0; display:flex; align-items:baseline; gap:8px; }
+.egress-ip-card .egress-label { flex:none; color:var(--text-2); font-size:15px; font-weight:650; white-space:nowrap; }
+.egress-ip-card .egress-detail { min-width:0; max-width:100%; color:var(--text-2); font-size:13px; font-weight:500; line-height:1.4; overflow-wrap:anywhere; }
+.egress-ip-card .egress-detail.pending { color:var(--text-3); }
+.egress-ip-card .egress-actions { position:absolute; top:0; right:0; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:21px; }
+.egress-ip-card .egress-action { width:21px; height:21px; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
+.egress-ip-card .egress-action svg { width:100%; height:100%; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.egress-ip-card .egress-action:active { color:var(--accent); }
+/* 隐藏 IP 是状态切换而非强调操作：按下期间也保持中性色，不闪蓝。 */
+.egress-ip-card .egress-hide-ip:active { color:var(--text-2); }
+.egress-ip-card .egress-action.rf { width:21px; height:21px; color:var(--text-2); }
+.egress-ip-card .egress-action.rf:active { color:var(--accent); }
 
 /* 实时流量：下载/上传两个数字 + 右侧 sparkline */
 .spd {
@@ -965,6 +972,17 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c.s2 { grid-column: span 2; padding: 12px 13px; }
 .cg > .c.s6 { grid-column: span 6; }
 .cg > .c:active { transform: scale(.985); }
+/* 工具页的卡片用 div 承载折叠内容，不会命中入口按钮的 active 规则；
+   补齐与配置中心卡片相同的按压过渡曲线与微缩反馈。 */
+#page-tools > .card { transition: transform .25s var(--press); }
+#page-tools > .card:active { transform: scale(.985); }
+/* 主页与代理页的可交互卡片沿用配置页入口卡相同的轻按缩放与回弹节奏。 */
+#page-dashboard > .card,
+#page-proxies .proxy-group-card.card,
+#page-proxies .proxy-provider-card { transition: transform .25s var(--press); }
+#page-dashboard > .card:active,
+#page-proxies .proxy-group-card.card:active,
+#page-proxies .proxy-provider-card:active { transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
 .cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
@@ -1304,7 +1322,8 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
   display: flex; flex-direction: column;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
-.sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; }
+.sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
+.sel-pop.grab-pressed::before { transform:scaleX(1.22) scaleY(1.25); background:var(--accent); box-shadow:0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
 /* 这个弹层的横条是伪元素（命中判定按坐标走），只补一条抓取光标：
    不给面板加 touch-action，免得影响弹层内列表本身的滚动。 */
 .sel-pop.grab-drag { cursor: grabbing; }
@@ -2627,3 +2646,55 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-provider-toggle{width:30px;height:30px;min-height:30px;flex:none;padding:0;border-radius:50%;background:var(--fill);color:var(--text-2)}
 /* Provider cards are standalone articles rather than .card, so opt them into the same home-card finish. */
 .proxy-provider-card{border-radius:var(--radius);box-shadow:var(--shadow-hero)}
+
+/* Long-press proxy actions (Bettbox-style node/action sheet). */
+.proxy-action-menu { display:grid; gap:8px; }
+.proxy-action-menu-item { width:100%; min-height:52px; padding:12px 14px; border:0; border-radius:14px; background:var(--fill); color:var(--text); text-align:left; font:inherit; font-weight:600; }
+.proxy-action-menu-item:disabled { opacity:.42; }
+.proxy-action-menu-actions { display:flex; gap:10px; margin-top:12px; }
+.sheet-mask.proxy-action-overlay { z-index:310; }
+.sheet.proxy-action-overlay { z-index:311; }
+.sel-pop-mask { z-index:320; }
+.sel-pop { z-index:321; }
+.proxy-speed-panel { display:grid; gap:12px; }
+.proxy-speed-heading,.proxy-connectivity-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.proxy-speed-heading h3,.proxy-connectivity-heading h3 { margin:0; font-size:18px; font-weight:800; }
+.proxy-connectivity-panel { display:grid; gap:12px; }
+.proxy-connectivity-refresh { flex:0 0 40px; width:40px; height:40px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); -webkit-tap-highlight-color:transparent; outline:none; box-shadow:none; transition:transform .16s ease,background .16s ease,color .16s ease; }
+.proxy-connectivity-refresh svg { width:20px; height:20px; }
+.proxy-connectivity-refresh:active { transform:scale(.92); background:var(--fill-2); color:var(--text); }
+.proxy-connectivity-refresh:focus,.proxy-connectivity-refresh:focus-visible { background:var(--fill); color:var(--text-2); outline:none; box-shadow:none; }
+.proxy-connectivity-refresh:disabled { opacity:.7; }
+.proxy-connectivity-refresh.is-refreshing svg { animation:proxy-connectivity-spin .8s linear infinite; }
+@keyframes proxy-connectivity-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .proxy-connectivity-refresh { transition:none; } .proxy-connectivity-refresh.is-refreshing svg { animation-duration:1.6s; } }
+.proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
+.proxy-speed-settings[hidden] { display:none; }
+.proxy-speed-add-provider { min-height:32px; padding:0 10px; border:0; border-radius:10px; background:var(--fill-2); color:var(--text-2); font:inherit; font-size:12px; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
+.proxy-speed-add-provider-icon { display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; background:var(--fill); transition:transform .16s ease,background .16s ease,color .16s ease; }
+.proxy-speed-add-provider-icon svg { width:20px; height:20px; }
+.proxy-speed-add-provider-icon:active { transform:scale(.92); background:var(--fill-2); }
+.proxy-speed-add-provider-icon:focus,.proxy-speed-add-provider-icon:focus-visible { outline:none; box-shadow:none; }
+@media(prefers-reduced-motion:reduce) { .proxy-speed-add-provider-icon { transition:none; } }
+.proxy-speed-provider-action { flex:none; padding:5px 7px; border:0; border-radius:8px; background:var(--fill); color:var(--text-2); font:inherit; font-size:11px; -webkit-tap-highlight-color:transparent; }
+.proxy-speed-provider-action.delete { color:var(--danger,var(--text-2)); }
+.selctl-popup-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px 10px; }
+.selctl-popup-header h3 { margin:0; font-size:17px; font-weight:750; }
+.selctl-option-actions { display:flex; flex:none; gap:5px; margin-left:auto; }
+.selctl-option-actions .proxy-speed-provider-action { padding:6px 8px; }
+.selctl-option-actions { margin-left:auto; }
+.optlist .li-main { flex:1; min-width:0; }
+.proxy-speed-provider-form { display:grid; gap:12px; }
+.proxy-speed-provider-field { display:grid; gap:6px; color:var(--text-2); font-size:13px; }
+.proxy-speed-provider-field input { width:100%; min-width:0; }
+.proxy-speed-setting-row {  display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
+.proxy-speed-select { box-sizing:border-box; flex:0 0 160px; width:160px; min-width:0; height:36px; padding:0 10px; justify-content:space-between; }
+.proxy-speed-select .sv { margin-left:auto; text-align:right; }
+.proxy-speed-result { min-height:52px; display:flex; align-items:center; padding:12px 14px; border-radius:14px; background:var(--fill); color:var(--text-2); font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.proxy-purity-report { display:grid; gap:0; padding:10px 14px; border-radius:14px; background:var(--fill); }
+.proxy-purity-row { display:grid; grid-template-columns:minmax(88px, 30%) minmax(0, 1fr); align-items:start; gap:10px; padding:9px 0; border-bottom:1px solid var(--sep); font-size:13px; line-height:1.5; }
+.proxy-purity-row:last-child { border-bottom:0; }
+.proxy-purity-label { color:var(--text-2); font-weight:600; }
+.proxy-purity-value { min-width:0; color:var(--text); overflow-wrap:anywhere; word-break:break-word; }
+.proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1; margin:0 auto; padding:12px; display:grid; place-items:center; background:#fff; border-radius:16px; }
+.proxy-action-qr svg { display:block; width:100%; height:100%; max-width:100%; max-height:100%; }

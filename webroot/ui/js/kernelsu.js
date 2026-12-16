@@ -121,8 +121,11 @@ async function execErrorDetail(res) {
   } catch (e) { return ""; }
 }
 
-async function remoteExecOnce(command, waitMs) {
+async function remoteExecOnce(command, waitMs, outerSignal) {
   const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  const abortFromOuter = () => { if (ctrl) ctrl.abort(); };
+  if (outerSignal?.aborted) abortFromOuter();
+  else outerSignal?.addEventListener('abort', abortFromOuter, { once: true });
   const timer = ctrl ? setTimeout(() => ctrl.abort(), waitMs) : null;
   try {
     const res = await fetch("cgi-bin/exec.sh", {
@@ -156,10 +159,11 @@ async function remoteExecOnce(command, waitMs) {
     return { errno: j.errno, stdout: b64decodeUtf8(j.stdout_b64), stderr: b64decodeUtf8(j.stderr_b64) };
   } catch (e) {
     // 网络层失败（含超时 abort）：命令可能已经跑了，绝不自动重发
-    const msg = (e && e.name === "AbortError") ? `请求超时（${Math.round(waitMs / 1000)}s），请重试` : String(e);
+    const msg = outerSignal?.aborted ? '请求已取消' : (e && e.name === "AbortError") ? `请求超时（${Math.round(waitMs / 1000)}s），请重试` : String(e);
     return { errno: -1, stdout: "", stderr: msg };
   } finally {
     if (timer) clearTimeout(timer);
+    outerSignal?.removeEventListener('abort', abortFromOuter);
   }
 }
 
@@ -167,8 +171,8 @@ async function remoteExec(command, opts) {
   // 默认 15s；启停/重启（含配置校验，慢设备上内核 -t 可达数十秒）等长命令
   // 由调用方显式放宽 —— 通道层超时只决定「不等了」，绝不会重发。
   const waitMs = Math.max(1, Number(opts && opts.timeout) || 15000);
-  let r = await remoteExecOnce(command, waitMs);
-  if (r && r.retryable) {
+  let r = await remoteExecOnce(command, waitMs, opts && opts.signal);
+  if (r && r.retryable && !opts?.signal?.aborted) {
     // 短退让后重发一次：面板服务重建通常只要几百毫秒
     await new Promise(res => setTimeout(res, 260));
     const r2 = await remoteExecOnce(command, waitMs);
