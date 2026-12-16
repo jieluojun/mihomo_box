@@ -3087,9 +3087,15 @@ function paintDashboardProxyModeSelection() {
     if (!switching) seg.classList.remove('is-mode-switching');
     segSync(seg);
     if (switching && !seg.classList.contains('is-mode-switching')) {
-      requestAnimationFrame(() => {
-        if (proxyModeBusy && seg.isConnected) seg.classList.add('is-mode-switching');
-      });
+      const lock = event => {
+        if (event && event.propertyName !== 'transform') return;
+        if (seg.isConnected && proxyModeBusy) seg.classList.add('is-mode-switching');
+        seg.removeEventListener('transitionend', lock);
+      };
+      seg.addEventListener('transitionend', lock);
+      // If the selected item was already at the target (or reduced motion disables transition),
+      // still lock it once the initial spring's window has elapsed.
+      setTimeout(lock, 560);
     }
   });
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
@@ -3346,6 +3352,13 @@ function currentCoreName(st) {
 }
 
 function renderDashboard(el) {
+  // Config edits and status polling normally rebuild the dashboard. During takeover switching
+  // that recreates the segmented control at TUN and replays its spring on every update; retain
+  // the mounted card until the operation settles and only sync its selected indicator.
+  if (proxyModeBusy && el.childElementCount) {
+    paintDashboardProxyModeSelection();
+    return;
+  }
   el.innerHTML = '';
   const st = state.status;
 
