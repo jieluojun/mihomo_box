@@ -298,15 +298,25 @@ function syncProxyAvailability() {
   refreshProxyStats();
 }
 
+function hasLatencyResult(name, meta, dict = liveData?.proxies || {}) {
+  const target = meta?.now ? nowLeafName(name, dict, providerIndexCache) : String(name);
+  const targetMeta = nodeMeta(target, dict, providerIndexCache) || meta;
+  return nodeLatencyResults.has(latencyIdentity(target, targetMeta)) || latencySample(targetMeta).exists;
+}
+
 function syncHealthDots(page) {
   const dict = liveData?.proxies || {};
   page.querySelectorAll('[data-proxy-health-node]').forEach(dot => {
     const name = dot.dataset.proxyHealthNode;
     const meta = nodeMeta(name, dict, providerIndexCache);
     const delay = delayValue(name, meta);
-    dot.classList.toggle('is-unknown', !Number.isFinite(delay));
-    dot.classList.toggle('is-fail', Number.isFinite(delay) && delay <= 0);
-    dot.classList.toggle('is-ok', Number.isFinite(delay) && delay > 0);
+    const hasResult = hasLatencyResult(name, meta, dict);
+    // DIRECT is measurable, but an empty post-reload history is not a failed test.
+    const nonNode = isBuiltinProxy(name, meta) && !isDirectProxy(name, meta);
+    const unknown = nonNode || !hasResult || !Number.isFinite(delay);
+    dot.classList.toggle('is-unknown', unknown);
+    dot.classList.toggle('is-fail', !unknown && delay <= 0);
+    dot.classList.toggle('is-ok', !unknown && delay > 0);
     const groupCard = dot.closest('.proxy-group-card');
     const selectedName = groupCard ? String(dict[groupCard.dataset.proxyGroup]?.now || '') : '';
     dot.classList.toggle('is-selected', !!selectedName && selectedName === name);
@@ -1743,7 +1753,9 @@ function renderProxyData(el) {
       const dots = h('div', { class: 'proxy-provider-preview proxy-provider-collapse-preview' }, ...visibleProxies.map(proxy => {
         const history = Array.isArray(proxy?.history) ? proxy.history : [];
         const delay = Number(history.length ? history[history.length - 1]?.delay : NaN);
-        return h('i', { class: `proxy-provider-dot ${!Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok'}`, 'data-proxy-health-node': String(proxy?.name || '') });
+        const nonNode = isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy);
+        const status = nonNode || !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
+        return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(proxy?.name || '') });
       }));
       const providerNodeGroup = { name: `provider:${name}`, now: '', live: true, all: [], cfgMap: cfgProxyMap() };
       const nodesBody = h('div', { class: 'proxy-provider-nodes proxy-provider-collapse-content' }, ...visibleProxies.map(proxy =>
@@ -2100,8 +2112,11 @@ function groupCard(group, dict, pIndex) {
     // The collapsed preview must respect the same hide-dead filter as expanded nodes.
     const previewNames = getVisibleNames();
     const dots = previewNames.slice(0, 32).map(name => {
-      const delay = delayValue(name, nodeMeta(name, dict, pIndex));
-      const status = !Number.isFinite(delay) || delay < 0 ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
+      const meta = nodeMeta(name, dict, pIndex);
+      const delay = delayValue(name, meta);
+      const hasResult = hasLatencyResult(name, meta, dict);
+      const status = (isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)) || !hasResult || !Number.isFinite(delay) || delay < 0
+        ? 'is-unknown' : delay === 0 ? 'is-fail' : 'is-ok';
       return h('i', { class: `proxy-provider-dot ${status}`, 'data-proxy-health-node': String(name) });
     });
     preview = h('div', { class: 'proxy-provider-preview proxy-group-collapse-preview' },
