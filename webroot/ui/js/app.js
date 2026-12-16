@@ -3095,7 +3095,7 @@ function paintDashboardProxyModeSelection() {
       seg.addEventListener('transitionend', lock);
       // If the selected item was already at the target (or reduced motion disables transition),
       // still lock it once the initial spring's window has elapsed.
-      setTimeout(lock, 560);
+      setTimeout(lock, 900);
     }
   });
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
