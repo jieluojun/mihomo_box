@@ -2139,24 +2139,26 @@ function groupCard(group, dict, pIndex) {
   if (isOpen) c.classList.add('is-open');
   c.dataset.proxyGroup = group.name;
   c.addEventListener('contextmenu', ev => {
+    // 手机上长按会触发 contextmenu。双列布局与点卡片完全一致：把当前组卡片弹入浮层；
+    // 单列布局则跳到本组当前选中的子策略组（如果选中项是普通节点则不做跳转）。
     ev.preventDefault();
     ev.stopPropagation();
+    const page = document.getElementById('page-proxies');
+    const dualMode = !!page?.querySelector('.proxy-groups')?.classList.contains('dual');
+    if (dualMode) {
+      toggleGroupOpen();
+      return;
+    }
     const currentDict = liveData?.proxies || dict;
-    const selected = selectedLeafForGroup(group.name, currentDict, providerIndexCache);
-    const selectedName = selected.name || group.name;
-    const selectedConfig = nodeConfigFor(selectedName, selected.meta);
-    openProxyActionMenu({
-      name: selectedName,
-      config: selectedConfig,
-      resolveConfig: async () => {
-        await loadProviderServerAddresses();
-        const latestDict = liveData?.proxies || currentDict;
-        const latest = selectedLeafForGroup(group.name, latestDict, providerIndexCache);
-        return nodeConfigFor(latest.name || selectedName, latest.meta) || selectedConfig;
-      },
-      canTest: !!group.live,
-      onSpeedTest: runProxySpeedTest, onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck,
-    });
+    const selectedName = String(currentDict?.[group.name]?.now || '');
+    const selectedMeta = nodeMeta(selectedName, currentDict, providerIndexCache);
+    if (!selectedName || !Array.isArray(selectedMeta?.all)) return;
+    const target = [...(page?.querySelectorAll('.proxy-group-card') || [])]
+      .find(cardEl => cardEl.dataset.proxyGroup === selectedName);
+    if (!target) return;
+    setOpenGroups([selectedName]);
+    applyOpenGroups();
+    requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
@@ -2932,7 +2934,11 @@ async function runProxySpeedTest() {
       h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   // 抓条下滑、点遮罩、按 Esc 与显式关闭统一中止正在进行的网络请求。
   close.onClose = () => { controller?.abort(); cancelSpeedTask(); };
-  stop.addEventListener('click', () => { controller?.abort(); cancelSpeedTask(); });
+  stop.addEventListener('click', () => {
+    controller?.abort();
+    cancelSpeedTask();
+    result.textContent = '正在停止测速…';
+  });
   start.addEventListener('click', async () => {
     if (controller) return;
     savePrefs();

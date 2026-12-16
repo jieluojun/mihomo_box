@@ -12725,13 +12725,16 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     _sf_end=$((_sf_start + _sf_bytes - 1))
     _sf_pidfile="/tmp/mihomo-box-speed-$_sf_token.pid"
     _sf_resultfile="/tmp/mihomo-box-speed-$_sf_token.out"
+    _sf_cancel="/tmp/mihomo-box-speed-$_sf_token.cancel"
     rm -f "$_sf_pidfile" "$_sf_resultfile"
+    [ ! -f "$_sf_cancel" ] || { rm -f "$_sf_cancel"; exit 1; }
     curl -fsSL --connect-timeout 8 --max-time 35 --max-filesize "$_sf_bytes" \
       --range "$_sf_start-$_sf_end" -o /dev/null -w '%{size_download} %{time_total} %{http_code}' "$_sf_url" >"$_sf_resultfile" 2>/dev/null &
     _sf_pid=$!
     printf '%s\n' "$_sf_pid" > "$_sf_pidfile"
+    [ ! -f "$_sf_cancel" ] || kill "$_sf_pid" 2>/dev/null || :
     wait "$_sf_pid"; _sf_status=$?
-    rm -f "$_sf_pidfile"
+    rm -f "$_sf_pidfile" "$_sf_cancel"
     if [ "$_sf_status" -ne 0 ]; then rm -f "$_sf_resultfile"; echo "ERR: 自定义地址下载失败或不支持 Range 请求" >&2; exit 1; fi
     _sf_result=$(cat "$_sf_resultfile" 2>/dev/null); rm -f "$_sf_resultfile"
     case "$_sf_result" in *[!0-9.\ ]*) echo "ERR: 下载测速结果无效" >&2; exit 1 ;; esac
@@ -12741,6 +12744,8 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     _sc_token="$1"
     case "$_sc_token" in ''|*[!a-fA-F0-9-]*) exit 0 ;; esac
     _sc_pidfile="/tmp/mihomo-box-speed-$_sc_token.pid"
+    _sc_cancel="/tmp/mihomo-box-speed-$_sc_token.cancel"
+    : > "$_sc_cancel" 2>/dev/null
     if [ -f "$_sc_pidfile" ]; then
       _sc_pid=$(cat "$_sc_pidfile" 2>/dev/null)
       case "$_sc_pid" in ''|*[!0-9]*) : ;; *) kill "$_sc_pid" 2>/dev/null || : ;; esac
