@@ -192,9 +192,9 @@ okEq(qa('#page-dashboard .egress-row > div').length, 4, '国内/国外各为 IP 
 okEq(qa('#page-dashboard .egress-provider-line').length, 0, '不应将运营商另起一行');
 okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
 okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
-// 运行模式恢复主线的按钮自身高亮，不使用滑块指示器；接管方式也不依赖运行模式滑块。
-okEq(qa('#page-dashboard .seg.has-ind').length, 0, '模式卡不应再用会反复移动的滑块指示器');
-okEq(qa('#page-dashboard .seg.has-ind > i').length, 0, '运行模式不应渲染滑块 <i>');
+// 两行模式控件使用独立滑块指示器，切换时平移到选中按钮下方。
+okEq(qa('#page-dashboard .dashboard-mode-card .seg.has-ind').length, 2, '运行模式和接管方式都应显示平移滑块');
+okEq(qa('#page-dashboard .dashboard-mode-card .seg.has-ind > i').length, 2, '两行模式控件都应渲染滑块 <i>');
 okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
 
 // 接管方式必须有一个选中项（真机截图里三个按钮全灰，看不出接管方式）。
