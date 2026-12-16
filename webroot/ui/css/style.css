@@ -2645,8 +2645,16 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .sel-pop-mask { z-index:320; }
 .sel-pop { z-index:321; }
 .proxy-speed-panel { display:grid; gap:12px; }
-.proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.proxy-speed-heading h3 { margin:0; font-size:18px; font-weight:800; }
+.proxy-speed-heading,.proxy-connectivity-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.proxy-speed-heading h3,.proxy-connectivity-heading h3 { margin:0; font-size:18px; font-weight:800; }
+.proxy-connectivity-panel { display:grid; gap:12px; }
+.proxy-connectivity-refresh { flex:0 0 40px; width:40px; height:40px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); -webkit-tap-highlight-color:transparent; outline:none; box-shadow:none; }
+.proxy-connectivity-refresh svg { width:20px; height:20px; }
+.proxy-connectivity-refresh:active,.proxy-connectivity-refresh:focus,.proxy-connectivity-refresh:focus-visible { background:var(--fill); color:var(--text-2); outline:none; box-shadow:none; }
+.proxy-connectivity-refresh:disabled { opacity:.7; }
+.proxy-connectivity-refresh.is-refreshing svg { animation:proxy-connectivity-spin .8s linear infinite; }
+@keyframes proxy-connectivity-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .proxy-connectivity-refresh.is-refreshing svg { animation-duration:1.6s; } }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
 .proxy-speed-setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }

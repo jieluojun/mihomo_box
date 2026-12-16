@@ -2929,19 +2929,37 @@ async function runProxyConnectivityTest() {
     ['Reddit', 'https://www.reddit.com/robots.txt'],
   ];
   const rows = new Map(targets.map(([label]) => [label, h('div', { class: 'note', text: `${label}：检测中…` })]));
-  const close = openProxyActionSheet('连通性测试', h('div', { class: 'proxy-connectivity-results' }, ...rows.values()),
+  const refresh = h('button', {
+    type: 'button', class: 'proxy-connectivity-refresh', title: '刷新连通性测试', 'aria-label': '刷新连通性测试',
+    html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.55-2.6L20 12M4 12l2.85 5.6A7 7 0 0 0 18.4 15"/></svg>',
+  });
+  const heading = h('div', { class: 'proxy-connectivity-heading' }, h('h3', { text: '连通性测试' }), refresh);
+  let busy = false;
+  const results = h('div', { class: 'proxy-connectivity-results' }, ...rows.values());
+  const close = openProxyActionSheet('', h('div', { class: 'proxy-connectivity-panel' }, heading, results),
     h('div', { class: 'proxy-action-menu-actions' }, h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
-  await Promise.all(targets.map(async ([label, url]) => {
-    const started = performance.now();
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 9000);
+  const checkAll = async () => {
+    if (busy) return;
+    busy = true; refresh.disabled = true; refresh.classList.add('is-refreshing');
+    rows.forEach((row, label) => { row.textContent = `${label}：检测中…`; });
     try {
-      await fetch(`${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: abort.signal });
-      rows.get(label).textContent = `${label}：可连接 · ${(performance.now() - started).toFixed(0)} ms`;
-    } catch (error) {
-      rows.get(label).textContent = `${label}：${error?.name === 'AbortError' ? '超时' : '连接失败'}`;
-    } finally { clearTimeout(timer); }
-  }));
+      await Promise.all(targets.map(async ([label, url]) => {
+        const started = performance.now();
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 9000);
+        try {
+          await fetch(`${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: abort.signal });
+          rows.get(label).textContent = `${label}：可连接 · ${(performance.now() - started).toFixed(0)} ms`;
+        } catch (error) {
+          rows.get(label).textContent = `${label}：${error?.name === 'AbortError' ? '超时' : '连接失败'}`;
+        } finally { clearTimeout(timer); }
+      }));
+    } finally {
+      busy = false; refresh.disabled = false; refresh.classList.remove('is-refreshing');
+    }
+  };
+  refresh.addEventListener('click', () => { void checkAll(); });
+  void checkAll();
 }
 
 async function runProxyPurityCheck() {
