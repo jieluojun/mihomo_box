@@ -2670,7 +2670,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-speed-provider-field { display:grid; gap:6px; color:var(--text-2); font-size:13px; }
 .proxy-speed-provider-field input { width:100%; min-width:0; }
 .proxy-speed-setting-row {  display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
-.proxy-speed-select { min-width:112px; width:auto; height:36px; padding:0 10px; }
+.proxy-speed-select { box-sizing:border-box; flex:0 0 160px; width:160px; min-width:0; height:36px; padding:0 10px; justify-content:space-between; }
 .proxy-speed-result { min-height:52px; display:flex; align-items:center; padding:12px 14px; border-radius:14px; background:var(--fill); color:var(--text-2); font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .proxy-purity-report { display:grid; gap:0; padding:10px 14px; border-radius:14px; background:var(--fill); }
 .proxy-purity-row { display:grid; grid-template-columns:minmax(88px, 30%) minmax(0, 1fr); align-items:start; gap:10px; padding:9px 0; border-bottom:1px solid var(--sep); font-size:13px; line-height:1.5; }
