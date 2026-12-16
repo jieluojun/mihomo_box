@@ -2731,6 +2731,27 @@ async function shareProxyText(title, text) {
   uiToast('内容已复制');
 }
 
+function openProxyActionSheet(title, ...children) {
+  const closeBase = openSheet(title, ...children);
+  const sheet = document.getElementById('sheet');
+  if (sheet) sheet.classList.add('proxy-action-sheet');
+  const close = () => {
+    if (sheet) sheet.classList.remove('proxy-action-sheet');
+    closeBase();
+  };
+  if (sheet && typeof MutationObserver !== 'undefined') {
+    const cleanup = new MutationObserver(() => {
+      if (sheet.hidden) { sheet.classList.remove('proxy-action-sheet'); cleanup.disconnect(); }
+    });
+    cleanup.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  const mask = document.getElementById('sheetMask');
+  if (mask) mask.onclick = close;
+  close.isCurrent = closeBase.isCurrent;
+  close.isInCurrentStack = closeBase.isInCurrentStack;
+  return close;
+}
+
 const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
 function readSpeedTestPrefs() {
   try {
@@ -2750,15 +2771,13 @@ async function runProxySpeedTest() {
   const prefs = readSpeedTestPrefs();
   const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
   const settings = h('div', { class: 'proxy-speed-settings', hidden: true });
-  const unit = h('select', { class: 'proxy-speed-select', 'aria-label': '测速单位' },
-    h('option', { value: 'Mbps', text: 'Mbps' }), h('option', { value: 'MB/s', text: 'MB/s' }));
-  unit.value = prefs.unit;
-  const threads = h('select', { class: 'proxy-speed-select', 'aria-label': '并发线程数' },
-    ...Array.from({ length: 16 }, (_, i) => h('option', { value: String(i + 1), text: `${i + 1} 线程` })));
-  threads.value = String(prefs.threads);
-  const limit = h('select', { class: 'proxy-speed-select', 'aria-label': '下载量' },
-    ...[['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']].map(([value, label]) => h('option', { value, text: label })));
-  limit.value = prefs.limitMB;
+  const unit = selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']], prefs.unit, { title: '测速单位' });
+  const threads = selectCtl(Array.from({ length: 16 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
+  const limit = selectCtl([['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
+  for (const select of [unit, threads, limit]) {
+    select.classList.add('proxy-speed-select');
+    select.setAttribute('aria-label', select === unit ? '测速单位' : select === threads ? '并发线程数' : '下载量');
+  }
   const savePrefs = () => {
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
     prefs.threads = Math.max(1, Math.min(16, Number(threads.value) || 1));
@@ -2773,11 +2792,11 @@ async function runProxySpeedTest() {
   );
   const gear = h('button', { type: 'button', class: 'proxy-speed-settings-btn', text: '⚙', title: '测速设置', 'aria-label': '测速设置',
     onclick: () => { settings.hidden = !settings.hidden; } });
-  const heading = h('div', { class: 'proxy-speed-heading' }, h('strong', { text: '网速测试' }), gear);
+  const heading = h('div', { class: 'proxy-speed-heading' }, gear);
   let controller = null;
   const start = h('button', { class: 'btn block pri', text: '开始测速' });
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
-  const close = openSheet('网速测试', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
+  const close = openProxyActionSheet('网速测试', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
       h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); } })));
   stop.addEventListener('click', () => controller?.abort());
@@ -2844,7 +2863,7 @@ async function runProxyConnectivityTest() {
     ['Reddit', 'https://www.reddit.com/robots.txt'],
   ];
   const rows = new Map(targets.map(([label]) => [label, h('div', { class: 'note', text: `${label}：检测中…` })]));
-  const close = openSheet('连通性测试', h('div', { class: 'proxy-connectivity-results' }, ...rows.values()),
+  const close = openProxyActionSheet('连通性测试', h('div', { class: 'proxy-connectivity-results' }, ...rows.values()),
     h('div', { class: 'proxy-action-menu-actions' }, h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   await Promise.all(targets.map(async ([label, url]) => {
     const started = performance.now();
@@ -2861,7 +2880,7 @@ async function runProxyConnectivityTest() {
 
 async function runProxyPurityCheck() {
   const body = h('div', { class: 'note', text: '正在查询当前出口 IP…' });
-  const close = openSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
+  const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   try {
     const response = await fetch(`https://api.ip.sb/geoip?_=${Date.now()}`, { cache: 'no-store' });
@@ -2880,7 +2899,7 @@ async function runProxyPurityCheck() {
 function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {
   const body = h('div', { class: 'proxy-action-menu' });
   let close;
-  close = openSheet(name, body, h('div', { class: 'proxy-action-menu-actions' },
+  close = openProxyActionSheet(name, body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   const button = (label, action, disabled = false) => h('button', {
     type: 'button', class: 'proxy-action-menu-item', text: label, disabled,

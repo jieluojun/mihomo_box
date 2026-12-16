@@ -2640,14 +2640,18 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-action-menu-item { width:100%; min-height:52px; padding:12px 14px; border:0; border-radius:14px; background:var(--fill); color:var(--text); text-align:left; font:inherit; font-weight:600; }
 .proxy-action-menu-item:disabled { opacity:.42; }
 .proxy-action-menu-actions { display:flex; gap:10px; margin-top:12px; }
+.sheet.proxy-action-sheet { top:50%; bottom:auto; margin-top:0; margin-bottom:0; width:min(520px,calc(100% - 40px)); max-height:min(78dvh,680px); border-radius:26px; transform:translateY(-50%); box-shadow:var(--shadow-pop),0 24px 64px -20px rgba(0,0,0,.42); }
+.sheet.proxy-action-sheet .sheet-content { padding:18px 20px 14px; }
+.sheet.proxy-action-sheet .sheet-footer { padding:12px 20px calc(env(safe-area-inset-bottom,0px) + 16px); }
+@media (max-width:700px) { .sheet.proxy-action-sheet { width:calc(100% - 40px); max-height:78dvh; } }
 .proxy-speed-panel { display:grid; gap:12px; }
-.proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:20px; font-weight:700; }
+.proxy-speed-heading { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
 .proxy-speed-settings-btn { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); font-size:20px; }
 .proxy-speed-settings-btn:active { color:var(--accent); background:var(--accent-soft); }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
 .proxy-speed-setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
-.proxy-speed-select { min-width:112px; height:34px; padding:0 9px; border:0; border-radius:9px; background:var(--card); color:var(--text); font:inherit; }
+.proxy-speed-select { min-width:112px; width:auto; height:36px; padding:0 10px; }
 .proxy-speed-result { min-height:52px; display:flex; align-items:center; padding:12px 14px; border-radius:14px; background:var(--fill); color:var(--text-2); font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .proxy-action-qr { display:grid; place-items:center; padding:16px; background:#fff; border-radius:16px; }
 .proxy-action-qr svg { display:block; width:min(78vw, 300px); height:auto; }
