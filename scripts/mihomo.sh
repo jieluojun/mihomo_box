@@ -12780,26 +12780,6 @@ MH_HTTP_CLIENT_DIAGNOSTICS
       rm -f "$_sc_pidfile" "/tmp/mihomo-box-speed-$_sc_token.out"
     fi
     exit 0 ;;
-  fetch-url-proxy)
-    # 仅供 IPPure 的当前出口 API 使用：经 Mihomo 本机 HTTP/mixed 入站发起，
-    # 确保 API 请求经过当前选中的代理节点，而不是设备直连出口。
-    _fup_url="$1"
-    case "$_fup_url" in
-      https://my.ippure.com/v1/info) : ;;
-      *) echo "ERR: 仅允许请求 IPPure 当前出口 API" >&2; exit 1 ;;
-    esac
-    _fup_cfg="$RUNDIR/active-config.yaml"
-    [ -r "$_fup_cfg" ] || _fup_cfg="$CONFIG"
-    _fup_port=$(awk '
-      /^mixed-port:/ { mixed=$2; gsub(/["\047]/, "", mixed) }
-      /^port:/ { http=$2; gsub(/["\047]/, "", http) }
-      END { if (mixed != "") print mixed; else print http }
-    ' "$_fup_cfg" 2>/dev/null)
-    case "$_fup_port" in ''|*[!0-9]*) echo "ERR: 未能解析 Mihomo HTTP/mixed 端口" >&2; exit 1 ;; esac
-    [ "$_fup_port" -gt 0 ] && [ "$_fup_port" -le 65535 ] || { echo "ERR: Mihomo 代理端口无效" >&2; exit 1; }
-    command -v curl >/dev/null 2>&1 || { echo "ERR: 需要 curl 才能经 Mihomo 代理查询 IPPure" >&2; exit 1; }
-    curl -fsSL --noproxy '' --proxy "http://127.0.0.1:$_fup_port" --connect-timeout 5 --max-time 20 -A "mihomo-box" "$_fup_url" || exit 1
-    exit 0 ;;
   fetch-url)
     # dispatch 顶部已 cmd="$1"; shift —— 这里 URL 在 $1
     _fu_url="$1"
