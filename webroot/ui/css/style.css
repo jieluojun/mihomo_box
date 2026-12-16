@@ -973,7 +973,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c.s6 { grid-column: span 6; }
 .cg > .c:active { transform: scale(.985); }
 /* 工具页的卡片用 div 承载折叠内容，不会命中入口按钮的 active 规则；
-   补齐与配置中心卡片相同的按住微缩反馈。 */
+   补齐与配置中心卡片相同的按压过渡曲线与微缩反馈。 */
+#page-tools > .card { transition: transform .25s var(--press); }
 #page-tools > .card:active { transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
