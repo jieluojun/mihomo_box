@@ -999,9 +999,12 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // ============================================================
 
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
-let egressBusy = false;
+let egressRequestGeneration = 0;
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
-window.addEventListener('mihomo-proxy-node-changed', () => { egressNeedsRefresh = true; });
+window.addEventListener('mihomo-proxy-node-changed', () => {
+  egressNeedsRefresh = true;
+  egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
+});
 
 async function fetchEgressJson(url, timeoutMs = 5000) {
   const controller = new AbortController();
@@ -1021,23 +1024,26 @@ async function readForeignEgress() {
   const region = [j.country, j.region, j.city, j.organization || j.asn_organization].filter(Boolean).join(' ');
   return { ip: j.ip.trim(), region, isp: '' };
 }
-async function readEgressPair() {
-  if (DEMO || egressBusy) return null;
-  egressBusy = true;
-  try {
-    const [domestic, foreign] = await Promise.all([
-      fetchEgressJson('https://myip.ipip.net/json').then(j => {
-        if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
-        const location = (j.data.location || []).filter(Boolean);
-        return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
-      }).catch(e => ({ error: String(e?.message || e) })),
-      readForeignEgress().catch(e => ({ error: String(e?.message || e) })),
-    ]);
-    return { domestic, foreign };
-  } catch (e) {
-    uiLog('warn', '国内/国外出口 IP 检测失败', String(e && e.message || e));
-    return null;
-  } finally { egressBusy = false; }
+async function readEgressPair(onResult) {
+  if (DEMO) return null;
+  const readOne = async (key, request) => {
+    let result;
+    try { result = await request; }
+    catch (e) { result = { error: String(e?.message || e) }; }
+    // Publish each country as soon as its own endpoint responds. Do not make a
+    // fast domestic response wait for a slow foreign geo-IP endpoint (or vice versa).
+    if (onResult) onResult(key, result);
+    return result;
+  };
+  const [domestic, foreign] = await Promise.all([
+    readOne('domestic', fetchEgressJson('https://myip.ipip.net/json').then(j => {
+      if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
+      const location = (j.data.location || []).filter(Boolean);
+      return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
+    })),
+    readOne('foreign', readForeignEgress()),
+  ]);
+  return { domestic, foreign };
 }
 
 function paintDashboardEgress(pair) {
@@ -1047,6 +1053,7 @@ function paintDashboardEgress(pair) {
     const row = card.querySelector(`[data-egress="${key}"]`);
     if (!row) continue;
     const info = pair && pair[key];
+    if (!info) continue; // a slower parallel source has not completed yet
     const ip = row.querySelector('.egress-ip');
     const detail = row.querySelector('.egress-detail');
     ip.textContent = info && info.ip ? info.ip : '检测失败';
@@ -1061,13 +1068,19 @@ async function refreshDashboardEgress(force = false) {
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return false;
   egressNeedsRefresh = false;
-  card.querySelectorAll('.egress-ip').forEach(el => { el.textContent = '正在获取…'; el.classList.add('pending'); });
-  card.querySelectorAll('.egress-detail .marquee-text').forEach(el => { el.textContent = '—'; });
-  const pair = await readEgressPair();
-  if (!pair) { paintDashboardEgress(null); return false; }
-  lastEgress = pair;
+  const generation = ++egressRequestGeneration;
+  // Keep the last successful values visible during refresh (stale-while-revalidate).
+  // On first load the card already contains its pending placeholders.
+  const pair = await readEgressPair((key, result) => {
+    if (generation !== egressRequestGeneration) return;
+    lastEgress = { ...(lastEgress || {}), [key]: result };
+    paintDashboardEgress(lastEgress);
+  });
+  if (generation !== egressRequestGeneration) return false;
+  if (!pair) { paintDashboardEgress(lastEgress); return false; }
+  lastEgress = { ...(lastEgress || {}), ...pair };
   // 请求期间卡片可能因状态更新被重建；paint 函数始终重新查询当前卡片。
-  paintDashboardEgress(pair);
+  paintDashboardEgress(lastEgress);
   return !!(pair.domestic?.ip || pair.foreign?.ip);
 }
 
@@ -1925,7 +1938,10 @@ function currentUptimeText() {
 function paintUptime() {
   const up = document.querySelector('#page-dashboard [data-uptime]');
   if (!up) return;
-  up.textContent = currentUptimeText();
+  const text = up.querySelector('.marquee-text');
+  if (!text) return;
+  text.textContent = currentUptimeText();
+  observeMarqueeText(up);
 }
 
 // CPU / 内存占用：与 uptime 同款定点更新 —— 数值随心跳每次都在变，放进 statusSig
@@ -3304,7 +3320,7 @@ function renderDashboard(el) {
   // ======== 国内 / 国外出口 IP 信息卡 ========
   const exitIpCard = h('div', { class: 'card std-h egress-ip-card' });
   {
-    const cachedPair = egressNeedsRefresh ? null : lastEgress;
+    const cachedPair = lastEgress;
     const makeRow = (key, label) => {
       const info = cachedPair && cachedPair[key];
       return h('div', { class: 'egress-row', dataset: { egress: key } },
@@ -3377,7 +3393,8 @@ function renderDashboard(el) {
   hero.append(h('div', { class: 'chips' },
     h('div', { class: 'chip chip-uptime' },
       h('div', { class: 'k', text: '运行时长' }),
-      h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
+      h('div', { class: 'v marquee', dataset: { uptime: '1' } },
+        h('span', { class: 'marquee-text', text: currentUptimeText() }))),
     h('div', { class: 'chip' },
       h('div', { class: 'k', text: '混合端口' }),
       h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') })),

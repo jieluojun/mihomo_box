@@ -28,7 +28,7 @@ const src = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/app.js'), 'utf8');
 let pass = 0;
 const fails = [];
 const ok = (cond, name) => { if (cond) pass++; else fails.push(name); };
-ok(src.includes("join(' ') || '—'") && src.includes("el.textContent = '—'"), '出口 IP 查询期间运营商/地区显示横线占位');
+ok(src.includes("marqueeText([info?.isp, info?.region].filter(Boolean).join(' ') || '—'"), '首次未取得出口信息时运营商/地区显示横线占位');
 
 // 按花括号配对抽出函数体（源码里函数之间没有同名定义）
 function pickFn(name) {
@@ -271,8 +271,22 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src),
     '普通页面切换不重复探测出口，只在首次或节点切换时更新');
   ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
+  ok(src.includes('readOne(\'domestic\'') && src.includes('readOne(\'foreign\'')
+    && src.includes('if (onResult) onResult(key, result)')
+    && src.includes('lastEgress = { ...(lastEgress || {}), [key]: result }'),
+    '国内/国外出口各自返回后立即更新，不等待较慢的另一个接口');
+  ok(src.includes('const cachedPair = lastEgress;')
+    && src.includes('Keep the last successful values visible during refresh')
+    && src.includes('if (!info) continue;'),
+    '出口刷新使用旧值占位并保留尚未返回的另一行，避免页面切换时两行一起空等');
   const proxySrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/page-proxies.js'), 'utf8');
   ok(/mihomo-proxy-node-changed/.test(proxySrc), '节点切换成功后才发出口刷新事件');
+  ok(proxySrc.includes('const isGroup = Array.isArray(apiProxy?.all) || Array.isArray(runtime.all)')
+    && proxySrc.includes('nowLeafName(name, runtimeMap, pIndex)')
+    && proxySrc.includes('providerServerAddresses.get(resolvedName)'),
+    '启用节点 IP 时代理组节点显示当前 now 链末端叶子节点的服务器地址');
+  ok(proxySrc.includes('if (proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(page)'),
+    '代理组切换后原位刷新最终出站 IP');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),

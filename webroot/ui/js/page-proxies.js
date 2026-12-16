@@ -852,8 +852,8 @@ function renderShell(el) {
     sync();
     menu.append(item);
   };
-  // 菜单顺序（用户指定）：显示图标 → 双列代理组 → 按提供商分组 →
-  // 显示最终出站 → 隐藏不可用节点 → 切换节点断开连接。
+  // 菜单顺序：显示图标 → 双列代理组 → 按提供商分组 → 显示最终出站 →
+  // 隐藏不可用节点 → 切换节点断开连接 → 显示节点 IP 与端口。
   addMenuItem('showIcons', '显示图标', null, () => renderProxyData(el));
   // 双列代理组：zashboard 同款「双列显示代理组」。组卡按左右两列交错排布，
   // 展开的组进居中浮层（zashboard 移动端 modal 同款），收起后原位放回。
@@ -863,15 +863,6 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
-  addMenuItem('showNodeIP', '显示节点 IP', null, () => {
-    // 立即切换显示状态；地址文件后台刷新完后再补齐实际地址。
-    renderProxyData(el);
-    if (proxyPrefs.showNodeIP) {
-      void loadProviderServerAddresses(true).then(() => {
-        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
-      }).catch(() => {});
-    }
-  });
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
   // 组里套组时一眼看出真正从哪个节点出去。
@@ -880,6 +871,15 @@ function renderShell(el) {
   // 始终统计全部展示组，跨组/别名按既有节点身份去重。
   addMenuItem('hideDead', '隐藏不可用节点', deadCountEl, () => renderProxyData(el));
   addMenuItem('disconnectOnSwitch', '切换节点断开连接', null, null);
+  addMenuItem('showNodeIP', '显示节点 IP 与端口', null, () => {
+    // 立即切换显示状态；地址文件后台刷新完后再补齐实际地址。
+    renderProxyData(el);
+    if (proxyPrefs.showNodeIP) {
+      void loadProviderServerAddresses(true).then(() => {
+        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      }).catch(() => {});
+    }
+  });
   menuWrap.append(menuBtn, menu);
   // 三个功能按钮不再占页面工具栏，统一挂到顶栏的代理页专用容器；
   // 容器由 app.js showPage 按当前页控制显隐（仅代理页可见）。
@@ -1661,7 +1661,7 @@ function renderProxyData(el) {
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
     void loadProviderServerAddresses().then(() => {
-      if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      if (el.isConnected && proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(el);
     }).catch(() => {});
   }
   // 重建前把浮层里的组卡放回旧列（随旧 body 一起销毁），避免浮层里留下弃件
@@ -2028,10 +2028,15 @@ function groupCard(group, dict, pIndex) {
   }, h('span', { class: 'proxy-node-delay' }));
   const visibleCount = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))).length;
   const nodeCountText = `${proxyPrefs.hideDead ? `${visibleCount}/` : ''}${group.all.length} 个节点`;
+  const makeNodeCount = () => {
+    const count = h('span', { class: 'proxy-group-node-count' }, h('span', { class: 'proxy-group-count-text', text: nodeCountText }));
+    count.classList.add('proxy-group-count-clip');
+    return count;
+  };
   const title = h('div', { class: 'proxy-group-title' },
     h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
     badge(group.type || '代理组', 'b'),
-    h('span', { class: 'proxy-group-node-count', text: nodeCountText }),
+    makeNodeCount(),
     // 类型徽章后的延迟胶囊：与单节点卡片里的胶囊同款样式
     // （.proxy-latency-tag 外壳 + .proxy-node-delay 内容：数字/闪电/红叹号）
     makeDelayChip());
@@ -2039,7 +2044,9 @@ function groupCard(group, dict, pIndex) {
   // 双排模式落到组名下面一行；延迟胶囊改放第三行（见 rowDelay，与「当前」同行对齐）。
   const meta = h('div', { class: 'proxy-group-meta' },
     badge(group.type || '代理组', 'b'),
-    h('span', { class: 'proxy-group-node-count', text: nodeCountText }));
+    makeNodeCount());
+  observeMarqueeClip(title.querySelector('.proxy-group-count-clip'));
+  observeMarqueeClip(meta.querySelector('.proxy-group-count-clip'));
   // 双排紧凑卡第三行右侧的延迟胶囊：与「当前选择」同一行，贴在展开按钮正下方
   // （zashboard 同款：当前节点靠左，延迟数字靠右）；单列/浮层整宽卡隐藏，
   // 延迟仍跟在标题徽章后面显示。
@@ -2452,7 +2459,7 @@ function refreshCardNowMarquee(card) {
 }
 
 function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text');
+  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text, .proxy-group-count-text');
   if (!text) return;
   clip.classList.remove('is-overflow');
   clip.style.removeProperty('--node-shift');
@@ -2493,7 +2500,8 @@ function addProviderServerAddress(target, config, proxy) {
   if (!proxy?.name || !proxy?.server) return;
   const name = String(proxy.name);
   const server = String(proxy.server);
-  target.set(name, server);
+  const entry = { server, port: proxy.port };
+  target.set(name, entry);
   // Mihomo applies provider override.additional-prefix / additional-suffix to
   // runtime node names. Index both the source name and rendered name so display
   // IP lookup survives a subscription rename override.
@@ -2501,7 +2509,7 @@ function addProviderServerAddress(target, config, proxy) {
   const prefix = typeof override['additional-prefix'] === 'string' ? override['additional-prefix'] : '';
   const suffix = typeof override['additional-suffix'] === 'string' ? override['additional-suffix'] : '';
   const renamed = `${prefix}${name}${suffix}`;
-  if (renamed !== name) target.set(renamed, server);
+  if (renamed !== name) target.set(renamed, entry);
 }
 
 function invalidateProviderServerAddresses() {
@@ -2548,15 +2556,51 @@ async function loadProviderServerAddresses(force = false) {
   finally { if (providerServerLoadPromise === loading) providerServerLoadPromise = null; }
 }
 
-function nodeServerAddress(name, apiProxy, cfgMap) {
-  const cfg = cfgMap.get(name) || cfgMap.get(bareNodeName(name)) || {};
-  const runtime = (liveData?.proxies || {})[name] || {};
-  const bare = bareNodeName(name);
-  const candidates = [providerServerAddresses.get(name), providerServerAddresses.get(bare),
-    apiProxy?.server, apiProxy?.address, apiProxy?.['server-address'], apiProxy?.extra?.server,
-    runtime.server, runtime.address, runtime['server-address'], runtime.extra?.server,
+function nodeServerAddress(name, apiProxy, cfgMap, dict = liveData?.proxies || {}, pIndex = providerIndexCache) {
+  const runtimeMap = dict && typeof dict === 'object' ? dict : {};
+  const runtime = runtimeMap[name] || {};
+  const isGroup = Array.isArray(apiProxy?.all) || Array.isArray(runtime.all);
+  // Groups do not own a server address. When IP display is enabled, show the
+  // address of the selected terminal node in that group's current now-chain.
+  const resolvedName = isGroup ? String(nowLeafName(name, runtimeMap, pIndex) || name) : String(name);
+  const resolvedApi = isGroup
+    ? (nodeMeta(resolvedName, runtimeMap, pIndex) || {})
+    : (apiProxy || runtime);
+  const cfg = cfgMap.get(resolvedName) || cfgMap.get(bareNodeName(resolvedName)) || {};
+  const resolvedRuntime = runtimeMap[resolvedName] || {};
+  const bare = bareNodeName(resolvedName);
+  const provider = providerServerAddresses.get(resolvedName) || providerServerAddresses.get(bare) || {};
+  const candidates = [provider.server, resolvedApi?.server, resolvedApi?.address, resolvedApi?.['server-address'], resolvedApi?.extra?.server,
+    resolvedRuntime.server, resolvedRuntime.address, resolvedRuntime['server-address'], resolvedRuntime.extra?.server,
     cfg.server, cfg.address, cfg['server-address'], cfg.extra?.server];
-  return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
+  const server = String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
+  if (!server) return '';
+  const port = [provider.port, resolvedApi?.port, resolvedApi?.extra?.port, resolvedRuntime.port,
+    resolvedRuntime.extra?.port, cfg.port, cfg.extra?.port]
+    .find(value => Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 65535);
+  if (port == null) return server;
+  const host = server.includes(':') && !server.startsWith('[') ? `[${server}]` : server;
+  return `${host}:${Number(port)}`;
+}
+
+// Fill existing address rows in place when provider YAML finishes loading. Rebuilding
+// the entire proxy page here used to destroy/recreate open dual-column cards, making
+// them grow after the user had already opened them.
+function refreshNodeServerAddressDisplay(root) {
+  if (!root || !proxyPrefs.showNodeIP) return;
+  const dict = liveData?.proxies || {};
+  const cfgMap = cfgProxyMap();
+  root.querySelectorAll('.proxy-node').forEach(nodeEl => {
+    const addressEl = nodeEl.querySelector('.proxy-node-server-address');
+    const addressText = addressEl?.querySelector('.proxy-node-server-address-text');
+    if (!addressEl || !addressText) return;
+    const name = nodeEl.dataset.proxyNode || '';
+    const address = nodeServerAddress(name, nodeMeta(name, dict, providerIndexCache), cfgMap, dict, providerIndexCache);
+    addressText.textContent = address || '\u00a0';
+    addressEl.title = address ? `服务器地址：${address}` : '';
+    addressEl.classList.toggle('is-loading', !address);
+    observeMarqueeClip(addressEl);
+  });
 }
 
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
@@ -2567,7 +2611,8 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const direct = isDirectProxy(name, apiProxy);
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
-  const serverAddress = proxyPrefs.showNodeIP ? nodeServerAddress(name, apiProxy, cfgMap) : '';
+  const showServerAddress = proxyPrefs.showNodeIP;
+  const serverAddress = showServerAddress ? nodeServerAddress(name, apiProxy, cfgMap, dict, pIndex) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2629,10 +2674,12 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     onclick: staticOnly ? undefined : () => selectNode(group, name),
     onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
-    h('div', { class: `proxy-node-name${serverAddress ? ' has-server-address' : ''}`, title: name },
+    h('div', { class: `proxy-node-name${showServerAddress ? ' has-server-address' : ''}`, title: name },
       h('span', { class: 'proxy-node-name-text', text: name }),
-      serverAddress ? h('span', { class: 'proxy-node-server-address', title: `服务器地址：${serverAddress}` },
-        h('span', { class: 'proxy-node-server-address-text', text: serverAddress })) : null),
+      showServerAddress ? h('span', {
+        class: `proxy-node-server-address${serverAddress ? '' : ' is-loading'}`,
+        title: serverAddress ? `服务器地址：${serverAddress}` : '',
+      }, h('span', { class: 'proxy-node-server-address-text', text: serverAddress || '\u00a0' })) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
@@ -2666,6 +2713,9 @@ function paintSelections() {
     syncGroupDelayChip(card);   // 选中节点变了，延迟 chip 跟着换
     card.querySelectorAll('.proxy-node').forEach(node => node.classList.toggle('selected', node.dataset.proxyNode === current.now));
   });
+  // 出口组可能选中了代理组：其最终出站地址会随 now 链一起变化。
+  // 只更新现有地址行，不重建节点卡片。
+  if (proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(page);
   // 全局模式：这一步可能刚把 GLOBAL 的选中项换成了另一个组，
   // 链上的组卡要跟着增减（集合没变就什么都不做）。
   syncGlobalChainCards(page);

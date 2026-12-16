@@ -1915,7 +1915,12 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 .proxy-col .proxy-group-title .badge,
 .proxy-col .proxy-group-title .proxy-group-node-count,
 .proxy-col .proxy-group-title .proxy-group-delaytag { display: none; }
-.proxy-group-node-count { flex:none; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-group-node-count { flex:1 1 auto; min-width:0; max-width:100%; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-group-count-clip { overflow:hidden; text-overflow:ellipsis; }
+.proxy-group-count-text { display:inline-block; min-width:100%; white-space:nowrap; }
+.proxy-group-count-clip.is-overflow { text-overflow:clip; }
+.proxy-group-count-clip.is-overflow .proxy-group-count-text { padding-right:10px; animation:proxy-node-marquee 6s ease-in-out .9s infinite alternate; will-change:transform; }
+@media (prefers-reduced-motion:reduce) { .proxy-group-count-clip.is-overflow { text-overflow:ellipsis; } .proxy-group-count-clip.is-overflow .proxy-group-count-text { animation:none; } }
 .proxy-col .proxy-group-meta .proxy-group-node-count { font-size:10.5px; }
 .proxy-col .proxy-group-meta {
   display: flex; grid-area: meta; align-items: center; gap: 4px;
@@ -2108,7 +2113,8 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 .proxy-node-name-text { display: inline-block; min-width: 100%; white-space: nowrap; }
 .proxy-node-name.has-server-address { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; }
-.proxy-node-server-address { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 10.5px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.proxy-node-server-address { max-width: 100%; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 10.5px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.proxy-node-server-address.is-loading { visibility: hidden; }
 .proxy-node-server-address-text { display: inline-block; min-width: 100%; white-space: nowrap; }
 /* 名字超宽时改成左右滚动；末尾留一点空隙，滚到底不会贴边 */
 .proxy-node-name.is-overflow { text-overflow: clip; }
