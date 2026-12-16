@@ -2783,58 +2783,7 @@ function saveSpeedTestPrefs(prefs) {
   try { localStorage.setItem(SPEED_TEST_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* storage may be disabled */ }
 }
 
-function createTemporaryProxyTestScope(groupName, targetName) {
-  let previousName = '';
-  let active = false;
-  let busy = false;
-  return {
-    async activate() {
-      if (active) return;
-      if (busy) throw new Error('正在切换测试节点，请稍候');
-      busy = true;
-      try {
-        const snapshot = await fetchProxySnapshot();
-        const group = snapshot?.proxies?.[groupName];
-        if (!group || !Array.isArray(group.all) || !group.all.includes(targetName)) {
-          throw new Error('无法将此节点临时设为代理组出口');
-        }
-        previousName = String(group.now || '');
-        if (previousName !== targetName) {
-          await putProxy(groupName, targetName);
-          active = true;
-          const revision = ++proxyMutationRev;
-          await syncProxySnapshot(revision);
-          await new Promise(resolve => setTimeout(resolve, 250));
-          uiToast(`测试中临时切换到：${targetName}`, 1800);
-        } else active = true;
-      } catch (error) {
-        busy = false;
-        if (active) await this.restore();
-        throw error;
-      } finally { busy = false; }
-    },
-    async restore() {
-      if (!active || busy) return;
-      busy = true;
-      try {
-        if (previousName && previousName !== targetName) {
-          const snapshot = await fetchProxySnapshot();
-          // 如果用户在测试期间主动改了选择，不覆盖他的新选择。
-          if (snapshot?.proxies?.[groupName]?.now === targetName) {
-            await putProxy(groupName, previousName);
-            const revision = ++proxyMutationRev;
-            await syncProxySnapshot(revision);
-            uiToast(`测试结束，已恢复：${previousName}`, 1800);
-          }
-        }
-      } catch (error) {
-        uiToast(`测试结束，但恢复原节点失败：${error?.message || error}`, 3500);
-      } finally { active = false; busy = false; }
-    },
-  };
-}
-
-async function runProxySpeedTest(testRoute = null) {
+async function runProxySpeedTest() {
   const prefs = readSpeedTestPrefs();
   const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
   const settings = h('div', { class: 'proxy-speed-settings' });
@@ -2882,7 +2831,7 @@ async function runProxySpeedTest(testRoute = null) {
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
   const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
-      h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); void testRoute?.restore(); } })));
+      h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); } })));
   stop.addEventListener('click', () => controller?.abort());
   start.addEventListener('click', async () => {
     if (controller) return;
@@ -2896,14 +2845,6 @@ async function runProxySpeedTest(testRoute = null) {
       result.textContent = isUpload ? '当前测速地址不支持上传，请选择 Cloudflare Speed' : '请选择测速地址';
       controller = null; start.disabled = false; stop.disabled = true;
       return;
-    }
-    if (testRoute) {
-      try { await testRoute.activate(); }
-      catch (error) {
-        result.textContent = `临时切换测试节点失败：${error?.message || error}`;
-        controller = null; start.disabled = false; stop.disabled = true;
-        return;
-      }
     }
     result.textContent = `连接 ${speedProvider.name} · ${isUpload ? '上传' : '下载'} · ${prefs.threads} 线程…`;
     const started = performance.now(); let bytes = 0; let lastPaint = 0;
@@ -2968,12 +2909,11 @@ async function runProxySpeedTest(testRoute = null) {
       result.textContent = error?.name === 'AbortError' ? (bytes ? '测速已停止' : '测速超时或已停止') : `测速失败：${error?.message || error}`;
     } finally {
       controller = null; start.disabled = false; stop.disabled = true;
-      if (testRoute) await testRoute.restore();
     }
   });
 }
 
-async function runProxyConnectivityTest(testRoute = null) {
+async function runProxyConnectivityTest() {
   const targets = [
     ['Google', 'https://www.google.com/generate_204'],
     ['YouTube', 'https://www.youtube.com/generate_204'],
@@ -2982,10 +2922,7 @@ async function runProxyConnectivityTest(testRoute = null) {
   const rows = new Map(targets.map(([label]) => [label, h('div', { class: 'note', text: `${label}：检测中…` })]));
   const close = openProxyActionSheet('连通性测试', h('div', { class: 'proxy-connectivity-results' }, ...rows.values()),
     h('div', { class: 'proxy-action-menu-actions' }, h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
-  let routeActive = false;
-  try {
-    if (testRoute) { await testRoute.activate(); routeActive = true; }
-    await Promise.all(targets.map(async ([label, url]) => {
+  await Promise.all(targets.map(async ([label, url]) => {
     const started = performance.now();
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 9000);
@@ -2995,19 +2932,14 @@ async function runProxyConnectivityTest(testRoute = null) {
     } catch (error) {
       rows.get(label).textContent = `${label}：${error?.name === 'AbortError' ? '超时' : '连接失败'}`;
     } finally { clearTimeout(timer); }
-    }));
-  } catch (error) {
-    rows.forEach((row, label) => { row.textContent = `${label}：无法切换测试节点（${error?.message || error}）`; });
-  } finally { if (routeActive) await testRoute.restore(); }
+  }));
 }
 
-async function runProxyPurityCheck(testRoute = null) {
+async function runProxyPurityCheck() {
   const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
-  let routeActive = false;
   try {
-    if (testRoute) { await testRoute.activate(); routeActive = true; }
     const response = await fetch(`https://api.ip.sb/geoip?_=${Date.now()}`, { cache: 'no-store' });
     if (!response.ok) throw new Error(`出口 IP 查询 HTTP ${response.status}`);
     const info = await response.json();
@@ -3037,7 +2969,6 @@ async function runProxyPurityCheck(testRoute = null) {
       } }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
-  finally { if (routeActive) await testRoute.restore(); }
 }
 function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {
   const body = h('div', { class: 'proxy-action-menu' });
@@ -3153,7 +3084,6 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
         : { name, meta: nodeMeta(name, currentDict, providerIndexCache) || apiProxy };
       const targetName = target.name || name;
       const targetConfig = nodeConfigFor(targetName, target.meta);
-      const testRoute = createTemporaryProxyTestScope(group.name, name);
       openProxyActionMenu({ name: targetName, config: targetConfig,
         resolveConfig: async () => {
           await loadProviderServerAddresses();
@@ -3161,8 +3091,8 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
           const latest = isGroup ? selectedLeafForGroup(name, latestDict, providerIndexCache) : target;
           return nodeConfigFor(latest.name || targetName, latest.meta) || targetConfig;
         },
-        canTest: !!group.live, onSpeedTest: () => runProxySpeedTest(testRoute),
-        onConnectivityTest: () => runProxyConnectivityTest(testRoute), onPurityCheck: () => runProxyPurityCheck(testRoute) });
+        canTest: !!group.live, onSpeedTest: runProxySpeedTest,
+        onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck });
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}
     // 进行选择；不能因为成员自身有 all 字段就屏蔽点击。
