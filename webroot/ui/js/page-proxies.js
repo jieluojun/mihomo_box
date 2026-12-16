@@ -2751,6 +2751,10 @@ function openProxyActionSheet(title, ...children) {
   if (mask) mask.onclick = close;
   close.isCurrent = closeBase.isCurrent;
   close.isInCurrentStack = closeBase.isInCurrentStack;
+  Object.defineProperty(close, 'onClose', {
+    get: () => closeBase.onClose,
+    set: callback => { closeBase.onClose = callback; },
+  });
   return close;
 }
 
@@ -2831,7 +2835,9 @@ async function runProxySpeedTest() {
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
   const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
-      h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); } })));
+      h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
+  // 抓条下滑、点遮罩、按 Esc 与显式关闭统一中止正在进行的网络请求。
+  close.onClose = () => controller?.abort();
   stop.addEventListener('click', () => controller?.abort());
   start.addEventListener('click', async () => {
     if (controller) return;

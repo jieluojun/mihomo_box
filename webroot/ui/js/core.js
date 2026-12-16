@@ -4911,6 +4911,10 @@ function mountSheet(parent, title, children) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetTop);
   const close = () => {
     if (activeSheet !== owner) return;   // 旧按钮/旧异步回调不能关掉后来打开的弹层
+    // 弹层被抓条、遮罩或键盘关闭时统一触发清理；不能只依赖面板内的关闭按钮。
+    if (typeof close.onClose === 'function') {
+      try { close.onClose(); } catch (_) { /* 清理回调失败不应阻止弹层关闭 */ }
+    }
     if (parent) {
       clearEl(content); content.append(...parent.content);
       clearSheetFooter(); footer.append(...parent.footer); footer.hidden = parent.footerHidden;
