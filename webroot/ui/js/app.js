@@ -15,6 +15,44 @@ import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, markCoreSta
 import { qrSvg } from './qr.js';
 import { REMOTE as IS_REMOTE, getToken, setToken, probeAuth, setUnauthorizedHandler } from './kernelsu.js';
 
+// 主页 / 代理 / 工具卡片只在持续按住后显示微缩反馈，普通点按不触发。
+// 配置页是原生 button 卡片，保留其既有交互与反馈规则。
+function installLongPressCardFeedback() {
+  const selector = '#page-dashboard > .card, #page-tools > .card, #page-proxies .proxy-group-card.card, #page-proxies .proxy-provider-card';
+  let press = null;
+  const clear = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press.card.classList.remove('press-held');
+    press = null;
+  };
+  document.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    const target = event.target;
+    if (!target?.closest) return;
+    if (target.closest('button, a, input, select, textarea, label, [role="button"], [contenteditable]')) return;
+    const card = target.closest(selector);
+    if (!card) return;
+    clear();
+    const state = { card, pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer: 0 };
+    press = state;
+    state.timer = setTimeout(() => {
+      if (press === state && card.isConnected) card.classList.add('press-held');
+    }, 150);
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', event => {
+    if (!press || event.pointerId !== press.pointerId) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) clear();
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerup', event => {
+    if (press && event.pointerId === press.pointerId) clear();
+  }, true);
+  document.addEventListener('pointercancel', clear, true);
+  window.addEventListener('blur', clear);
+  window.addEventListener('pagehide', clear);
+}
+installLongPressCardFeedback();
+
 // 所有输入框统一在原生点按结束的同一次手势中请求聚焦。
 // 不再拦截 touchstart、切换 readonly、延时 blur/focus 或把光标送到末尾。
 installTextInputHandling();
