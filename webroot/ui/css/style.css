@@ -812,8 +812,7 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .egress-ip-card .egress-actions { position:absolute; top:0; right:0; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:21px; }
 .egress-ip-card .egress-action { width:21px; height:21px; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
 .egress-ip-card .egress-action svg { width:100%; height:100%; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.egress-ip-card .egress-action:active, .egress-ip-card .egress-action.active { color:var(--accent); }
-.egress-ip-card .egress-hide-ip[data-hidden-ip="true"] { color:var(--accent); }
+.egress-ip-card .egress-action:active { color:var(--accent); }
 .egress-ip-card .egress-action.rf { width:21px; height:21px; color:var(--text-2); }
 .egress-ip-card .egress-action.rf:active { color:var(--accent); }
 
@@ -2647,7 +2646,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .proxy-speed-heading h3 { margin:0; font-size:18px; font-weight:800; }
 .proxy-speed-settings-btn { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); font-size:20px; }
-.proxy-speed-settings-btn:active { color:var(--accent); background:var(--accent-soft); }
+.proxy-speed-settings-btn:active { transform:scale(.94); background:var(--fill-2, var(--fill)); }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
 .proxy-speed-setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
