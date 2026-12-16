@@ -2900,6 +2900,8 @@ async function runProxySpeedTest() {
     },
   });
   if (!providerOptions(prefs.mode).some(([id]) => id === provider.value)) provider.value = providerOptions(prefs.mode)[0]?.[0] || '';
+  provider.classList.add('proxy-speed-select');
+  provider.setAttribute('aria-label', '测速地址');
   const providerRow = h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速地址' }), provider);
   mode.addEventListener('change', () => {
     limitLabel.textContent = mode.value === 'upload' ? '上传量' : '下载量';
