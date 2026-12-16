@@ -3081,7 +3081,10 @@ function paintDashboardProxyModeSelection() {
     const on = button.dataset.proxyMode === selected;
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
-  document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(segSync);
+  document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(seg => {
+    seg.classList.toggle('is-mode-switching', switching);
+    segSync(seg);
+  });
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
@@ -3176,7 +3179,7 @@ function dashboardProxyModeCard(st) {
     button.addEventListener('click', () => switchDashboardProxyMode(value));
     return button;
   });
-  box.append(h('div', { class: 'seg has-ind', style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), buttons));
+  box.append(h('div', { class: 'seg has-ind' + (switching ? ' is-mode-switching' : ''), style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), buttons));
   return box;
 }
 
