@@ -3394,7 +3394,12 @@ async function selectNode(group, name) {
 
 window.addEventListener('mihomo-mode-changed', () => {
   const page = document.getElementById('page-proxies');
-  if (page?._proxyMounted && page.isConnected) renderProxyData(page);
+  if (!page?._proxyMounted || !page.isConnected) return;
+  // The toolbar's custom select is not rebuilt when only proxy data is rerendered.
+  // Keep it in sync when mode changes elsewhere (e.g. the dashboard segmented control).
+  const modeSelect = page.querySelector('.proxy-mode-select');
+  if (modeSelect) modeSelect.value = proxyMode();
+  renderProxyData(page);
 });
 
 window.addEventListener('mihomo-providers-updated', event => {
