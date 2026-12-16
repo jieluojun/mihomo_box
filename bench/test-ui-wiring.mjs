@@ -401,6 +401,16 @@ const strip = (src) => {
     && (sources.get('page-proxies.js') || '').includes('invalidateProviderServerAddresses();')
     && (sources.get('page-proxies.js') || '').includes('generation !== providerServerGeneration'),
     '重载内核时废弃旧订阅地址缓存，并阻止旧异步读取覆盖新映射');
+  const proxyPageForIp = sources.get('page-proxies.js') || '';
+  ok(proxyPageForIp.includes('function refreshNodeServerAddressDisplay(root)')
+    && proxyPageForIp.includes('refreshNodeServerAddressDisplay(el)')
+    && proxyPageForIp.includes('addressText.textContent = address ||')
+    && proxyPageForIp.includes('showServerAddress ? h(\'span\', {'),
+    '节点 IP 异步到达时只填充既有行，不重建代理卡片');
+  ok(uiCss.includes('min-height: 1.2em;') && uiCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
+    '显示节点 IP 时先预留固定行高，地址加载后不撑开已打开的双列卡片');
+  ok(uiCss.includes('font-size: 10.5px; font-weight: 500; line-height: 1.2;'),
+    '撤销非预期的节点 IP 字号样式调整');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }
@@ -489,9 +499,10 @@ const strip = (src) => {
   ok(collapseCss.includes('.proxy-controls .proxy-mode-select:active{background:var(--fill-2)}'), '代理模式选择器点击时显示与模块选择器一致的按压反馈');
   ok(proxyPage.includes('resetCollapseBody(body, isThis)') && proxyPage.includes('animateCollapseContentSwap(body, preview, content, true)') && proxyPage.includes('c._prepareNodes = () => c._mountNodes(false, true)') && proxyPage.includes('queueProxyNodePrebuild(c)') && proxyPage.includes('requestIdleCallback(pump, { timeout: 1200 })') && proxyPage.includes('mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady)') && proxyPage.includes('const previewNames = getVisibleNames()') && proxyPage.includes('previewNames.slice(0, 32)') && proxyPage.includes('proxyPrefs.hideDead ? `${visibleCount}/`') && proxyPage.includes("class: 'proxy-group-node-count'") && proxyPage.includes("class: 'proxy-group-name-text', text: group.name") && proxyPage.includes('observeGroupMarquee(c.querySelector(\'.proxy-group-name\'))') && proxyPage.includes('.proxy-group-name-text') && proxyPage.includes("c.classList.add('single-column')") && collapseCss.includes('.proxy-group-card.single-column.card { min-height:102px; padding:14px;') && collapseCss.includes('max-width:30px;') && collapseCss.includes('.proxy-group-collapse-body-transitioning>.proxy-group-collapse-preview'), '单列代理组复用提供商卡片的预览/内容交换高度动画，双列保留原路径');
   ok(collapseCss.includes('.proxy-modal .proxy-node-grid { margin-left: 12px; margin-right: 12px; min-width: 0; }') && collapseCss.includes('.proxy-modal .proxy-provider-head { margin-left: 12px; margin-right: 12px; }'), '双列代理组浮层节点内容直接限定左右内缩，不依赖首帧折叠包装层');
-  ok(collapseCss.includes('color: var(--text-3); font-size: 11px; font-weight: 500; line-height: 1.3;')
-    && collapseCss.includes('letter-spacing: -.2px; font-variant-numeric: tabular-nums;'),
-    '节点服务器 IP 使用与节点协议一致的字号、行高与字距');
+  ok(collapseCss.includes('font-size: 10.5px; font-weight: 500; line-height: 1.2;')
+    && collapseCss.includes('min-height: 1.2em;')
+    && collapseCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
+    'IP 行在数据到达前预留尺寸，且保留原有节点 IP 字号样式');
   ok(collapseCss.includes('.proxy-modal .proxy-group-head.no-icon')
     && collapseCss.includes('grid-template-areas: "icon title actions" "icon now actions";')
     && collapseCss.includes('.proxy-modal .proxy-group-now { grid-area: now; display: flex; visibility: visible; }'),

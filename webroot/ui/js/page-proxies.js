@@ -868,7 +868,7 @@ function renderShell(el) {
     renderProxyData(el);
     if (proxyPrefs.showNodeIP) {
       void loadProviderServerAddresses(true).then(() => {
-        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+        if (el.isConnected && proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(el);
       }).catch(() => {});
     }
   });
@@ -1661,7 +1661,7 @@ function renderProxyData(el) {
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
     void loadProviderServerAddresses().then(() => {
-      if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      if (el.isConnected && proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(el);
     }).catch(() => {});
   }
   // 重建前把浮层里的组卡放回旧列（随旧 body 一起销毁），避免浮层里留下弃件
@@ -2560,6 +2560,26 @@ function nodeServerAddress(name, apiProxy, cfgMap) {
   return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
 }
 
+// Fill existing address rows in place when provider YAML finishes loading. Rebuilding
+// the entire proxy page here used to destroy/recreate open dual-column cards, making
+// them grow after the user had already opened them.
+function refreshNodeServerAddressDisplay(root) {
+  if (!root || !proxyPrefs.showNodeIP) return;
+  const dict = liveData?.proxies || {};
+  const cfgMap = cfgProxyMap();
+  root.querySelectorAll('.proxy-node').forEach(nodeEl => {
+    const addressEl = nodeEl.querySelector('.proxy-node-server-address');
+    const addressText = addressEl?.querySelector('.proxy-node-server-address-text');
+    if (!addressEl || !addressText) return;
+    const name = nodeEl.dataset.proxyNode || '';
+    const address = nodeServerAddress(name, nodeMeta(name, dict, providerIndexCache), cfgMap);
+    addressText.textContent = address || '\u00a0';
+    addressEl.title = address ? `服务器地址：${address}` : '';
+    addressEl.classList.toggle('is-loading', !address);
+    observeMarqueeClip(addressEl);
+  });
+}
+
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const cfgMap = group.cfgMap || cfgProxyMap();
   const isGroup = !!(apiProxy && Array.isArray(apiProxy.all));
@@ -2568,7 +2588,8 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const direct = isDirectProxy(name, apiProxy);
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
-  const serverAddress = proxyPrefs.showNodeIP ? nodeServerAddress(name, apiProxy, cfgMap) : '';
+  const showServerAddress = proxyPrefs.showNodeIP;
+  const serverAddress = showServerAddress ? nodeServerAddress(name, apiProxy, cfgMap) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2630,10 +2651,12 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     onclick: staticOnly ? undefined : () => selectNode(group, name),
     onkeydown: staticOnly ? undefined : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectNode(group, name); } },
   },
-    h('div', { class: `proxy-node-name${serverAddress ? ' has-server-address' : ''}`, title: name },
+    h('div', { class: `proxy-node-name${showServerAddress ? ' has-server-address' : ''}`, title: name },
       h('span', { class: 'proxy-node-name-text', text: name }),
-      serverAddress ? h('span', { class: 'proxy-node-server-address', title: `服务器地址：${serverAddress}` },
-        h('span', { class: 'proxy-node-server-address-text', text: serverAddress })) : null),
+      showServerAddress ? h('span', {
+        class: `proxy-node-server-address${serverAddress ? '' : ' is-loading'}`,
+        title: serverAddress ? `服务器地址：${serverAddress}` : '',
+      }, h('span', { class: 'proxy-node-server-address-text', text: serverAddress || '\u00a0' })) : null),
     h('div', { class: 'proxy-node-foot' },
       h('span', { class: 'proxy-node-type', title: nodeTypeText(apiProxy, type), text: nodeTypeText(apiProxy, type) }),
       pill));
