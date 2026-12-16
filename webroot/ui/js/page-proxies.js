@@ -2932,15 +2932,25 @@ async function runProxySpeedTest() {
   );
   const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }));
   let controller = null;
+  let speedTaskPrefix = '';
+  let speedTaskCount = 0;
+  const cancelSpeedTest = () => {
+    controller?.abort();
+    if (speedTaskPrefix) {
+      const prefix = speedTaskPrefix, count = speedTaskCount;
+      speedTaskPrefix = ''; speedTaskCount = 0;
+      void cmdline(`speed-cancel-batch ${prefix} ${count}`, { timeout: 5000 });
+    }
+  };
   const start = h('button', { class: 'btn block pri', text: '开始测速' });
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
   const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
       h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   // 抓条下滑、点遮罩、按 Esc 与显式关闭统一中止正在进行的网络请求。
-  close.onClose = () => controller?.abort();
+  close.onClose = cancelSpeedTest;
   stop.addEventListener('click', () => {
-    controller?.abort();
+    cancelSpeedTest();
     result.textContent = '正在停止测速…';
   });
   start.addEventListener('click', async () => {
@@ -2957,7 +2967,14 @@ async function runProxySpeedTest() {
       controller = null; start.disabled = false; stop.disabled = true;
       return;
     }
-    result.textContent = `连接 ${speedProvider.name} · ${isUpload ? '上传' : '下载'} · ${prefs.threads} 线程…`;
+    const curlFallback = !isUpload && prefs.provider.startsWith('custom-');
+    const workerCount = curlFallback ? Math.min(prefs.threads, 4) : prefs.threads;
+    if (curlFallback) { speedTaskPrefix = currentTaskToken; speedTaskCount = workerCount; }
+    result.textContent = `连接 ${speedProvider.name} · ${isUpload ? '上传' : '下载'} · ${workerCount} 线程…`;
+    const onPageHide = () => cancelSpeedTest();
+    const onVisibilityChange = () => { if (document.hidden) cancelSpeedTest(); };
+    window.addEventListener('pagehide', onPageHide, { once: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const started = performance.now(); let bytes = 0; let lastPaint = 0;
     const targetBytes = prefs.limitMB === '0' ? Infinity : Number(prefs.limitMB) * 1024 * 1024;
     const chunkBytes = isUpload ? 1024 * 1024 : 8 * 1024 * 1024;
@@ -2968,7 +2985,7 @@ async function runProxySpeedTest() {
       const suffix = prefs.unit === 'MB/s' ? 'MB/s' : 'Mbps';
       result.textContent = `${final ? '完成' : `已${isUpload ? '上传' : '下载'}`} ${(bytes / 1048576).toFixed(2)} MiB · ${value.toFixed(2)} ${suffix}${final ? ` · ${seconds.toFixed(1)} 秒` : ''}`;
     };
-    const perWorkerTarget = targetBytes === Infinity ? Infinity : Math.ceil(targetBytes / prefs.threads);
+    const perWorkerTarget = targetBytes === Infinity ? Infinity : Math.ceil(targetBytes / workerCount);
     const worker = async (index) => {
       const workerTaskToken = `${currentTaskToken}${index.toString(16)}`;
       let workerBytes = 0;
@@ -3033,13 +3050,16 @@ async function runProxySpeedTest() {
       }
     };
     try {
-      await Promise.all(Array.from({ length: prefs.threads }, (_, i) => worker(i)));
+          await Promise.all(Array.from({ length: workerCount }, (_, i) => worker(i)));
       if (bytes) paint(true);
       else if (currentController.signal.aborted) result.textContent = '测速已停止';
     } catch (error) {
       currentController.abort();
       result.textContent = error?.name === 'AbortError' ? (bytes ? '测速已停止' : '测速超时或已停止') : `测速失败：${error?.message || error}`;
     } finally {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (speedTaskPrefix === currentTaskToken) { speedTaskPrefix = ''; speedTaskCount = 0; }
       controller = null; start.disabled = false; stop.disabled = true;
     }
   });
