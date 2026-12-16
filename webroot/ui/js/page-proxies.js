@@ -3110,13 +3110,6 @@ async function runProxyConnectivityTest() {
   void checkAll();
 }
 
-function formatPurityCoefficient(value) {
-  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return '暂无数据';
-  const score = Math.max(0, Math.min(100, Number(value)));
-  const label = score <= 25 ? '纯净' : score <= 50 ? '轻度风险' : score <= 70 ? '中度风险' : '高风险';
-  return `${Number.isInteger(score) ? score : score.toFixed(1)}%（${label}）`;
-}
-
 async function detectWebRtcLeak(exitIp) {
   if (typeof RTCPeerConnection === 'undefined') return '当前 WebView 不支持 WebRTC 检测';
   const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
@@ -3187,8 +3180,7 @@ async function runProxyPurityCheck() {
     const ipType = fields?.isResidential === true ? '住宅 IP'
       : fields?.isDataCenter === true ? '机房 IP'
         : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
-    const ippureScore = fields?.ippureCoefficient ?? fields?.fraudScore;
-    const cfScore = fields?.cloudflareCoefficient ?? fields?.cloudflareScore;
+    const riskScore = fields?.fraudScore;
     const webrtc = await detectWebRtcLeak(info.ip);
     const exitCheck = pureMatches ? 'API 与浏览器出口一致' : 'API 与浏览器出口不一致';
     const leakResult = `${exitCheck}；${webrtc}`;
@@ -3202,8 +3194,7 @@ async function runProxyPurityCheck() {
       ['位置', location],
       ['IP来源', source],
       ['IP属性', ipType],
-      ['IPPure系数', formatPurityCoefficient(ippureScore)],
-      ['Cloudflare系数', formatPurityCoefficient(cfScore)],
+      ['IPPure 风险评分', riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore)) ? `${riskScore}/100` : '暂无数据'],
       ['泄露检测', leakResult],
     ];
     const openExternal = (url, title) => {
