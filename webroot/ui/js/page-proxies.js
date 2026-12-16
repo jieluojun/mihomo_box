@@ -2968,7 +2968,9 @@ async function runProxySpeedTest() {
       return;
     }
     const curlFallback = !isUpload && prefs.provider.startsWith('custom-');
-    const workerCount = curlFallback ? Math.min(prefs.threads, 4) : prefs.threads;
+    const workerCount = prefs.threads;
+    // 不限制自定义地址的线程数；停止时用一次 speed-cancel-batch 批量杀掉整组 curl，
+    // 同时中止各执行桥请求，不再为取消逐个占用 CGI 连接。
     if (curlFallback) { speedTaskPrefix = currentTaskToken; speedTaskCount = workerCount; }
     result.textContent = `连接 ${speedProvider.name} · ${isUpload ? '上传' : '下载'} · ${workerCount} 线程…`;
     const onPageHide = () => cancelSpeedTest();
