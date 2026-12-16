@@ -3137,7 +3137,7 @@ async function runProxyPurityCheck() {
     const ipType = fields?.isResidential === true ? '住宅 IP'
       : fields?.isDataCenter === true ? '机房 IP'
         : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
-    const riskScore = fields?.fraudScore;
+    const riskScore = fields?.ippureCoefficient ?? fields?.fraudScore;
     const riskScoreText = riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore))
       ? `${Number(riskScore)}%（${Number(riskScore) <= 25 ? '纯净' : '有风险'}）` : '暂无数据';
     // 与 IPPure 首页信息顺序一致；缺失字段保留“暂无数据”，不根据 ASN/IP 类型推测分数。

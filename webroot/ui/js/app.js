@@ -2754,6 +2754,7 @@ function teardownExternalPanel() {
   if (s.resizeFrame) {
     window.removeEventListener('resize', s.resizeFrame);
   }
+  if (s.viewportMeta && s.originalViewportContent) s.viewportMeta.content = s.originalViewportContent;
   // 关闭时立即摘掉 iframe，停止面板脚本与在途导航，只让空壳完成退出动画。
   // 延后启动的加载也已取消，旧面板不能在退出后继续占用共享 WebView。
   if (s.frame) { try { s.frame.remove(); } catch (e) { } }
@@ -2847,6 +2848,13 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
     };
     self.resizeFrame();
     window.addEventListener('resize', self.resizeFrame);
+    // 宿主页面默认禁用双指缩放；IPPure 内嵌期间临时允许 WebView 手势缩放，关闭时恢复。
+    self.viewportMeta = document.querySelector('meta[name="viewport"]');
+    self.originalViewportContent = self.viewportMeta?.content || '';
+    if (self.viewportMeta) {
+      const content = self.originalViewportContent.replace(/user-scalable\s*=\s*no/i, 'user-scalable=yes');
+      self.viewportMeta.content = /maximum-scale\s*=/.test(content) ? content : `${content}, maximum-scale=5`;
+    }
   }
   // 内核还在重启（控制器端口没起来）时，iframe 只会一直白着；以前没有任何人替用户
   // 重试，只能自己点刷新或退出重进 —— 「切到 Tproxy 后面板打开是空的」就是这么来的。
