@@ -2143,7 +2143,7 @@ function groupCard(group, dict, pIndex) {
     ev.stopPropagation();
     const config = (state.cfg?.['proxy-groups'] || []).find(item => item?.name === group.name) || null;
     openProxyActionMenu({ name: group.name, config, canTest: !!group.live,
-      onTest: () => testGroupAll(group, dict, pIndex, batchBtn) });
+      onSpeedTest: runProxySpeedTest, onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck });
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
@@ -2696,7 +2696,79 @@ async function shareProxyText(title, text) {
   uiToast('内容已复制');
 }
 
-function openProxyActionMenu({ name, config, resolveConfig, canTest, onTest }) {
+async function runProxySpeedTest() {
+  const result = h('div', { class: 'note', text: '正在连接 Cloudflare 测速节点…' });
+  const close = openSheet('网速测试', result, h('div', { class: 'proxy-action-menu-actions' },
+    h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    const started = performance.now();
+    const response = await fetch(`https://speed.cloudflare.com/__down?bytes=10000000&nonce=${Date.now()}`, {
+      cache: 'no-store', signal: controller.signal,
+    });
+    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
+    const reader = response.body.getReader();
+    let bytes = 0, lastPaint = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      const now = performance.now();
+      if (now - lastPaint > 250) {
+        const mbps = bytes * 8 / Math.max(1, now - started) / 1000;
+        result.textContent = `已下载 ${(bytes / 1048576).toFixed(1)} MiB · ${mbps.toFixed(2)} Mbps`;
+        lastPaint = now;
+      }
+    }
+    const seconds = (performance.now() - started) / 1000;
+    result.textContent = `下载 ${(bytes / 1048576).toFixed(2)} MiB，用时 ${seconds.toFixed(2)} 秒，平均 ${(bytes * 8 / seconds / 1e6).toFixed(2)} Mbps`;
+  } catch (error) {
+    result.textContent = error?.name === 'AbortError' ? '测速超时（30 秒）' : `测速失败：${error?.message || error}`;
+  } finally { clearTimeout(timeout); }
+}
+
+async function runProxyConnectivityTest() {
+  const targets = [
+    ['Google', 'https://www.google.com/generate_204'],
+    ['YouTube', 'https://www.youtube.com/generate_204'],
+    ['Reddit', 'https://www.reddit.com/robots.txt'],
+  ];
+  const rows = new Map(targets.map(([label]) => [label, h('div', { class: 'note', text: `${label}：检测中…` })]));
+  const close = openSheet('连通性测试', h('div', { class: 'proxy-connectivity-results' }, ...rows.values()),
+    h('div', { class: 'proxy-action-menu-actions' }, h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
+  await Promise.all(targets.map(async ([label, url]) => {
+    const started = performance.now();
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 9000);
+    try {
+      await fetch(`${url}${url.includes('?') ? '&' : '?'}_=${Date.now()}`, { mode: 'no-cors', cache: 'no-store', signal: abort.signal });
+      rows.get(label).textContent = `${label}：可连接 · ${(performance.now() - started).toFixed(0)} ms`;
+    } catch (error) {
+      rows.get(label).textContent = `${label}：${error?.name === 'AbortError' ? '超时' : '连接失败'}`;
+    } finally { clearTimeout(timer); }
+  }));
+}
+
+async function runProxyPurityCheck() {
+  const body = h('div', { class: 'note', text: '正在查询当前出口 IP…' });
+  const close = openSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
+    h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
+  try {
+    const response = await fetch(`https://api.ip.sb/geoip?_=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const info = await response.json();
+    if (!info?.ip) throw new Error('未取得出口 IP');
+    body.replaceChildren(
+      h('div', { class: 'note', text: `出口 IP：${info.ip}\n位置：${[info.country, info.region, info.city].filter(Boolean).join(' ') || '未知'}\n运营商：${info.isp || '未知'}` }),
+      h('button', { class: 'btn sm', text: '打开 Scamalytics 风险评分', style: 'margin-top:10px', onclick: () => {
+        window.open(`https://scamalytics.com/ip/${encodeURIComponent(info.ip)}`, '_blank', 'noopener,noreferrer');
+      } }),
+    );
+  } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
+}
+
+function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {
   const body = h('div', { class: 'proxy-action-menu' });
   let close;
   close = openSheet(name, body, h('div', { class: 'proxy-action-menu-actions' },
@@ -2706,7 +2778,7 @@ function openProxyActionMenu({ name, config, resolveConfig, canTest, onTest }) {
     onclick: () => { close(); action?.(); },
   });
   body.append(
-    button('网络测试', onTest, !canTest),
+    button('网速测试', onSpeedTest || runProxySpeedTest, !canTest),
     button('配置信息', async () => {
       const submenu = h('div', { class: 'proxy-action-menu' }, note('正在读取节点配置…'));
       let childClose;
@@ -2737,6 +2809,8 @@ function openProxyActionMenu({ name, config, resolveConfig, canTest, onTest }) {
         h('button', { class: 'proxy-action-menu-item', text: '配置分享(YAML)', disabled: !yaml, onclick: () => { childClose(); void shareProxyText(name, yaml); } }),
       );
     }),
+    button('连通性测试', onConnectivityTest || runProxyConnectivityTest, !canTest),
+    button('纯净度检测', onPurityCheck || runProxyPurityCheck, !canTest),
   );
 }
 
@@ -2802,11 +2876,10 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     oncontextmenu: staticOnly ? undefined : (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      const nodeEl = ev.currentTarget;
-      const tag = nodeEl.querySelector('.proxy-latency-tag');
       openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy),
         resolveConfig: async () => { await loadProviderServerAddresses(); return nodeConfigFor(name, apiProxy); },
-        canTest, onTest: () => testOne(group, name, testKey, delay, tag, currentTarget()) });
+        canTest: !!group.live && selected, onSpeedTest: runProxySpeedTest,
+        onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck });
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}
     // 进行选择；不能因为成员自身有 all 字段就屏蔽点击。
