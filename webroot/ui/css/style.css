@@ -813,8 +813,7 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .egress-ip-card .egress-action { width:21px; height:21px; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
 .egress-ip-card .egress-action svg { width:100%; height:100%; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .egress-ip-card .egress-action:active, .egress-ip-card .egress-action.active { color:var(--accent); }
-.egress-ip-card .egress-hide-ip .eye-slash { display:none; }
-.egress-ip-card .egress-hide-ip.active .eye-slash { display:block; }
+.egress-ip-card .egress-hide-ip[data-hidden-ip="true"] { color:var(--accent); }
 .egress-ip-card .egress-action.rf { width:21px; height:21px; color:var(--text-2); }
 .egress-ip-card .egress-action.rf:active { color:var(--accent); }
 
@@ -2640,12 +2639,13 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-action-menu-item { width:100%; min-height:52px; padding:12px 14px; border:0; border-radius:14px; background:var(--fill); color:var(--text); text-align:left; font:inherit; font-weight:600; }
 .proxy-action-menu-item:disabled { opacity:.42; }
 .proxy-action-menu-actions { display:flex; gap:10px; margin-top:12px; }
-.sheet.proxy-action-sheet { top:50%; bottom:auto; margin-top:0; margin-bottom:0; width:min(520px,calc(100% - 40px)); max-height:min(78dvh,680px); border-radius:26px; transform:translateY(-50%); box-shadow:var(--shadow-pop),0 24px 64px -20px rgba(0,0,0,.42); }
-.sheet.proxy-action-sheet .sheet-content { padding:18px 20px 14px; }
-.sheet.proxy-action-sheet .sheet-footer { padding:12px 20px calc(env(safe-area-inset-bottom,0px) + 16px); }
-@media (max-width:700px) { .sheet.proxy-action-sheet { width:calc(100% - 40px); max-height:78dvh; } }
+.sheet-mask.proxy-action-overlay { z-index:310; }
+.sheet.proxy-action-overlay { z-index:311; }
+.sel-pop-mask { z-index:320; }
+.sel-pop { z-index:321; }
 .proxy-speed-panel { display:grid; gap:12px; }
-.proxy-speed-heading { display:flex; align-items:center; justify-content:flex-end; gap:12px; }
+.proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.proxy-speed-heading h3 { margin:0; font-size:18px; font-weight:800; }
 .proxy-speed-settings-btn { width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text-2); font-size:20px; }
 .proxy-speed-settings-btn:active { color:var(--accent); background:var(--accent-soft); }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }

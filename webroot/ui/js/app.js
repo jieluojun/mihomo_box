@@ -1013,7 +1013,10 @@ function syncEgressHideButton() {
   button.setAttribute('aria-pressed', String(egressHideIp));
   button.setAttribute('aria-label', egressHideIp ? '显示 IP' : '隐藏 IP');
   button.title = egressHideIp ? '显示 IP' : '隐藏 IP';
-  button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${egressHideIp ? '<path class="eye-slash" d="m3 3 18 18"/>' : ''}</svg>`;
+  button.dataset.hiddenIp = egressHideIp ? 'true' : 'false';
+  button.innerHTML = egressHideIp
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3 21 21"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', () => {

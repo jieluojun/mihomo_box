@@ -2734,18 +2734,20 @@ async function shareProxyText(title, text) {
 function openProxyActionSheet(title, ...children) {
   const closeBase = openSheet(title, ...children);
   const sheet = document.getElementById('sheet');
-  if (sheet) sheet.classList.add('proxy-action-sheet');
-  const close = () => {
-    if (sheet) sheet.classList.remove('proxy-action-sheet');
-    closeBase();
+  const mask = document.getElementById('sheetMask');
+  sheet?.classList.add('proxy-action-overlay');
+  mask?.classList.add('proxy-action-overlay');
+  const clearOverlayClass = () => {
+    sheet?.classList.remove('proxy-action-overlay');
+    mask?.classList.remove('proxy-action-overlay');
   };
-  if (sheet && typeof MutationObserver !== 'undefined') {
+  const close = () => { clearOverlayClass(); closeBase(); };
+  if (sheet && mask && typeof MutationObserver !== 'undefined') {
     const cleanup = new MutationObserver(() => {
-      if (sheet.hidden) { sheet.classList.remove('proxy-action-sheet'); cleanup.disconnect(); }
+      if (sheet.hidden) { clearOverlayClass(); cleanup.disconnect(); }
     });
     cleanup.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
   }
-  const mask = document.getElementById('sheetMask');
   if (mask) mask.onclick = close;
   close.isCurrent = closeBase.isCurrent;
   close.isInCurrentStack = closeBase.isInCurrentStack;
@@ -2792,11 +2794,11 @@ async function runProxySpeedTest() {
   );
   const gear = h('button', { type: 'button', class: 'proxy-speed-settings-btn', text: '⚙', title: '测速设置', 'aria-label': '测速设置',
     onclick: () => { settings.hidden = !settings.hidden; } });
-  const heading = h('div', { class: 'proxy-speed-heading' }, gear);
+  const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }), gear);
   let controller = null;
   const start = h('button', { class: 'btn block pri', text: '开始测速' });
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
-  const close = openProxyActionSheet('网速测试', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
+  const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
       h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); } })));
   stop.addEventListener('click', () => controller?.abort());
