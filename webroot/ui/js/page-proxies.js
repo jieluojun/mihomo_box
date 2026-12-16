@@ -932,9 +932,9 @@ function renderShell(el) {
     const key = String(value).toLowerCase();
     return [key, modeNames[key] || String(value)];
   });
-  const mode = selectCtl(modeOptions, String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase(), { title: '代理模式' });
+  const mode = selectCtl(modeOptions, String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase(), { title: '运行模式' });
   mode.classList.add('proxy-mode-select');
-  mode.setAttribute('aria-label', '代理模式');
+  mode.setAttribute('aria-label', '运行模式');
   mode.addEventListener('change', async () => {
     const nextMode = mode.value.toLowerCase();
     try {

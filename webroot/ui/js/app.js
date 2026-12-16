@@ -3042,7 +3042,7 @@ function dashboardProxyModeBlocked() {
 }
 // 具体到「卡在哪一步」的提示文案：分不清原因的「请稍候」等于没说。
 function dashboardProxyModeGuardMessage() {
-  if (proxyModeBusy) return '正在切换代理模式，请稍候';
+  if (proxyModeBusy) return '正在切换接管方式，请稍候';
   if (state.saveBusy) return '正在保存配置，完成后再切换代理模式';
   if (serviceRestartBusy || serviceRestartChain) return '服务正在重启，完成后再切换代理模式';
   if (svcBusy) return '服务启停进行中，完成后再切换代理模式';
