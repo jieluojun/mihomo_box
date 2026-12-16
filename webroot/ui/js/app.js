@@ -999,9 +999,9 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // ============================================================
 
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
-let egressHideIp = (() => { try { return localStorage.getItem('dashboard-egress-hide-ip') === '1'; } catch (_) { return false; } })();
+let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
-function displayEgressIp(ip) { return egressHideIp && ip ? '•••.•••.•••.•••' : (ip || '检测失败'); }
+function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' · ');
   return `${place || '—'}${info && info.ip ? ` (${displayEgressIp(info.ip)})` : ''}`;
@@ -3343,7 +3343,7 @@ function renderDashboard(el) {
       html: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg>' });
     hideIpBtn.addEventListener('click', () => {
       egressHideIp = !egressHideIp;
-      try { localStorage.setItem('dashboard-egress-hide-ip', egressHideIp ? '1' : '0'); } catch (_) { /* storage may be unavailable */ }
+      saveState('dashboard-egress-hide-ip', egressHideIp);
       syncEgressHideButton();
       if (lastEgress) paintDashboardEgress(lastEgress);
     });

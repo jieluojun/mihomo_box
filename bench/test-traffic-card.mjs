@@ -29,7 +29,7 @@ let pass = 0;
 const fails = [];
 const ok = (cond, name) => { if (cond) pass++; else fails.push(name); };
 ok(src.includes("marqueeText(info ? formatEgressDetail(info) : '正在获取…'") && src.includes('function formatEgressDetail(info)'), '出口IP卡片按地区、运营商、IP顺序展示并使用明确加载态');
-ok(src.includes("dashboard-egress-hide-ip") && src.includes('function syncEgressHideButton()') && src.includes("class: 'egress-action egress-hide-ip'") && src.includes("class: 'egress-action rf'"), '出口IP卡片隐藏按钮保存状态并与刷新按钮并排显示');
+ok(src.includes("loadState('dashboard-egress-hide-ip', false)") && src.includes("saveState('dashboard-egress-hide-ip', egressHideIp)") && src.includes("replace(/[0-9a-f]/gi, '*')") && src.includes('function syncEgressHideButton()') && src.includes("class: 'egress-action egress-hide-ip'") && src.includes("class: 'egress-action rf'"), '出口IP隐藏状态使用面板持久化并以星号遮蔽IP');
 
 // 按花括号配对抽出函数体（源码里函数之间没有同名定义）
 function pickFn(name) {

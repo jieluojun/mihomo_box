@@ -801,15 +801,15 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 .rf:active { color: var(--accent); }
 
 /* 出口 IP：国内/国外各两行，操作按钮与国内出口标题同行。 */
-.egress-ip-card .egress-layout { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:0 10px; min-height:0; }
-.egress-ip-card .egress-rows { min-width:0; display:grid; gap:8px; }
+.egress-ip-card .egress-layout { position:relative; display:block; min-height:0; }
+.egress-ip-card .egress-rows { width:100%; min-width:0; display:grid; gap:8px; }
 .egress-ip-card .egress-row { min-width:0; display:grid; gap:2px; }
 .egress-ip-card .egress-ip-line,
 .egress-ip-card .egress-detail-line { min-width:0; display:flex; align-items:baseline; gap:8px; }
 .egress-ip-card .egress-label { flex:none; color:var(--text-2); font-size:15px; font-weight:650; white-space:nowrap; }
 .egress-ip-card .egress-detail { min-width:0; max-width:100%; color:var(--text-2); font-size:13px; font-weight:500; line-height:1.4; overflow-wrap:anywhere; }
 .egress-ip-card .egress-detail.pending { color:var(--text-3); }
-.egress-ip-card .egress-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:21px; }
+.egress-ip-card .egress-actions { position:absolute; top:0; right:0; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:21px; }
 .egress-ip-card .egress-action { width:21px; height:21px; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
 .egress-ip-card .egress-action svg { width:100%; height:100%; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .egress-ip-card .egress-action:active, .egress-ip-card .egress-action.active { color:var(--accent); }
