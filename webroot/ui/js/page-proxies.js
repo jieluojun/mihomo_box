@@ -2756,7 +2756,7 @@ function openProxyActionSheet(title, ...children) {
 
 const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
 const SPEED_TEST_PROVIDERS = {
-  mcloud: { name: '和彩云', downloadUrl: 'https://img.mcloud.139.com/material_prod/material_media/20221128/1669626861087.png' },
+  'unicom-free': { name: '联通公免', downloadUrl: 'https://m1.ad.10010.com/small_video/uploadImg/1598021193891.jpg' },
   cachefly: { name: 'Cachefly', downloadUrl: 'https://web1.cachefly.net/speedtest/downloading' },
   cloudflare: {
     name: 'Cloudflare Speed',
@@ -2773,11 +2773,11 @@ function readSpeedTestPrefs() {
     return {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
       mode: saved.mode === 'upload' ? 'upload' : 'download',
-      provider: Object.hasOwn(SPEED_TEST_PROVIDERS, saved.provider) ? saved.provider : 'mcloud',
+      provider: Object.hasOwn(SPEED_TEST_PROVIDERS, saved.provider) ? saved.provider : 'unicom-free',
       threads: Math.max(1, Math.min(32, Number(saved.threads) || 8)),
       limitMB: ['100', '300', '500', '1024', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '100',
     };
-  } catch (_) { return { unit: 'Mbps', provider: 'mcloud', threads: 8, limitMB: '100' }; }
+  } catch (_) { return { unit: 'Mbps', provider: 'unicom-free', threads: 8, limitMB: '100' }; }
 }
 function saveSpeedTestPrefs(prefs) {
   try { localStorage.setItem(SPEED_TEST_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* storage may be disabled */ }
