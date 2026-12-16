@@ -2874,7 +2874,7 @@ async function runProxySpeedTest() {
   };
   provider = selectCtl(providerOptions(prefs.mode), prefs.provider, {
     title: '测速地址',
-    popupAction: () => h('button', { type: 'button', class: 'proxy-speed-add-provider', text: '＋ 添加自定义测速地址', onclick: addCustomProvider }),
+    popupAction: () => h('button', { type: 'button', class: 'proxy-speed-add-provider proxy-speed-add-provider-icon', title: '添加自定义测速地址', 'aria-label': '添加自定义测速地址', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', onclick: addCustomProvider }),
     optionActions: (id) => {
       const edit = h('button', { type: 'button', class: 'proxy-speed-provider-action', text: '编辑', onclick: () => {
         closeSelPop();

@@ -2659,6 +2659,11 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
 .proxy-speed-add-provider { min-height:32px; padding:0 10px; border:0; border-radius:10px; background:var(--fill-2); color:var(--text-2); font:inherit; font-size:12px; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
+.proxy-speed-add-provider-icon { display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; min-height:40px; padding:0; border-radius:50%; background:var(--fill); transition:transform .16s ease,background .16s ease,color .16s ease; }
+.proxy-speed-add-provider-icon svg { width:20px; height:20px; }
+.proxy-speed-add-provider-icon:active { transform:scale(.92); background:var(--fill-2); }
+.proxy-speed-add-provider-icon:focus,.proxy-speed-add-provider-icon:focus-visible { outline:none; box-shadow:none; }
+@media(prefers-reduced-motion:reduce) { .proxy-speed-add-provider-icon { transition:none; } }
 .proxy-speed-provider-action { flex:none; padding:5px 7px; border:0; border-radius:8px; background:var(--fill); color:var(--text-2); font:inherit; font-size:11px; -webkit-tap-highlight-color:transparent; }
 .proxy-speed-provider-action.delete { color:var(--danger,var(--text-2)); }
 .selctl-popup-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px 10px; }
