@@ -2155,7 +2155,14 @@ function groupCard(group, dict, pIndex) {
     // 双列直接把当前选中的子策略组卡片放进浮层；单列则展开并滚动到该组原位。
     setOpenGroups([selectedName]);
     applyOpenGroups();
-    if (!dualMode) requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    if (!dualMode) requestAnimationFrame(() => {
+      // 单列跳转后把目标组放到固定底栏上方，而不是视口正中；底栏高度随安全区/屏幕变化测量。
+      const bottomNav = document.getElementById('tabbar');
+      const navHeight = bottomNav?.getBoundingClientRect().height || 0;
+      const desiredBottom = window.innerHeight - navHeight - 12;
+      const delta = target.getBoundingClientRect().bottom - desiredBottom;
+      if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
+    });
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
