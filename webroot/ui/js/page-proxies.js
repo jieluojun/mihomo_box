@@ -2950,7 +2950,7 @@ async function runProxyPurityCheck() {
     let pure = null;
     let pureError = '';
     try {
-      const result = await cmdline("if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 5 --max-time 15 'https://my.ippure.com/v1/info' 2>/dev/null && exit 0; fi; if command -v wget >/dev/null 2>&1; then wget -q -T 15 -O - 'https://my.ippure.com/v1/info'; else exit 127; fi");
+      const result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
       pure = parseJsonLoose(result?.stdout || '');
       if (!pure?.ip) throw new Error(String(result?.stderr || 'IPPure 未返回数据').trim());
     } catch (error) { pureError = error?.message || String(error); }
