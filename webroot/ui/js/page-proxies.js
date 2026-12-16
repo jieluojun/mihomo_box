@@ -2762,9 +2762,9 @@ function readSpeedTestPrefs() {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
       provider: ['truefilesize', 'cachefly', 'vultr'].includes(saved.provider) ? saved.provider : 'cloudflare',
       threads: Math.max(1, Math.min(32, Number(saved.threads) || 8)),
-      limitMB: ['10', '25', '50', '100', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '25',
+      limitMB: ['100', '300', '500', '1024', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '100',
     };
-  } catch (_) { return { unit: 'Mbps', provider: 'cloudflare', threads: 8, limitMB: '25' }; }
+  } catch (_) { return { unit: 'Mbps', provider: 'cloudflare', threads: 8, limitMB: '100' }; }
 }
 function saveSpeedTestPrefs(prefs) {
   try { localStorage.setItem(SPEED_TEST_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* storage may be disabled */ }
@@ -2782,7 +2782,7 @@ async function runProxySpeedTest() {
     ['vultr', 'Vultr CDN'],
   ], prefs.provider, { title: '测速地址' });
   const threads = selectCtl(Array.from({ length: 32 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
-  const limit = selectCtl([['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
+  const limit = selectCtl([['100', '100 MB'], ['300', '300 MB'], ['500', '500 MB'], ['1024', '1024 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
   for (const select of [unit, provider, threads, limit]) {
     select.classList.add('proxy-speed-select');
     select.setAttribute('aria-label', select === unit ? '测速单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
