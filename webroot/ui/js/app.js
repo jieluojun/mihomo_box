@@ -3127,7 +3127,9 @@ async function switchDashboardProxyMode(mode) {
   try {
     setSaveBarSuppressed(true);
     syncServiceRestartButtons();
-    rerenderCurrent();
+    // The dashboard cards stay mounted during the mode operation; rebuilding the whole page
+    // recreates both sliding indicators and makes unrelated run-mode selection flash too.
+    paintDashboardProxyModeSelection();
     if (mode !== 'tproxy') {
       if (!setEbpfEnabled(mode === 'ebpf', { bothRoles: mode === 'ebpf' })
         || !setTunListenerEnabled(mode === 'tun')
@@ -3152,7 +3154,7 @@ async function switchDashboardProxyMode(mode) {
     serviceRestartChain = false;
     setSaveBarSuppressed(false);
     syncServiceRestartButtons();
-    rerenderCurrent();
+    paintDashboardProxyModeSelection();
   }
 }
 

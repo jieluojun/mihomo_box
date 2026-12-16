@@ -421,7 +421,10 @@ select { padding-right: 26px; appearance: none;
   position: absolute; top: 0; bottom: 0; left: 0;
   border-radius: 999px; background: var(--accent);
   opacity: 0; transform: translateX(0);
-  transition: transform .5s var(--spring), width .3s, opacity .2s;
+  /* Keep opacity out of the transition: the indicator is positioned while hidden, then shown
+     in one frame. Mode switches animate its transform only; rebuilding the dashboard no longer
+     fades both unrelated selected pills in and out. */
+  transition: transform .5s var(--spring), width .3s;
   pointer-events: none;
 }
 .seg.ready > i { opacity: 1; }
