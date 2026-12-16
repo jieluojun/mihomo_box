@@ -3082,8 +3082,15 @@ function paintDashboardProxyModeSelection() {
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
   document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(seg => {
-    seg.classList.toggle('is-mode-switching', switching);
+    // Let the first target change use the normal spring, then lock geometry for the rest
+    // of the operation so intermediate config/status refreshes cannot replay it.
+    if (!switching) seg.classList.remove('is-mode-switching');
     segSync(seg);
+    if (switching && !seg.classList.contains('is-mode-switching')) {
+      requestAnimationFrame(() => {
+        if (proxyModeBusy && seg.isConnected) seg.classList.add('is-mode-switching');
+      });
+    }
   });
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
@@ -3179,7 +3186,7 @@ function dashboardProxyModeCard(st) {
     button.addEventListener('click', () => switchDashboardProxyMode(value));
     return button;
   });
-  box.append(h('div', { class: 'seg has-ind' + (switching ? ' is-mode-switching' : ''), style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), buttons));
+  box.append(h('div', { class: 'seg has-ind', style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), buttons));
   return box;
 }
 
