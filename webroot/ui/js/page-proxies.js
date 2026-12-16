@@ -2548,13 +2548,22 @@ async function loadProviderServerAddresses(force = false) {
   finally { if (providerServerLoadPromise === loading) providerServerLoadPromise = null; }
 }
 
-function nodeServerAddress(name, apiProxy, cfgMap) {
-  const cfg = cfgMap.get(name) || cfgMap.get(bareNodeName(name)) || {};
-  const runtime = (liveData?.proxies || {})[name] || {};
-  const bare = bareNodeName(name);
-  const candidates = [providerServerAddresses.get(name), providerServerAddresses.get(bare),
-    apiProxy?.server, apiProxy?.address, apiProxy?.['server-address'], apiProxy?.extra?.server,
-    runtime.server, runtime.address, runtime['server-address'], runtime.extra?.server,
+function nodeServerAddress(name, apiProxy, cfgMap, dict = liveData?.proxies || {}, pIndex = providerIndexCache) {
+  const runtimeMap = dict && typeof dict === 'object' ? dict : {};
+  const runtime = runtimeMap[name] || {};
+  const isGroup = Array.isArray(apiProxy?.all) || Array.isArray(runtime.all);
+  // Groups do not own a server address. When IP display is enabled, show the
+  // address of the selected terminal node in that group's current now-chain.
+  const resolvedName = isGroup ? String(nowLeafName(name, runtimeMap, pIndex) || name) : String(name);
+  const resolvedApi = isGroup
+    ? (nodeMeta(resolvedName, runtimeMap, pIndex) || {})
+    : (apiProxy || runtime);
+  const cfg = cfgMap.get(resolvedName) || cfgMap.get(bareNodeName(resolvedName)) || {};
+  const resolvedRuntime = runtimeMap[resolvedName] || {};
+  const bare = bareNodeName(resolvedName);
+  const candidates = [providerServerAddresses.get(resolvedName), providerServerAddresses.get(bare),
+    resolvedApi?.server, resolvedApi?.address, resolvedApi?.['server-address'], resolvedApi?.extra?.server,
+    resolvedRuntime.server, resolvedRuntime.address, resolvedRuntime['server-address'], resolvedRuntime.extra?.server,
     cfg.server, cfg.address, cfg['server-address'], cfg.extra?.server];
   return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
 }
@@ -2571,7 +2580,7 @@ function refreshNodeServerAddressDisplay(root) {
     const addressText = addressEl?.querySelector('.proxy-node-server-address-text');
     if (!addressEl || !addressText) return;
     const name = nodeEl.dataset.proxyNode || '';
-    const address = nodeServerAddress(name, nodeMeta(name, dict, providerIndexCache), cfgMap);
+    const address = nodeServerAddress(name, nodeMeta(name, dict, providerIndexCache), cfgMap, dict, providerIndexCache);
     addressText.textContent = address || '\u00a0';
     addressEl.title = address ? `服务器地址：${address}` : '';
     addressEl.classList.toggle('is-loading', !address);
@@ -2588,7 +2597,7 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
   const compatible = isCompatibleProxy(name, apiProxy);
   const type = proxyType(name, apiProxy, cfgMap, pIndex);
   const showServerAddress = proxyPrefs.showNodeIP;
-  const serverAddress = showServerAddress ? nodeServerAddress(name, apiProxy, cfgMap) : '';
+  const serverAddress = showServerAddress ? nodeServerAddress(name, apiProxy, cfgMap, dict, pIndex) : '';
   const initialDelay = delayValue(name, apiProxy);
   // DIRECT / COMPATIBLE 仍可测速并显示延迟；其它内置策略不显示无意义的延迟占位。
   const showDelay = !(builtin && !direct && !compatible);
@@ -2689,6 +2698,9 @@ function paintSelections() {
     syncGroupDelayChip(card);   // 选中节点变了，延迟 chip 跟着换
     card.querySelectorAll('.proxy-node').forEach(node => node.classList.toggle('selected', node.dataset.proxyNode === current.now));
   });
+  // 出口组可能选中了代理组：其最终出站地址会随 now 链一起变化。
+  // 只更新现有地址行，不重建节点卡片。
+  if (proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(page);
   // 全局模式：这一步可能刚把 GLOBAL 的选中项换成了另一个组，
   // 链上的组卡要跟着增减（集合没变就什么都不做）。
   syncGlobalChainCards(page);

@@ -281,6 +281,12 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     '出口刷新使用旧值占位并保留尚未返回的另一行，避免页面切换时两行一起空等');
   const proxySrc = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/page-proxies.js'), 'utf8');
   ok(/mihomo-proxy-node-changed/.test(proxySrc), '节点切换成功后才发出口刷新事件');
+  ok(proxySrc.includes('const isGroup = Array.isArray(apiProxy?.all) || Array.isArray(runtime.all)')
+    && proxySrc.includes('nowLeafName(name, runtimeMap, pIndex)')
+    && proxySrc.includes('providerServerAddresses.get(resolvedName)'),
+    '启用节点 IP 时代理组节点显示当前 now 链末端叶子节点的服务器地址');
+  ok(proxySrc.includes('if (proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(page)'),
+    '代理组切换后原位刷新最终出站 IP');
 
   const sh = fs.readFileSync(path.join(ROOT, 'scripts/mihomo.sh'), 'utf8');
   ok(/fetch_one_stdout 'https:\/\/api\.ipify\.org' > "\$_ei_d\/ipify"/.test(sh),
