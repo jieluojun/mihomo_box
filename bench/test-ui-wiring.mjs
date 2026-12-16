@@ -397,6 +397,10 @@ const strip = (src) => {
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
     && (sources.get('page-proxies.js') || '').includes('target.set(renamed, server)'),
     '订阅节点名经 prefix/suffix 覆写后仍能匹配节点服务器地址');
+  ok((sources.get('page-proxies.js') || '').includes('function invalidateProviderServerAddresses()')
+    && (sources.get('page-proxies.js') || '').includes('invalidateProviderServerAddresses();')
+    && (sources.get('page-proxies.js') || '').includes('generation !== providerServerGeneration'),
+    '重载内核时废弃旧订阅地址缓存，并阻止旧异步读取覆盖新映射');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }

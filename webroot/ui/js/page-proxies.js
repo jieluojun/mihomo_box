@@ -64,6 +64,7 @@ let providerData = null;
 let providerServerAddresses = new Map();
 let providerServerLoadPromise = null;
 let providerServerLoaded = false;
+let providerServerGeneration = 0;
 let proxyTabMode = 'proxies';
 let proxySearchMode = loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes';
 let proxySearchValue = '';
@@ -1442,6 +1443,7 @@ export function invalidateProxyData() {
   nodeLatencyResults.clear();
   providerData = null;
   providerIndexCache = new Map();
+  invalidateProviderServerAddresses();
   providerDiag = { ok: false, count: 0, indexed: 0, error: '' };
   liveError = '';
   ++proxyMutationRev;
@@ -2502,10 +2504,18 @@ function addProviderServerAddress(target, config, proxy) {
   if (renamed !== name) target.set(renamed, server);
 }
 
+function invalidateProviderServerAddresses() {
+  providerServerGeneration++;
+  providerServerLoadPromise = null;
+  providerServerLoaded = false;
+  providerServerAddresses = new Map();
+}
+
 async function loadProviderServerAddresses(force = false) {
   if (providerServerLoadPromise) return providerServerLoadPromise;
   if (providerServerLoaded && !force) return;
-  providerServerLoadPromise = (async () => {
+  const generation = providerServerGeneration;
+  const loading = (async () => {
     const next = new Map();
     const providers = state.cfg?.['proxy-providers'] || {};
     await Promise.all(Object.entries(providers).map(async ([name, config]) => {
@@ -2527,10 +2537,15 @@ async function loadProviderServerAddresses(force = false) {
         if (proxies.length) break;
       }
     }));
+    // A core reload may invalidate this read while provider files are still being
+    // read. Never let a stale pre-reload result replace the current name map.
+    if (generation !== providerServerGeneration) return;
     providerServerAddresses = next;
     providerServerLoaded = true;
-  })().finally(() => { providerServerLoadPromise = null; });
-  return providerServerLoadPromise;
+  })();
+  providerServerLoadPromise = loading;
+  try { await loading; }
+  finally { if (providerServerLoadPromise === loading) providerServerLoadPromise = null; }
 }
 
 function nodeServerAddress(name, apiProxy, cfgMap) {
