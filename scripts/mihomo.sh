@@ -12715,18 +12715,37 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     exit 1 ;;
   speed-fetch)
     # 下载测速的 CORS 兜底：只测用户指定范围，写入 /dev/null，不将 ROM 等大文件载入 WebView/内存。
-    _sf_url="$1"; _sf_start="$2"; _sf_bytes="$3"
+    _sf_url="$1"; _sf_start="$2"; _sf_bytes="$3"; _sf_token="$4"
+    case "$_sf_token" in ''|*[!a-fA-F0-9-]*) echo "ERR: 测速任务标识无效" >&2; exit 1 ;; esac
     case "$_sf_url" in http://*|https://*) : ;; *) echo "ERR: 地址需以 http:// 或 https:// 开头" >&2; exit 1 ;; esac
     case "$_sf_start" in ''|*[!0-9]*) echo "ERR: 起始偏移无效" >&2; exit 1 ;; esac
     case "$_sf_bytes" in ''|*[!0-9]*) echo "ERR: 测速字节数无效" >&2; exit 1 ;; esac
     [ "$_sf_bytes" -gt 0 ] 2>/dev/null || { echo "ERR: 测速字节数必须大于零" >&2; exit 1; }
     command -v curl >/dev/null 2>&1 || { echo "ERR: 自定义地址跨域，且本机没有 curl 可用作测速回退" >&2; exit 127; }
     _sf_end=$((_sf_start + _sf_bytes - 1))
-    _sf_result=$(curl -fsSL --connect-timeout 8 --max-time 35 --max-filesize "$_sf_bytes" \
-      --range "$_sf_start-$_sf_end" -o /dev/null -w '%{size_download} %{time_total} %{http_code}' "$_sf_url" 2>/dev/null) || {
-      echo "ERR: 自定义地址下载失败或不支持 Range 请求" >&2; exit 1; }
+    _sf_pidfile="/tmp/mihomo-box-speed-$_sf_token.pid"
+    _sf_resultfile="/tmp/mihomo-box-speed-$_sf_token.out"
+    rm -f "$_sf_pidfile" "$_sf_resultfile"
+    curl -fsSL --connect-timeout 8 --max-time 35 --max-filesize "$_sf_bytes" \
+      --range "$_sf_start-$_sf_end" -o /dev/null -w '%{size_download} %{time_total} %{http_code}' "$_sf_url" >"$_sf_resultfile" 2>/dev/null &
+    _sf_pid=$!
+    printf '%s\n' "$_sf_pid" > "$_sf_pidfile"
+    wait "$_sf_pid"; _sf_status=$?
+    rm -f "$_sf_pidfile"
+    if [ "$_sf_status" -ne 0 ]; then rm -f "$_sf_resultfile"; echo "ERR: 自定义地址下载失败或不支持 Range 请求" >&2; exit 1; fi
+    _sf_result=$(cat "$_sf_resultfile" 2>/dev/null); rm -f "$_sf_resultfile"
     case "$_sf_result" in *[!0-9.\ ]*) echo "ERR: 下载测速结果无效" >&2; exit 1 ;; esac
     printf '%s\n' "$_sf_result"
+    exit 0 ;;
+  speed-cancel)
+    _sc_token="$1"
+    case "$_sc_token" in ''|*[!a-fA-F0-9-]*) exit 0 ;; esac
+    _sc_pidfile="/tmp/mihomo-box-speed-$_sc_token.pid"
+    if [ -f "$_sc_pidfile" ]; then
+      _sc_pid=$(cat "$_sc_pidfile" 2>/dev/null)
+      case "$_sc_pid" in ''|*[!0-9]*) : ;; *) kill "$_sc_pid" 2>/dev/null || : ;; esac
+      rm -f "$_sc_pidfile" "/tmp/mihomo-box-speed-$_sc_token.out"
+    fi
     exit 0 ;;
   fetch-url)
     # dispatch 顶部已 cmd="$1"; shift —— 这里 URL 在 $1
