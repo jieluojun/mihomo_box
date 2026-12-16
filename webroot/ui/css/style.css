@@ -976,6 +976,13 @@ button.xp:active, button.card:active { transform: scale(.985); }
    补齐与配置中心卡片相同的按压过渡曲线与微缩反馈。 */
 #page-tools > .card { transition: transform .25s var(--press); }
 #page-tools > .card:active { transform: scale(.985); }
+/* 主页与代理页的可交互卡片沿用配置页入口卡相同的轻按缩放与回弹节奏。 */
+#page-dashboard > .card,
+#page-proxies .proxy-group-card.card,
+#page-proxies .proxy-provider-card { transition: transform .25s var(--press); }
+#page-dashboard > .card:active,
+#page-proxies .proxy-group-card.card:active,
+#page-proxies .proxy-provider-card:active { transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
 .cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
