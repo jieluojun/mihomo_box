@@ -1993,19 +1993,7 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   display: flex; flex-direction: column;
   max-height: min(78dvh, 680px);
 }
-.proxy-modal .proxy-group-head {
-  flex: none;
-  /* The card leaves its compact .proxy-col CSS context when moved into the modal.
-     Reassert the full-width two-row template explicitly so the current-node row
-     cannot disappear when the first tap races initial layout. */
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "icon title actions" "icon now actions";
-}
-.proxy-modal .proxy-group-head.no-icon {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title actions" "now actions";
-}
-.proxy-modal .proxy-group-now { grid-area: now; display: flex; visibility: visible; }
+.proxy-modal .proxy-group-head { flex: none; }
 .proxy-modal .proxy-node-body {
   flex: 1 1 auto; min-height: 0; padding: 0;
   overscroll-behavior: contain;
@@ -2014,10 +2002,6 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
-/* Keep modal node content inset even if a fast open races the collapse wrapper setup.
-   The wrapper-qualified base selector below is not guaranteed during that first frame. */
-.proxy-modal .proxy-node-grid { margin-left: 12px; margin-right: 12px; min-width: 0; }
-.proxy-modal .proxy-provider-head { margin-left: 12px; margin-right: 12px; }
 .proxy-group-head {
   /* 网格两行：第一行「图标 | 组名 | 按钮」——展开/测速按钮与组名同一行对齐；
      第二行「当前节点」——单列模式与组名同宽，双排模式横贯整卡（见下方 dual 覆盖）。
