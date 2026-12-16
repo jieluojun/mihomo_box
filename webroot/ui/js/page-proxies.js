@@ -2755,12 +2755,32 @@ function openProxyActionSheet(title, ...children) {
 }
 
 const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
+const SPEED_TEST_PROVIDERS = {
+  cloudflare: {
+    name: 'Cloudflare Edge',
+    downloadUrl: 'https://speed.cloudflare.com/__down', downloadSizeParam: 'bytes',
+    uploadUrl: 'https://speed.cloudflare.com/__up',
+  },
+  truefilesize: { name: 'TrueFileSize CDN', downloadUrl: 'https://cdn.truefilesize.com/test/test-100mb.bin' },
+  cachefly: { name: 'CacheFly CDN', downloadUrl: 'https://cachefly.cachefly.net/100mb.test' },
+  'cn-nanjing': {
+    name: 'SpeedTest.cn · 南京移动',
+    downloadUrl: 'https://node-183-213-92-194.speedtest.cn:51090/download', downloadSizeParam: 'size', downloadQuery: 'module=download',
+    uploadUrl: 'https://node-183-213-92-194.speedtest.cn:51090/upload', uploadQuery: 'module=upload',
+  },
+  'cn-chengdu': {
+    name: 'SpeedTest.cn · 成都移动',
+    downloadUrl: 'https://node-112-45-112-83.speedtest.cn:51090/download', downloadSizeParam: 'size', downloadQuery: 'module=download',
+    uploadUrl: 'https://node-112-45-112-83.speedtest.cn:51090/upload', uploadQuery: 'module=upload',
+  },
+};
 function readSpeedTestPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(SPEED_TEST_PREF_KEY) || '{}');
     return {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
-      provider: ['truefilesize', 'cachefly', 'vultr'].includes(saved.provider) ? saved.provider : 'cloudflare',
+      mode: saved.mode === 'upload' ? 'upload' : 'download',
+      provider: ['truefilesize', 'cachefly', 'cn-nanjing', 'cn-chengdu'].includes(saved.provider) ? saved.provider : 'cloudflare',
       threads: Math.max(1, Math.min(32, Number(saved.threads) || 8)),
       limitMB: ['100', '300', '500', '1024', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '100',
     };
@@ -2774,32 +2794,42 @@ async function runProxySpeedTest() {
   const prefs = readSpeedTestPrefs();
   const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
   const settings = h('div', { class: 'proxy-speed-settings' });
+  const mode = selectCtl([['download', '下载测速'], ['upload', '上传测速']], prefs.mode, { title: '测速方向' });
   const unit = selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']], prefs.unit, { title: '测速单位' });
-  const provider = selectCtl([
-    ['cloudflare', 'Cloudflare Edge'],
-    ['truefilesize', 'TrueFileSize CDN'],
-    ['cachefly', 'CacheFly CDN'],
-    ['vultr', 'Vultr CDN'],
-  ], prefs.provider, { title: '测速地址' });
+  const providerOptions = (direction) => Object.entries(SPEED_TEST_PROVIDERS)
+    .filter(([, item]) => direction !== 'upload' || item.uploadUrl)
+    .map(([id, item]) => [id, item.name]);
+  const provider = selectCtl(providerOptions(prefs.mode), prefs.provider, { title: '测速地址' });
+  if (!providerOptions(prefs.mode).some(([id]) => id === provider.value)) provider.value = providerOptions(prefs.mode)[0]?.[0] || 'cloudflare';
   const threads = selectCtl(Array.from({ length: 32 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
-  const limit = selectCtl([['100', '100 MB'], ['300', '300 MB'], ['500', '500 MB'], ['1024', '1024 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
-  for (const select of [unit, provider, threads, limit]) {
+  const limit = selectCtl([['100', '100 MB'], ['300', '300 MB'], ['500', '500 MB'], ['1024', '1024 MB'], ['0', '无限制']], prefs.limitMB, { title: '数据量' });
+  const limitLabel = h('span', { text: prefs.mode === 'upload' ? '上传量' : '下载量' });
+  for (const select of [mode, unit, provider, threads, limit]) {
     select.classList.add('proxy-speed-select');
-    select.setAttribute('aria-label', select === unit ? '测速单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
+    select.setAttribute('aria-label', select === mode ? '测速方向' : select === unit ? '测速单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
   }
   const savePrefs = () => {
+    prefs.mode = mode.value === 'upload' ? 'upload' : 'download';
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
-    prefs.provider = ['truefilesize', 'cachefly', 'vultr'].includes(provider.value) ? provider.value : 'cloudflare';
+    prefs.provider = provider.value in SPEED_TEST_PROVIDERS ? provider.value : 'cloudflare';
     prefs.threads = Math.max(1, Math.min(32, Number(threads.value) || 1));
     prefs.limitMB = limit.value;
     saveSpeedTestPrefs(prefs);
   };
+  mode.addEventListener('change', () => {
+    limitLabel.textContent = mode.value === 'upload' ? '上传量' : '下载量';
+    const choices = providerOptions(mode.value);
+    provider.setOptions(choices);
+    if (!choices.some(([id]) => id === provider.value)) provider.value = choices[0]?.[0] || 'cloudflare';
+    savePrefs();
+  });
   for (const select of [unit, provider, threads, limit]) select.addEventListener('change', savePrefs);
   settings.append(
+    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速方向' }), mode),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速地址' }), provider),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '速度单位' }), unit),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
-    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '下载量' }), limit),
+    h('label', { class: 'proxy-speed-setting-row' }, limitLabel, limit),
   );
   const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }));
   let controller = null;
@@ -2815,37 +2845,47 @@ async function runProxySpeedTest() {
     controller = new AbortController();
     const currentController = controller;
     start.disabled = true; stop.disabled = false;
-    const speedProviders = {
-      cloudflare: { name: 'Cloudflare Edge', url: 'https://speed.cloudflare.com/__down', sized: true },
-      truefilesize: { name: 'TrueFileSize CDN', url: 'https://cdn.truefilesize.com/test/test-100mb.bin', sized: false },
-      cachefly: { name: 'CacheFly CDN', url: 'https://cachefly.cachefly.net/100mb.test', sized: false },
-      vultr: { name: 'Vultr CDN', url: 'https://sgp-ping.vultr.com/vultr.com.100MB.bin', sized: false },
-    };
-    const speedProvider = speedProviders[prefs.provider] || speedProviders.cloudflare;
-    result.textContent = `连接 ${speedProvider.name} · ${prefs.threads} 线程…`;
+    const speedProvider = SPEED_TEST_PROVIDERS[prefs.provider] || SPEED_TEST_PROVIDERS.cloudflare;
+    const isUpload = prefs.mode === 'upload';
+    if (isUpload && !speedProvider.uploadUrl) {
+      result.textContent = '当前测速地址不支持上传，请切换到 Cloudflare 或 SpeedTest.cn 节点';
+      controller = null; start.disabled = false; stop.disabled = true;
+      return;
+    }
+    result.textContent = `连接 ${speedProvider.name} · ${isUpload ? '上传' : '下载'} · ${prefs.threads} 线程…`;
     const started = performance.now(); let bytes = 0; let lastPaint = 0;
     const targetBytes = prefs.limitMB === '0' ? Infinity : Number(prefs.limitMB) * 1024 * 1024;
-    const chunkBytes = 8 * 1024 * 1024;
+    const chunkBytes = isUpload ? 1024 * 1024 : 8 * 1024 * 1024;
     const paint = (final = false) => {
       const seconds = Math.max((performance.now() - started) / 1000, .001);
       const mbps = bytes * 8 / seconds / 1e6;
       const value = prefs.unit === 'MB/s' ? mbps / 8 : mbps;
       const suffix = prefs.unit === 'MB/s' ? 'MB/s' : 'Mbps';
-      result.textContent = `${final ? '完成' : '已下载'} ${(bytes / 1048576).toFixed(2)} MiB · ${value.toFixed(2)} ${suffix}${final ? ` · ${seconds.toFixed(1)} 秒` : ''}`;
+      result.textContent = `${final ? '完成' : `已${isUpload ? '上传' : '下载'}`} ${(bytes / 1048576).toFixed(2)} MiB · ${value.toFixed(2)} ${suffix}${final ? ` · ${seconds.toFixed(1)} 秒` : ''}`;
     };
     const perWorkerTarget = targetBytes === Infinity ? Infinity : Math.ceil(targetBytes / prefs.threads);
     const worker = async (index) => {
       let workerBytes = 0;
       while (!currentController.signal.aborted && workerBytes < perWorkerTarget) {
         const remaining = perWorkerTarget === Infinity ? chunkBytes : Math.min(chunkBytes, perWorkerTarget - workerBytes);
-        const controllerFetch = new AbortController();
-        const abortFetch = () => controllerFetch.abort();
-        currentController.signal.addEventListener('abort', abortFetch, { once: true });
-        try {
-          const testUrl = speedProvider.sized
-            ? `${speedProvider.url}?bytes=${remaining}&nonce=${Date.now()}-${index}-${Math.random()}`
-            : `${speedProvider.url}?nonce=${Date.now()}-${index}-${Math.random()}`;
-          const response = await fetch(testUrl, { cache: 'no-store', signal: controllerFetch.signal });
+        const nonce = `${Date.now()}-${index}-${Math.random()}`;
+        if (isUpload) {
+          const payload = new Uint8Array(remaining);
+          for (let offset = 0; offset < payload.length; offset += 65536) {
+            crypto.getRandomValues(payload.subarray(offset, Math.min(offset + 65536, payload.length)));
+          }
+          const uploadUrl = `${speedProvider.uploadUrl}?${speedProvider.uploadQuery ? `${speedProvider.uploadQuery}&` : ''}nonce=${nonce}`;
+          const response = await fetch(uploadUrl, { method: 'POST', body: payload, cache: 'no-store', signal: currentController.signal });
+          if (!response.ok) throw new Error(`HTTP ${response.status || '无响应'}`);
+          await response.arrayBuffer();
+          bytes += payload.byteLength;
+          workerBytes += payload.byteLength;
+        } else {
+          const query = speedProvider.downloadSizeParam
+            ? `${speedProvider.downloadQuery ? `${speedProvider.downloadQuery}&` : ''}${speedProvider.downloadSizeParam}=${remaining}&`
+            : '';
+          const testUrl = `${speedProvider.downloadUrl}?${query}nonce=${nonce}`;
+          const response = await fetch(testUrl, { cache: 'no-store', signal: currentController.signal });
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
           const reader = response.body.getReader();
           while (!currentController.signal.aborted) {
@@ -2853,11 +2893,13 @@ async function runProxySpeedTest() {
             if (done) break;
             bytes += value.byteLength;
             workerBytes += value.byteLength;
+            if (workerBytes >= perWorkerTarget) { await reader.cancel(); break; }
             const now = performance.now();
             if (now - lastPaint > 200) { paint(); lastPaint = now; }
-            if (bytes >= targetBytes) { await reader.cancel(); break; }
           }
-        } finally { currentController.signal.removeEventListener('abort', abortFetch); }
+        }
+        const now = performance.now();
+        if (now - lastPaint > 200) { paint(); lastPaint = now; }
       }
     };
     try {
