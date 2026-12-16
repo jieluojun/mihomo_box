@@ -1003,7 +1003,7 @@ let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
-  const place = [info && info.region, info && info.isp].filter(Boolean).join(' · ');
+  const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
   return `${place || '—'}${info && info.ip ? ` (${displayEgressIp(info.ip)})` : ''}`;
 }
 function syncEgressHideButton() {
