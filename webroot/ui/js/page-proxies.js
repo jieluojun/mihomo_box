@@ -2145,20 +2145,23 @@ function groupCard(group, dict, pIndex) {
     ev.stopPropagation();
     const page = document.getElementById('page-proxies');
     const dualMode = !!page?.querySelector('.proxy-groups')?.classList.contains('dual');
-    if (dualMode) {
-      toggleGroupOpen();
-      return;
-    }
     const currentDict = liveData?.proxies || dict;
     const selectedName = String(currentDict?.[group.name]?.now || '');
     const selectedMeta = nodeMeta(selectedName, currentDict, providerIndexCache);
-    if (!selectedName || !Array.isArray(selectedMeta?.all)) return;
+    if (!selectedName || !Array.isArray(selectedMeta?.all)) {
+      if (dualMode) toggleGroupOpen();
+      return;
+    }
     const target = [...(page?.querySelectorAll('.proxy-group-card') || [])]
       .find(cardEl => cardEl.dataset.proxyGroup === selectedName);
-    if (!target) return;
+    if (!target) {
+      if (dualMode) toggleGroupOpen();
+      return;
+    }
+    // 双列直接把当前选中的子策略组卡片放进浮层；单列则展开并滚动到该组原位。
     setOpenGroups([selectedName]);
     applyOpenGroups();
-    requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    if (!dualMode) requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
