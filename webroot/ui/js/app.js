@@ -1810,8 +1810,7 @@ function statusSig(st) {
   if (!st) return 'null';
   return [st.running, st.pid, st.mode, st.core, st.autostart, st.current_ver,
     st.liuran001_exists, st.jieluojun_exists, st.official_exists, st.liuran001_ver, st.jieluojun_ver, st.official_ver,
-    st.controller, st.config_exists, st.tproxy, st.tproxy_state, st.proxy_mode,
-    (modeOverride ? modeOverride.pid + ':' + modeOverride.mode : '')].join('|');
+    st.controller, st.config_exists, st.tproxy, st.tproxy_state, st.proxy_mode].join('|');
 }
 let warnedJsonRepair = false;      // 同一会话只记一次「已自动修复」，避免刷屏
 
@@ -3050,7 +3049,21 @@ function syncDashboardProxyModeButtons() {
     button.classList.toggle('busy-blocked', !proxyModeBusy && !!dashboardProxyModeBlocked());
   });
 }
+function syncDashboardRunModeSelection() {
+  const mode = String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase();
+  const card = document.querySelector('#page-dashboard .dashboard-mode-card');
+  if (!card) return;
+  card.querySelectorAll('[data-run-mode]').forEach(button => {
+    const selected = button.dataset.runMode === mode;
+    button.classList.toggle('on', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  const seg = card.querySelector('.mr .seg.has-ind');
+  if (seg) segSync(seg);
+}
+window.addEventListener('mihomo-mode-changed', syncDashboardRunModeSelection);
 function paintDashboardProxyModeSelection() {
+  syncDashboardRunModeSelection();
   const switching = proxyModeBusy && !!proxyModeTarget;
   const selected = proxyModeLabel(state.status);
   syncDashboardProxyModeButtons();
@@ -3607,7 +3620,7 @@ function renderDashboard(el) {
     }
   };
   const modeBtns = modes.map(([v, l]) => {
-    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1' });
+    const b = h('button', { text: l, class: v === curMode ? 'on' : '', style: 'flex:1', dataset: { runMode: v } });
     if (!running) { b.disabled = true; b.style.opacity = '.45'; return b; }
     // 正常点击切换：只挂 click，不再用 pointerdown 抢发——横向滑动扫过分段按钮时
     // pointerdown 会在手指落下的那一刻就触发切换，扫一眼就误改运行模式。
