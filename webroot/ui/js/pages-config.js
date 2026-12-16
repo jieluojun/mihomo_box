@@ -1,4 +1,4 @@
-import { createCollapseButton, syncCollapseButton, bindCollapsibleCard } from './collapse-ui.js';
+import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateCollapseBody } from './collapse-ui.js';
 // ============================================================
 // 配置中心：13 个官方 Wiki 章节 + Smart / eBPF
 // ============================================================
@@ -53,7 +53,6 @@ export function renderConfigHub(el) { return renderKeepScroll(() => renderConfig
 function renderConfigHubCore(el) {
   el.innerHTML = '';
   const dns = state.cfg.dns || {};
-  const tun = state.cfg.tun || {};
   const sniffOn = !!(state.cfg.sniffer && state.cfg.sniffer.enable);
   const inCnt = Array.isArray(state.cfg.listeners) ? state.cfg.listeners.length : 0;
   const proxies = state.cfg.proxies || [];
@@ -73,9 +72,9 @@ function renderConfigHubCore(el) {
     { title: 'DNS', sub: dns.enable ? '已启用 · ' + (dns['enhanced-mode'] || '默认') : '未启用', page: 'page-c-dns' },
     { title: '域名嗅探', sub: sniffOn ? '已启用' : 'TLS/HTTP/QUIC 域名恢复', page: 'page-c-sniff' },
     // 计数一律写成「N 个X」，与「N 个代理组」「N 条隧道」同一句式；为 0 时也读得通
-    { title: '入站', sub: `${portsOn} 个端口 · TUN ${tun.enable ? '开' : '关'} · ${inCnt} 个监听器`, page: 'page-c-inbound' },
+    { title: '入站', sub: `${portsOn} 个端口 · ${inCnt} 个监听器`, page: 'page-c-inbound' },
     { title: '出站代理', sub: `${proxies.length} 个节点`, page: 'page-f-proxies' },
-    { title: '代理集合', sub: `${Object.keys(subs).length} 个订阅`, page: 'page-f-subs' },
+    { title: '代理合集', sub: `${Object.keys(subs).length} 个订阅`, page: 'page-f-subs' },
     { title: '代理组', sub: `${groups.length} 个代理组`, page: 'page-f-groups' },
     { title: '路由规则', sub: `${rules.length} 条规则`, page: 'page-f-rules' },
     { title: '规则集合', sub: `${Object.keys(eps).length} 个规则集`, page: 'page-c-ruleproviders' },
@@ -87,26 +86,26 @@ function renderConfigHubCore(el) {
 
   // 排布：功能相近的入口并排放，手机上一屏少滚一半。
   // 每行是一个数组——2 个 = 两列并排，3 个 = 三列并排，1 个 = 独占整行。
-  // 按流量走向配对：入站独占一行，出站代理配代理组，代理集合配规则集合，
-  // 路由规则配子规则；「全局配置」总入口独占，低频的流量隧道 / NTP /
+  // 按流量走向配对：入站配出站代理，代理组配代理合集；规则相关三项并排，
+  // 「全局配置」总入口独占，低频的流量隧道 / NTP /
   // 实验性配置三格并排收尾。
   // 具体列宽由 CSS 的 6 列栅格换算（2 个 → 各 3 列，3 个 → 各 2 列），
   // 窄屏（≤340px）自动退回单列；格子数量变了也不用改脚本。
   const hubLayout = [
     ['全局配置'],
     ['DNS', '域名嗅探'],
-    ['入站'],
-    ['出站代理', '代理组'],
-    ['代理集合', '规则集合'],
-    ['路由规则', '子规则'],
+    ['入站', '出站代理'],
+    ['代理组', '代理合集'],
+    ['路由规则', '规则集合', '子规则'],
     ['流量隧道', 'NTP', '实验性配置'],
   ];
 
-  // 6 列栅格：独占整行 → 6 列；两列并排 → 各 3 列；三列并排 → 各 2 列
-  const spanClass = (n) => n === 1 ? 'span-6' : n === 2 ? 'span-3' : 'span-2';
+  // 6 列栅格：独占整行 → s6（6 列）；两列并排 → 默认 3 列；三列并排 → s2（2 列）。
+  // 与代理页 / 工具页共用同一套 .cg > .c 卡片（边框、圆角、按压回弹都一致）。
+  const spanClass = (n) => n === 1 ? 's6' : n === 2 ? '' : 's2';
   const tiles = new Map(rows.map(r => [r.title, r]));
   // 不再用外层卡片包住所有格子：每格自己就是一张卡片（与代理页代理组卡片同款）
-  const list = h('ul', { class: 'rows config-grid' });
+  const list = h('div', { class: 'cg config-grid' });
   // 页面要重建：先断开上一轮的长文本观察，别让被替换掉的格子继续被持有
   stopMarqueeObservation();
   // 缺行的兜底：按 title 取不到就跳过（宁可少一格，也不留空位错位）
@@ -119,12 +118,14 @@ function renderConfigHubCore(el) {
       // 而不是截断成「3 个端口 · TUN 关 · 12 个…」。
       const titleText = h('span', { class: 'marquee-text' }, r.title);
       if (r.tagPrefix) { titleText.append(' '); titleText.append(badge('liuran001 专属', 'p')); }
-      const li = h('li', { class: spanClass(group.length) },
-        h('div', { class: 'li-main' },
-          h('div', { class: 'li-title marquee' }, titleText),
-          marqueeText(r.sub, 'li-sub')));
-      li.onclick = () => window.navTo(r.page);
-      list.append(li);
+      // 用 <button> 当格子：键盘与读屏可直接识别为可操作项，省掉手工转发 keydown。
+      // 视觉外观完全由 .cg > .c 提供，与用 div 时一致。
+      list.append(h('button', {
+        type: 'button', class: `c ${spanClass(group.length)}`.trim(),
+        onclick: () => window.navTo(r.page),
+      },
+      h('div', { class: 'tt marquee' }, titleText),
+      marqueeText(r.sub, 'ss')));
     });
   });
   el.append(note('所有字段与 <a href="https://wiki.metacubex.one/" target="_blank">mihomo 官方文档</a> 1:1 对应。修改后点击底部「保存」生效。'), list);
@@ -1304,12 +1305,13 @@ function setInboundList(list) {
 }
 
 function renderTunCard() {
-  let open = false;
+  let open = false, c = null;
   const body = h('div', { class: 'tun-fold-body' });
   const toggle = createCollapseButton(false, () => setOpen(!open), 'TUN 配置');
   const setOpen = (v) => {
     open = !!v;
-    body.hidden = !open;
+    if (c?.isConnected) animateCollapseBody(body, open);
+    else body.hidden = !open;
     // 收起时卡体不占高度：.card-head 的 10px 下间距会变成卡片下沿多出来的一条空白，
     // 「TUN」文字和「展开」按钮看着整体偏上、不居中（工具页锚点面板折叠卡一直是
     // 这么处理的，这里对齐同样的做法）。
@@ -1326,7 +1328,7 @@ function renderTunCard() {
     if (s.title) body.append(groupTitle(s.title));
     (s.fields || []).forEach(f => body.append(fieldRow(f, state.cfg)));
   });
-  const c = card();
+  c = card();
   c.append(head, body);
   bindCollapsibleCard(c, head, body, toggle, () => setOpen(!open));
   // 明确初始化为收起；仅把按钮文案设为「展开」不会自动隐藏 body。

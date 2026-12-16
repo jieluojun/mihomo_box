@@ -184,6 +184,28 @@ if [ "$AUTH" = "true" ]; then
   [ -n "$GOT" ] && [ "$GOT" = "$WANT" ] || fail "401 Unauthorized" "bad token"
 fi
 
+# 二进制文件上传专用协议：由系统文件选择器取得 File 后原样 POST，
+# 不经过 base64/shell 命令参数，避免大内核文件产生数百次执行桥往返。
+if [ "$REQUEST_METHOD" = "POST" ] && [ "$HTTP_X_MIHOMO_UPLOAD" = "kernel" ]; then
+  _up_id=$HTTP_X_MIHOMO_UPLOAD_ID
+  case "$_up_id" in ''|*[!A-Za-z0-9_-]*) fail "400 Bad Request" "invalid upload id" ;; esac
+  _up_len=${CONTENT_LENGTH:-0}
+  case "$_up_len" in ''|*[!0-9]*) fail "400 Bad Request" "invalid content length" ;; esac
+  [ "$_up_len" -gt 0 ] && [ "$_up_len" -le 134217728 ] || fail "413 Content Too Large" "kernel upload must be 1-128 MiB"
+  umask 077
+  mkdir -p "$RUNDIR" 2>/dev/null || fail "500 Internal Server Error" "runtime directory unavailable"
+  _up_tmp="$RUNDIR/kernel-import-$_up_id.part"
+  _up_file="$RUNDIR/kernel-import-$_up_id.upload"
+  trap 'rm -f "$_up_tmp"' 0 HUP INT TERM
+  cat > "$_up_tmp" || fail "400 Bad Request" "upload body read failed"
+  _up_got=$(wc -c < "$_up_tmp" 2>/dev/null | tr -d ' ')
+  [ "$_up_got" = "$_up_len" ] || fail "400 Bad Request" "upload length mismatch"
+  mv -f "$_up_tmp" "$_up_file" || fail "500 Internal Server Error" "cannot save upload"
+  trap - 0 HUP INT TERM
+  printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n{"ok":true}'
+  exit 0
+fi
+
 # 记录「执行桥刚刚还在正常服务」的时间戳（面板看门狗用它避开长请求期间重启 httpd：
 # 重启会把正在跑的 restart-json 连回包一起掐掉，前端只能看到 HTTP 400 / 空响应）。
 [ -d "$RUNDIR" ] && : > "$RUNDIR/webui.cgi.alive" 2>/dev/null

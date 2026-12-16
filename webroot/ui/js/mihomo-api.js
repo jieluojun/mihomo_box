@@ -77,6 +77,81 @@ async function bridge(method, path, body, opts) {
 export const controller = createControllerClient({ connection, bridge, onEvent: (level, ...args) => uiLog(level, ...args) });
 export const getConfigs = () => controller.request('GET', '/configs');
 export const getConnections = () => controller.request('GET', '/connections', undefined, { timeout: 4000 });
+// Zashboard's driver subscribes to /connections and debounces each snapshot by 100ms.
+export function subscribeConnections(onSnapshot, onState = () => {}) {
+  const cfg = connection();
+  const ReconnectingWebSocket = window.ReconnectingWebSocket;
+  if (!cfg || typeof ReconnectingWebSocket !== 'function') return () => {};
+  const url = new URL(cfg.url);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.pathname = '/connections'; url.search = ''; url.hash = '';
+  url.searchParams.set('token', cfg.secret || '');
+  const socket = new ReconnectingWebSocket(url.toString());
+  let messageTimer = 0, pendingEvent = null, closed = false;
+  socket.onconnecting = () => onState(false);
+  socket.onopen = () => onState(true);
+  socket.onclose = () => onState(false);
+  socket.onmessage = event => {
+    pendingEvent = event;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => {
+      messageTimer = 0;
+      const current = pendingEvent;
+      pendingEvent = null;
+      if (closed || !current) return;
+      try {
+        const data = JSON.parse(String(current.data || ''));
+        if (Array.isArray(data.connections)) onSnapshot(data);
+      } catch (_) {}
+    }, 100);
+  };
+  return () => {
+    closed = true;
+    clearTimeout(messageTimer);
+    pendingEvent = null;
+    socket.onconnecting = socket.onopen = socket.onclose = socket.onmessage = null;
+    socket.close();
+    onState(false);
+  };
+}
+// Match Zashboard's driver: createClashWebSocket('/traffic') uses the
+// reconnectingwebsocket package, then debounces incoming samples by 100 ms.
+export function subscribeTraffic(onSample, onState = () => {}) {
+  const cfg = connection();
+  const ReconnectingWebSocket = window.ReconnectingWebSocket;
+  if (!cfg || typeof ReconnectingWebSocket !== 'function') return () => {};
+  const url = new URL(cfg.url);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.pathname = '/traffic'; url.search = ''; url.hash = '';
+  url.searchParams.set('token', cfg.secret || '');
+  const socket = new ReconnectingWebSocket(url.toString());
+  let messageTimer = 0, pendingEvent = null, closed = false;
+  socket.onconnecting = () => onState(false);
+  socket.onopen = () => onState(true);
+  socket.onclose = () => onState(false);
+  socket.onmessage = event => {
+    pendingEvent = event;
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => {
+      messageTimer = 0;
+      const current = pendingEvent;
+      pendingEvent = null;
+      if (closed || !current) return;
+      try {
+        const data = JSON.parse(String(current.data || ''));
+        if (Number.isFinite(Number(data.down)) && Number.isFinite(Number(data.up))) onSample(data);
+      } catch (_) {}
+    }, 100);
+  };
+  return () => {
+    closed = true;
+    clearTimeout(messageTimer);
+    pendingEvent = null;
+    socket.onconnecting = socket.onopen = socket.onclose = socket.onmessage = null;
+    socket.close();
+    onState(false);
+  };
+}
 export const patchMode = mode => controller.request('PATCH', '/configs', { mode });
 
 // zashboard src/api/clash.ts: exact endpoint and request-body semantics.

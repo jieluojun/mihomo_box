@@ -1,0 +1,388 @@
+#!/usr/bin/env node
+// ============================================================
+// WebUI 真渲染回归（jsdom + esbuild，无需浏览器）
+// ------------------------------------------------------------
+// bench/test-ui-wiring.mjs 是纯静态检查：能发现「引用了不存在的常量 /
+// 漏了 import / class 漂了」，但它看不出「页面到底渲成什么样」。
+// 这个脚本把真实模块用 esbuild 打成一个 bundle，在 jsdom 里加载真实的
+// index.html + style.css，跑完整的 boot()（DEMO 路径，不需要设备）：
+//
+//   · 任何未捕获异常 / console.error 都算失败（真机上就是白屏或半截页面）；
+//   · 主页：hero + 波浪开关（WAVE_PATH 真的画出来）+ 出口 IP / 流量 / 模式卡
+//     + 快捷四键，且首屏骨架被真实内容替换干净；
+//   · 配置页：.cg.config-grid 的 13 个入口，且都是 <button>（键盘可达）；
+//   · 工具页：顶部「资源管理」折叠卡；
+//   · 代理页：Zashboard 风格控制栏（代理组/提供商、模式选择、搜索与批量操作）。
+//
+// 依赖 jsdom + esbuild，缺任何一个就打印提示并跳过（exit 0），
+// 这样没有 node_modules 的环境（或离线 CI）不会因为本脚本失败而卡住：
+//     cd bench && npm install jsdom esbuild
+// ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const UI = path.join(ROOT, 'webroot/ui');
+
+// 依赖可以装在 bench/ 或仓库根（两种都是常见布局）
+const req = createRequire(path.join(HERE, 'noop.js'));
+function loadDep(name) {
+  for (const base of [HERE, ROOT]) {
+    try { return createRequire(path.join(base, 'noop.js'))(name); } catch {}
+  }
+  return null;
+}
+const jsdomMod = loadDep('jsdom');
+const esbuild = loadDep('esbuild');
+if (!jsdomMod || !esbuild) {
+  const missing = [!jsdomMod && 'jsdom', !esbuild && 'esbuild'].filter(Boolean).join(' / ');
+  console.log(`ui-render: SKIP（缺少依赖：${missing}）`);
+  console.log('  安装：cd bench && npm install jsdom esbuild');
+  process.exit(0);
+}
+const { JSDOM } = jsdomMod;
+
+// ---------- 1. 打包真实模块 ----------
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-ui-render-'));
+const entry = path.join(tmp, 'entry.mjs');
+const outfile = path.join(tmp, 'app.bundle.js');
+fs.writeFileSync(entry, `import * as app from ${JSON.stringify(path.join(UI, 'js/app.js'))};\nexport { app };\n`);
+esbuild.buildSync({
+  entryPoints: [entry], bundle: true, format: 'iife', globalName: 'MB',
+  outfile, logLevel: 'silent', loader: { '.js': 'js' },
+});
+// 面板模式（REMOTE=true）需要 fetch/CGI 桥；DEMO 路径自带假 status + 假配置，
+// 正好覆盖「渲染逻辑本身」。这里把 REMOTE 固定为 false。
+let bundle = fs.readFileSync(outfile, 'utf8');
+const remoteRe = /REMOTE = typeof window !== "undefined" && \/\^https\?:\$\/\.test\(window\.location\.protocol\);/;
+if (!remoteRe.test(bundle)) {
+  console.error('ui-render: FAIL — 没能定位 kernelsu.js 的 REMOTE 判定（源码结构变了？）');
+  process.exit(1);
+}
+bundle = bundle.replace(remoteRe, 'REMOTE = false;');
+
+// 把 DEMO 分支里写死的空状态换成「真机截图同款」：内核在跑、TUN 已接管。
+// 空状态（running:0 且没有任何 proxy_mode）下主页很多分支根本走不到，
+// 断言「接管方式有选中」也就无从谈起。esbuild 会把字符串统一成双引号，
+// 这里按双引号匹配；两处字面量（渲染入口与 boot）都要换。
+const REAL_STATUS = 'state.status = { running: 1, pid: "31779", cpu_pct: 2.1, mem_kib: 56524,'
+  + ' core: "jieluojun", proxy_mode: "tun", tproxy: "false", tproxy_state: "off",'
+  + ' mixed_port: "7890", uptime_sec: 2073, mode: "rule", autostart: "true",'
+  + ' controller: "127.0.0.1:9090", config_exists: 1, liuran001_exists: 0,'
+  + ' jieluojun_exists: 1, official_exists: 0, liuran001_ver: "",'
+  + ' jieluojun_ver: "alpha-smart-8943911-ebpf-zero", official_ver: "",'
+  + ' current_ver: "alpha-smart-8943911-ebpf-zero", uptime: "00:34:47" };';
+const before = bundle;
+bundle = bundle.replaceAll(/state\.status = \{ running: 0, pid: [^\n]*?\};/g, REAL_STATUS);
+if (bundle === before) {
+  console.error('ui-render: FAIL — 找不到 DEMO 的默认 status 字面量（源码结构变了？）');
+  process.exit(1);
+}
+
+// ---------- 2. 搭 DOM ----------
+const html = fs.readFileSync(path.join(UI, 'index.html'), 'utf8')
+  // 去掉页面的 ESM 入口（由我们注入打包产物，避免 jsdom 去加载模块）
+  .replace(/<script type="module"[\s\S]*?<\/script>\s*<\/body>/, '');
+const dom = new JSDOM(html, {
+  url: 'http://127.0.0.1:9999/ui/',   // file:// 下 localStorage 会抛 SecurityError
+  runScripts: 'outside-only',
+  pretendToBeVisual: true,
+});
+const { window } = dom;
+const { document } = window;
+
+// jsdom 没有的浏览器 API 补桩（真机 WebView 都有）
+window.matchMedia = (q) => ({
+  matches: false, media: q,
+  addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+});
+window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+window.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+window.scrollTo = () => {};
+if (!window.requestAnimationFrame) {
+  window.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
+}
+window.navigator.clipboard = { writeText: async () => {} };
+
+const realLog = console.log;
+const realError = console.error;
+
+// 看门狗：渲染异常被下面 / error 事件吞掉后，jsdom 的定时器会让进程一直活着
+// （表现为「测试挂住」）。超时直接判失败并退出，别让 CI 干等。
+const watchdog = setTimeout(() => {
+  realLog('ui-render regression: FAIL — 超时（60s 未跑完，多半是渲染期异常后卡住）');
+  process.exit(1);
+}, 60000);
+
+const errors = [];
+window.addEventListener('error', (e) => errors.push(String(e.message || e)));
+window.addEventListener('unhandledrejection', (e) => errors.push('unhandledrejection: ' + (e.reason?.message || e.reason)));
+console.error = (...a) => { errors.push(a.join(' ')); };
+
+// boot() 里的渲染异常会沿 rAF / 定时器冒到这里：真机上就是「主页整页空白」。
+// 记成一条失败理由，继续往下跑完其余页面的断言（一次跑出全部问题）。
+process.on('uncaughtException', (e) => {
+  errors.push('uncaughtException: ' + (e && e.message ? e.message : String(e)));
+});
+try {
+  window.eval(bundle);
+  document.dispatchEvent(new window.Event('DOMContentLoaded'));
+} catch (e) {
+  errors.push('boot 抛出异常：' + (e && e.message ? e.message : String(e)));
+}
+
+const tick = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+// 渲染异常可能从 rAF 回调里抛出（渲染期间到不了这里），主流程包一层
+try {
+  await tick(1200);   // boot() 里有个 1200ms 的刷入指纹兜底超时
+} catch (e) {
+  errors.push('渲染期间抛出异常：' + (e && e.message ? e.message : String(e)));
+}
+
+const q = (s) => document.querySelector(s);
+const qa = (s) => [...document.querySelectorAll(s)];
+const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : null);
+
+let pass = 0;
+const fails = [];
+function ok(cond, name) {
+  if (cond) { pass++; return; }
+  fails.push(name);
+}
+function okEq(actual, expected, name) {
+  ok(actual === expected, `${name}（实际 ${JSON.stringify(actual)}，期望 ${JSON.stringify(expected)}）`);
+}
+function okGt(actual, min, name) {
+  ok(actual > min, `${name}（实际 ${JSON.stringify(actual)}，应 > ${min}）`);
+}
+
+// ---------- 3. 主页（首屏） ----------
+okGt(qa('#page-dashboard #hero').length, 0, '主页应渲染出 #hero 状态卡');
+okEq(qa('#page-dashboard [data-home-skeleton]').length, 0, '首屏骨架应被真实内容替换干净');
+okGt(qa('#page-dashboard .hero-stream').length, 0, '状态卡应有背景波浪流 .hero-stream');
+okGt(qa('#page-dashboard .blob-sw').length, 0, '状态卡应有圆形总开关 .blob-sw');
+{
+  // 花形圆：逐点照抄新 UI 原型（18 花瓣 × 10 采样点 = 179 段直线）。
+  // 早期这里用 Catmull-Rom 平滑贝塞尔画「起伏圆」，花瓣被摸圆后渲染成
+  // 一块圆角方块 —— 与原型对比时一眼就能看出，是形状问题不是配色问题。
+  const d = q('#page-dashboard .wave-path')?.getAttribute('d') || '';
+  okEq(d.length, 2305, '波浪开关的 path 应由 WAVE_PATH 写入（长度与原型的 179 段折线一致）');
+  ok(/^M96\.60,50\.00/.test(d), '波浪 path 应从 M96.60,50.00 开始（原型同款起点）');
+  okEq((d.match(/L/g) || []).length, 179, '波浪 path 应是 179 段折线（18 花瓣 × 10 采样点）');
+  ok(!/C/.test(d), '波浪 path 不应含贝塞尔段（平滑后花瓣会被摸圆）');
+  ok(d.endsWith('Z'), '波浪 path 应闭合');
+}
+okGt(txt(q('#page-dashboard .st-pill')).length, 0, '运行状态胶囊应有文字');
+okEq(qa('#page-dashboard .bds .bd').length, 3, 'PID、CPU、MEM 徽章应统一使用 .bd 类');
+okEq(qa('#page-dashboard .chip').length, 3, '统计行应为三个 chip（运行时长 / 混合端口 / 代理模式）');
+okEq(qa('#page-dashboard .lead').length, 1, '实时流量卡应保留 .lead 版式');
+okEq(qa('#page-dashboard .traffic-connections').length, 1, '实时流量卡连接数应位于标题右侧并提供活动连接详情入口');
+okEq(qa('#page-dashboard .tags .tag').map(txt).join(','), '累计 —,下载 —,上传 —', '实时流量统计应显示累计、下载和上传，连接数移至标题右侧');
+okEq(qa('#page-dashboard .egress-ip-card .egress-icon').length, 0, '出口 IP 卡不应显示左侧图标');
+okEq(qa('#page-dashboard [data-home-skeleton="egress"] .egress-icon').length, 0, '出口 IP 加载骨架不应显示左侧图标');
+okEq(qa('#page-dashboard [data-home-skeleton="traffic"] .li').length, 0, '实时流量卡与骨架不应显示左侧图标');
+okEq(qa('#page-dashboard .egress-row').length, 2, '出口 IP 卡应按上下布局显示国内和国外两行');
+okEq(qa('#page-dashboard .egress-provider-label').length, 0, '出口行不应再显示「运营商」标签文字');
+okEq(qa('#page-dashboard .egress-detail-line > .egress-detail').length, 2, '运营商与地区应合并为一段滚动详情文字');
+okEq(qa('#page-dashboard .egress-row > div').length, 4, '国内/国外各为 IP 行和运营商地区行，共两行');
+okEq(qa('#page-dashboard .egress-provider-line').length, 0, '不应将运营商另起一行');
+okEq(qa('#page-dashboard .qa button').length, 4, '快捷操作应为四键 .qa');
+okEq(qa('#page-dashboard .qa button').map(txt).join(','), '重启,校验,订阅,面板', '四个快捷键的文案');
+// 运行模式恢复主线的按钮自身高亮，不使用滑块指示器；接管方式也不依赖运行模式滑块。
+okEq(qa('#page-dashboard .seg.has-ind').length, 0, '模式卡不应再用会反复移动的滑块指示器');
+okEq(qa('#page-dashboard .seg.has-ind > i').length, 0, '运行模式不应渲染滑块 <i>');
+okEq(qa('#page-dashboard .mr > span').map(txt).join(','), '运行模式,接管方式', '模式卡的两行标签');
+
+// 接管方式必须有一个选中项（真机截图里三个按钮全灰，看不出接管方式）。
+// 无滑块的 .seg 靠 .on 类自己染色，所以类一定要落对。
+{
+  const seg = qa('#page-dashboard .mr .seg')[1];
+  ok(!!seg, '接管方式那一行应是 .seg（无滑块）');
+  const on = seg ? [...seg.querySelectorAll('button')].filter((b) => b.classList.contains('on')).map(txt) : [];
+  okEq(on.length, 1, '接管方式应恰好有一个选中项');
+  okEq(on[0], 'TUN', '注入的状态是 proxy_mode=tun + tun.enable，应选中 TUN');
+  okEq(seg?.querySelector('button.on')?.getAttribute('aria-pressed'), 'true',
+    '选中项应同步 aria-pressed=true（读屏可读）');
+}
+
+// 统计格在真实数据下要显示完整值（不是 —、不是省略号）
+{
+  const vals = qa('#page-dashboard .chip .v').map(txt);
+  okEq(vals[0], '00:34:47', '运行时长格应显示完整时长（曾截断成 00:00:…）');
+  okEq(vals[1], '7890', '混合端口格应显示完整端口（曾截断成 78…）');
+  // 第三格是「代理模式」，取自当前活跃连接的回包（TUN / Tproxy / eBPF）；
+  // jsdom 里没有网络，回包未到时显示「待识别」——这里只要求不为空。
+  okGt((vals[2] || '').length, 0, '代理模式格应有文字');
+}
+
+// 内核版本显示在导航栏副标题中：纯文字、无胶囊，紧随运行状态文案。
+{
+  const subtitle = q('#pageSubtitle');
+  const version = q('#pageSubtitle .subtitle-core-version');
+  ok(/内核运行状态 ·/.test(txt(subtitle)), '导航栏副标题先显示内核运行状态，再用点号分隔版本');
+  ok(/alpha-smart/.test(txt(version)), '导航栏副标题显示当前内核版本');
+  ok(!q('#page-dashboard .hero-version'), '首页状态卡不再重复显示内核版本胶囊');
+  window.navTo && window.navTo('page-config');
+  await tick(80);
+  window.navTo && window.navTo('page-dashboard');
+  await tick(80);
+  ok(/alpha-smart/.test(txt(q('#pageSubtitle .subtitle-core-version'))), '切到其他页面再回主页时仍恢复内核版本');
+}
+
+// 真机截图 2026-12-11 23:58 / 00:33 暴露过的版式回归：
+//   ① 主页三格 chip 被压成两行、数值截成 00:00:… / 78…；
+//   ② 版本行 <button> 带着浏览器默认灰底，在深色卡上像一条横杠；
+//   ③ 工具页内核入口卡的 .chev 没有任何样式，内嵌 svg 撑满整张卡成巨型箭头。
+// 结构能断言的部分在这里守住，纯视觉效果仍建议真机确认。
+{
+  const chips = qa('#page-dashboard .chip');
+  okEq(chips.length, 3, '主页统计行三格 chip');
+  okEq(qa('#page-dashboard .chip .k').every((e) => !/\s/.test(e.textContent.trim())), true,
+    '统计格标签不应含空白（「运行时长」曾被折成两行）');
+  okEq(qa('#page-dashboard .chip .v').map(txt).join('|').includes('…'), false,
+    '统计值不应出现省略号（时长 / 端口要完整显示）');
+
+  const ver = q('#pageSubtitle .subtitle-core-version');
+  okEq(ver?.tagName, 'BUTTON', '导航栏内核版本是可点的纯文本按钮');
+  okGt(txt(ver).length, 0, '导航栏版本按钮显示非空版本号');
+}
+
+// ---------- 4. 配置页 ----------
+window.navTo && window.navTo('page-config');
+await tick(400);
+okGt(qa('#page-config .cg.config-grid').length, 0, '配置页应用 6 列入口栅格 .cg.config-grid');
+okEq(qa('#page-config .cg.config-grid > .c').length, 13, '配置页应有 13 个配置入口');
+okEq([...new Set(qa('#page-config .cg.config-grid > .c').map((c) => c.tagName))].join(','), 'BUTTON',
+  '配置入口应是 <button>（键盘 / 读屏可达）');
+okEq(qa('#page-config .cg.config-grid > .c.s6').length, 1, '独占整行的入口只有全局配置');
+okEq(qa('#page-config .cg.config-grid > .c.s2').length, 6, '规则相关三项与隧道 / NTP / 实验性配置各三列并排');
+// 跨度自洽：s2 = 2 列、s6 = 6 列、默认 = 3 列；每行必须正好占满 6 列，
+// 所以「总跨度 % 6 === 0」是一条很灵的排布回归断言（错位会立刻暴露）。
+{
+  const cells = qa('#page-config .cg.config-grid > .c');
+  const span = cells.reduce((n, c) => n + (c.classList.contains('s2') ? 2 : c.classList.contains('s6') ? 6 : 3), 0);
+  okEq(span % 6, 0, `配置入口的栅格跨度应正好占满整行（总 ${span} 列）`);
+  // 布局：全局配置(6) / DNS+嗅探(6) / 入站(6) / 出站+代理组(6) /
+  //       入站+出站(6) / 代理组+代理合集(6) / 规则三列(6) / 低频三列(6) = 36
+  okEq(span, 36, '配置入口总跨度为 36 列（6 行 × 6 列）');
+}
+okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
+window.navTo && window.navTo('page-c-inbound');
+await tick(350);
+const tunBody = q('#page-c-inbound .tun-fold-body');
+ok(!!tunBody?.hidden, '配置页 TUN 折叠面板默认收起');
+q('#page-c-inbound .tun-fold-body')?.previousElementSibling?.querySelector('button')?.click();
+await tick(20);
+ok(tunBody && !tunBody.hidden && tunBody._collapseOpen === true
+  && tunBody.querySelector(':scope > .collapse-body-inner'), '配置页 TUN 面板使用统一高度动画并正确展开');
+
+// ---------- 5. 工具页 ----------
+window.navTo && window.navTo('page-tools');
+await tick(600);
+const coreCard = [...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '资源管理');
+ok(!!coreCard, '工具页应有「资源管理」折叠卡');
+const coreBody = coreCard?.querySelector('.card-head')?.nextElementSibling;
+ok(!!coreBody?.hidden, '资源管理卡初始应收起');
+okEq(qa('#page-tools .card.xp.top').length, 0, '资源管理不再使用跳转式入口卡');
+okEq(txt([...qa('#page-tools .card')].find(el => el.querySelector('.card-head h3')?.textContent.trim() === '锚点管理')), '锚点管理', '锚点卡片名恢复为锚点管理');
+if (coreCard) {
+  const toggle = coreCard.querySelector('.card-head button');
+  toggle?.click();
+  ok(coreBody && !coreBody.hidden, '点击资源管理卡头后应展开');
+  ok(/内核三选一/.test(txt(coreBody) || ''), '展开后在卡片内显示内核管理页面');
+  ok(txt(coreBody).includes('下载 / 更新本地面板'), '资源管理底部提供本地面板下载');
+  ok(!txt(coreBody).includes('环境自检'), '内核管理页面不再显示环境自检');
+  ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === 'GEO'), 'GEO 卡片显示统一粗体标题');
+  ok([...coreBody.querySelectorAll('h3')].some(h => h.textContent.trim() === '本地面板'), '本地面板卡片显示统一粗体标题');
+  ok(txt(coreBody).includes('下载路径：'), '本地面板显示下载路径独立标签');
+  ok(!txt(coreBody).includes('保存路径：'), '本地面板不再使用保存路径标签');
+  ok(![...coreBody.querySelectorAll('h3')].some(h => /下载加速镜像|Geo 数据/.test(h.textContent)), '资源管理不显示镜像或 Geo 卡片标题');
+}
+okEq(qa('#page-tools .card.xp').length, 0, '工具页不再包含跳转式 .xp 内核卡');
+
+// ---------- 6. 代理页 ----------
+window.navTo && window.navTo('page-proxies');
+await tick(700);
+okGt(qa('#page-proxies .proxy-controls').length, 0, '代理页应渲染控制栏');
+okEq(qa('#page-proxies .proxy-view-tabs > button:not(.proxy-update-all)').length, 2, '代理页控制栏应有代理组与代理提供商视图');
+ok(!!q('#page-proxies .proxy-mode-select.selctl'), '代理模式应使用模块面板自绘选择器');
+okEq(qa('#page-proxies .proxy-search-clear').length, 0, '代理搜索框不显示右侧清除叉号');
+okGt(qa('#page-proxies .proxy-search-box.zconn-search-box').length, 0, '代理搜索框应使用连接筛选同款搜索外观');
+okGt(qa('#page-proxies .proxy-search').length, 0, '代理页控制栏应提供搜索框');
+okGt(qa('#page-proxies .proxy-toggle-all').length, 0, '代理页控制栏应提供全部展开/收起切换操作');
+okGt(qa('#page-proxies .proxy-update-all').length, 0, '代理提供商视图应提供批量更新按钮');
+okEq(qa('#page-proxies #proxies-overview').length, 0, '旧延迟分布预览卡应已移除');
+q('#page-proxies .proxy-view-tabs button:nth-child(2)')?.click();
+ok(qa('#page-proxies .proxy-groups.proxy-provider-cards').length === 1, '切换代理提供商标签应显示提供商卡片列表容器');
+ok(!q('#page-proxies .proxy-update-all')?.hidden && !q('#page-proxies .proxy-menu-wrap')?.hidden, '代理提供商视图同时显示更新订阅按钮与代理组选项菜单');
+q('#page-proxies .proxy-view-tabs button:first-child')?.click();
+
+// 代理页工具入口：选项菜单与全部测速位于页内控制栏红圈位置，诊断按钮保留在全局导航栏。
+{
+  const slot = q('#appbarProxyActions');
+  ok(!!slot, '代理页专用操作区应存在');
+  const row = slot && slot.parentElement;
+  ok(!!row && row.classList.contains('appbar-row'),
+    '诊断入口应保留在第一行 .appbar-row 里');
+  ok(!!slot && !!slot.nextElementSibling && slot.nextElementSibling.id === 'srcBtn',
+    '诊断入口应继续排在全局三键左侧');
+  const appbarButtons = slot ? [...slot.querySelectorAll(':scope > button')] : [];
+  okEq(appbarButtons.length, 1, '导航栏只保留节点匹配诊断按钮');
+  const controls = q('#page-proxies .proxy-control-actions');
+  okEq(controls?.querySelectorAll(':scope > .proxy-menu-wrap').length, 1, '代理功能菜单移动到控制栏');
+  okEq(controls?.querySelectorAll(':scope > .proxy-test-all-btn').length, 1, '全部测速按钮移动到控制栏');
+  // 第二行只留副标题：让所有页面导航栏高度一致
+  const sub = q('.appbar-sub');
+  ok(!!sub && !sub.querySelector('#appbarProxyActions'),
+    '第二行 .appbar-sub 不应再包含代理页三键');
+  // 图标尺寸统一由 CSS 决定（svg width 属性只是降级）
+  const css = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(UI, 'js/app.js'), 'utf8');
+  ok(!/runModeDuringTakeoverRestart|preserveAcrossRestart/.test(appSrc),
+    '运行模式不应在接管方式操作期间引入额外的运行态覆盖逻辑');
+  ok(/#hero \.chip\s*\{[^}]*text-align:\s*center/.test(css),
+    '主页运行时长、混合端口和代理模式的标签与数值应居中显示');
+  ok(/\.qa button\s*\{[^}]*align-items:\s*center[^}]*line-height:\s*1/.test(css)
+    && /\.qa svg\s*\{[^}]*display:\s*block[^}]*width:\s*17px/.test(css),
+    '快捷操作图标与文字应统一行高并垂直居中');
+  ok(/\.seg:not\(\.has-ind\) button\.on\s*\{[^}]*box-shadow:/.test(css),
+    '运行模式按钮自身应使用主线式选中态，不依赖滑块动画');
+  ok(/\.rf\.spin svg\s*\{\s*animation:\s*egress-refresh-spin/.test(css)
+    && /@keyframes egress-refresh-spin/.test(css), '出口 IP 刷新图标应使用可重复旋转动画');
+  ok(/\.egress-ip-card \.egress-label[^}]*font-size:\s*15px/.test(css)
+    && /\.egress-ip-card \.egress-detail\s*\{[^}]*font-size:\s*13px/.test(css)
+    && !/\.egress-ip-card \.egress-detail\s*\{[^}]*background:\s*var\(--fill\)/.test(css),
+    '出口标签、地区/运营商/IP 信息分层显示且详情不再使用胶囊背景');
+  ok(/\.egress-ip-card \.egress-rows[^}]*gap:\s*8px/.test(css), '国内出口与国外出口之间保持清晰行距');
+  ok(/\.egress-ip-card \.egress-layout[^}]*min-height:\s*0/.test(css)
+    && qa('#page-dashboard .egress-ip-card.std-h').length === 1
+    && qa('#page-dashboard .card.std-h').length === 2,
+    '出口 IP 卡应收敛到与实时流量承载卡相同的标准高度');
+  ok(/\.bd\s*\{[^}]*height:\s*22px/.test(css),
+    'PID / CPU / MEM 胶囊高度应与运行状态和内核版本胶囊一致');
+  ok(/\.icon-btn svg[^{]*\{[^}]*width:\s*19px/.test(css),
+    '图标尺寸应由 .icon-btn svg 统一为 19px');
+  ok(/\.proxy-control-actions \.proxy-menu-wrap \.proxy-menu-btn[^{}]*\.proxy-test-all-btn\s*\{[^}]*width:\s*30px[^}]*background:\s*var\(--fill\)/.test(css),
+    '移入控制栏的菜单与全部测速按钮应使用与组测速一致的30px灰底圆形样式');
+}
+
+// ---------- 汇总 ----------
+console.error = realError;
+clearTimeout(watchdog);
+fs.rmSync(tmp, { recursive: true, force: true });
+
+const summary = (label, okFlag) => `  ${okFlag ? 'ok  ' : 'FAIL'} - ${label}`;
+if (errors.length) {
+  fails.unshift(`运行时报错：${errors.slice(0, 6).join(' | ')}`);
+}
+if (fails.length) {
+  console.log(`ui-render regression: FAIL (${pass} passed, ${fails.length} failed)`);
+  fails.forEach((f) => console.log(summary(f, false)));
+  process.exit(1);
+}
+console.log(`ui-render regression: PASS (${pass} checks)`);
+process.exit(0);

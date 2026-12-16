@@ -4666,17 +4666,20 @@ export async function saveConfig({ silent, restart = false, afterWrite, requireR
     const text = state.raw, version = draftVersion;
     const layer = draftLayer, debug = draftDebug;
     let backupCmd = '';
-    if (!DEMO) {
+    // 接管方式切换会立即重启内核，按用户要求不为这类专用模式保存流程
+    // 生成「自动备份」；普通配置保存仍保留原有自动备份。
+    if (!DEMO && !transparentMode) {
       const ts = new Date();
       const stamp = `${ts.getFullYear()}${String(ts.getMonth()+1).padStart(2,'0')}${String(ts.getDate()).padStart(2,'0')}-${String(ts.getHours()).padStart(2,'0')}${String(ts.getMinutes()).padStart(2,'0')}${String(ts.getSeconds()).padStart(2,'0')}`;
       // 备份与写盘合成一次执行桥往返（见 writeB64 的 prelude）：
       // 「代理模式」切换这类操作本来就要 3~4 趟桥往返，每趟慢设备 200~400ms，
       // 能并进同一趟就别串成一趟。
-      backupCmd = `mkdir -p "${WORKDIR}/backup"; cp "${CONFIG_PATH}" "${WORKDIR}/backup/config-${stamp}.yaml" 2>/dev/null; ls -1t ${WORKDIR}/backup/config-*.yaml 2>/dev/null | tail -n +8 | xargs rm -f 2>/dev/null`;
+      backupCmd = `mkdir -p "${WORKDIR}/backup"; cp "${CONFIG_PATH}" "${WORKDIR}/backup/自动备份-${stamp}.yaml" 2>/dev/null`;
     }
     const writeStarted = performance.now();
     const r = await writeText(CONFIG_PATH, text, backupCmd ? { prelude: backupCmd } : {});
     if (r.errno !== 0) { uiToast('写入失败: ' + (r.stderr || '未知错误'), 3000); return false; }
+    try { window.dispatchEvent(new Event('mihomo-config-saved')); } catch (_) {}
     // 写盘现在把「备份旧配置 + 分块写入 + mv 覆盖」合成一趟执行桥往返，所以这段
     // 耗时就是「代理模式」切换里除重启之外的全部前置开销，值得留一条痕迹：
     // 真机上排查「保存/切换怎么这么慢」时，一看日志就知道卡在写盘还是重启。
@@ -4858,12 +4861,14 @@ export function openSheet(title, ...children) {
 export function openChildSheet(title, ...children) {
   let parent = null;
   if (activeSheet && !document.getElementById('sheet').hidden) {
+    const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent'), footer = document.getElementById('sheetFooter');
     parent = {
       owner: activeSheet,
       content: Array.from(content.childNodes || content.children),
       footer: Array.from(footer.childNodes || footer.children),
       footerHidden: footer.hidden, top: content.scrollTop || 0,
+      height: sheet.getBoundingClientRect().height, heightStyle: sheet.style.height,
     };
   }
   return mountSheet(parent, title, children);
@@ -4873,6 +4878,11 @@ function mountSheet(parent, title, children) {
   const sheet = document.getElementById('sheet');
   const content = document.getElementById('sheetContent');
   const footer = document.getElementById('sheetFooter');
+  // Keep nested sheets at the parent's measured height while swapping content; otherwise
+  // intrinsic content height changes mid-entry and the panel visibly jumps/stalls.
+  sheet.style.height = parent ? `${parent.height}px` : '';
+  if (parent) sheet.classList.add('sheet-child-view');
+  else sheet.classList.remove('sheet-child-view');
   const owner = { parent };
   activeSheet = owner;
   clearEl(content);
@@ -4889,7 +4899,7 @@ function mountSheet(parent, title, children) {
   content.append(...nodes);
   // 抓条下滑关闭：回调里现取 activeSheet，保证换层/嵌套时关的都是当前那一层。
   enableSheetGrab(sheet, mask, () => { if (activeSheet && activeSheet.close) activeSheet.close(); });
-  if (sheet._grabReset) sheet._grabReset(true);   // 新一轮打开：清残留位移，并允许入场动画重新播
+  if (sheet._grabReset) sheet._grabReset(!parent); // 只有新弹窗播放入场动画；子层切换不重播整张面板
   mask.hidden = false; sheet.hidden = false;
   // 滚动归零必须放在「显示之后」：弹层隐藏时是 display:none，.sheet-content 没有盒模型，
   // 此时给 scrollTop 赋值会被规范直接忽略（静默无效）。旧代码在隐藏状态下清零，等于没清 ——
@@ -4905,15 +4915,24 @@ function mountSheet(parent, title, children) {
       clearEl(content); content.append(...parent.content);
       clearSheetFooter(); footer.append(...parent.footer); footer.hidden = parent.footerHidden;
       content.scrollTop = parent.top;
+      sheet.style.height = parent.heightStyle || '';
       activeSheet = parent.owner; mask.onclick = parent.owner.close;
     } else {
       // 收起前清零（还在显示状态，赋值有效）：滚动位置属于本次弹层，不带给下一个弹层。
       resetTop();
-      mask.hidden = true; sheet.hidden = true; clearSheetFooter(); activeSheet = null;
+      mask.hidden = true; sheet.hidden = true; sheet.style.height = ''; sheet.classList.remove('sheet-child-view'); clearSheetFooter(); activeSheet = null;
       if (sheet._grabReset) sheet._grabReset();
     }
   };
   close.isCurrent = () => activeSheet === owner;
+  close.isInCurrentStack = () => {
+    let currentOwner = activeSheet;
+    while (currentOwner) {
+      if (currentOwner === owner) return true;
+      currentOwner = currentOwner.parent && currentOwner.parent.owner;
+    }
+    return false;
+  };
   owner.close = close; mask.onclick = close;
   return close;
 }
@@ -4951,6 +4970,8 @@ export function closeSheet() {
   document.getElementById('sheetMask').hidden = true;
   const sheet = document.getElementById('sheet');
   sheet.hidden = true;
+  sheet.style.height = '';
+  sheet.classList.remove('sheet-child-view');
   clearSheetFooter();
   // 与 close() 一致：清掉拖动残留与手势状态，否则拖到一半被程序关掉，下次打开抓条可能按不动
   if (sheet._grabReset) sheet._grabReset();
@@ -5019,6 +5040,22 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export function enableSheetGrab(panel, mask, close) {
   if (!panel || panel._grabReady) return;
   panel._grabReady = true;
+  // Explicit pressed state is more reliable than CSS :active in Android WebViews,
+  // where the grab gesture may move off the handle before the visual state paints.
+  let pressedGrabber = null;
+  const clearGrabberPress = () => {
+    if (pressedGrabber) pressedGrabber.classList.remove('grab-pressed');
+    pressedGrabber = null;
+  };
+  panel.addEventListener('pointerdown', e => {
+    const grabber = e.target?.closest?.('.sheet-grabber');
+    if (!grabber || !panel.contains(grabber)) return;
+    clearGrabberPress();
+    pressedGrabber = grabber;
+    pressedGrabber.classList.add('grab-pressed');
+  }, true);
+  window.addEventListener('pointerup', clearGrabberPress, true);
+  window.addEventListener('pointercancel', clearGrabberPress, true);
   const maskOf = typeof mask === 'function' ? mask : () => mask;
   const closeOf = typeof close === 'function' ? close : () => {};
   const reduced = prefersReducedMotion();
@@ -5350,19 +5387,52 @@ export function switchCtl(value, onChange, opts = {}) {
   return btn;
 }
 
+// ---------------- 弹性分段控件 ----------------
+// 选中态由一枚 <i> 滑块表示（新 UI 规格）：按钮本身不改底色，滑块按 offsetWidth/offsetLeft
+// 滑到选中格并取它的宽度——不同文案组（规则/全局/直连 与 TUN/eBPF/Tproxy）宽度不一样，
+// 所以不能按 1/n 均分。宽度首次量不到「0」时保持隐藏，量到才 .ready（否则会看到从左端滑入）。
+// 为什么不用 CSS 的 :has/兄弟选择器：滑块要落在「按钮下方」而不是按钮内部，
+// 位置只能由脚本量，纯 CSS 拿不到 offsetLeft。
+export function segSync(seg) {
+  const ind = seg && seg.querySelector(':scope > i');
+  if (!ind) return;
+  const bs = [...seg.querySelectorAll(':scope > button')];
+  const on = bs.find(b => b.classList.contains('on'));
+  if (!on) return;
+  const w = on.offsetWidth;
+  // 未挂进文档（offsetWidth 为 0）时什么都不做：等下一次 requestAnimationFrame 再量
+  if (w <= 0) return;
+  const key = w + '|' + on.offsetLeft;
+  if (seg._segKey !== key) {
+    seg._segKey = key;
+    ind.style.width = w + 'px';
+    ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  }
+  if (!seg.classList.contains('ready')) seg.classList.add('ready');
+}
+
 export function segCtl(options, current, onChange) {
-  const seg = h('div', { class: 'seg' });
+  const seg = h('div', { class: 'seg has-ind' }, h('i', { 'aria-hidden': 'true' }));
   const btns = options.map(([val, label]) => {
-    const b = h('button', { text: label, class: String(val) === String(current) ? 'on' : '' });
+    const b = h('button', { type: 'button', text: label, class: String(val) === String(current) ? 'on' : '' });
     b.onclick = () => {
       btns.forEach(x => x.classList.remove('on'));
       b.classList.add('on');
+      segSync(seg);
       onChange(val);
     };
     seg.append(b);
     return b;
   });
+  // 挂载后才量得到真实宽度：双 rAF 等布局稳定（单帧在部分 WebView 里还没完成重排）
+  requestAnimationFrame(() => requestAnimationFrame(() => segSync(seg)));
+  seg._reflow = () => segSync(seg);
   return seg;
+}
+
+// 把页面上所有分段控件的滑块重新对齐（切页、旋转、字体变化后调用）
+export function segReflowAll(root) {
+  (root || document).querySelectorAll('.seg.has-ind').forEach(seg => segSync(seg));
 }
 
 // Miuix 风格下拉控件（替代原生 <select>，避免系统选择器破坏主题统一）
@@ -5499,14 +5569,23 @@ export function measureMarqueeText(clip) {
     clip.classList.remove('is-overflow');
     clip.style.removeProperty('--marquee-shift');
     clip.style.removeProperty('--marquee-dur');
+    clip.style.removeProperty('--marquee-delay');
     return false;
   }
   const shift = `${distance + 10}px`;
   // 速度大致恒定：位移越远滚得越久，免得长文本一闪而过、短文本半天不动
   const dur = `${Math.min(12, Math.max(3.5, distance / 28)).toFixed(1)}s`;
   // 值没变就一个属性都不碰：正在滚的动画被打断会从头跳一遍
+  const previousDuration = clip.style.getPropertyValue('--marquee-dur');
   if (clip.style.getPropertyValue('--marquee-shift') !== shift) clip.style.setProperty('--marquee-shift', shift);
-  if (clip.style.getPropertyValue('--marquee-dur') !== dur) clip.style.setProperty('--marquee-dur', dur);
+  if (previousDuration !== dur) clip.style.setProperty('--marquee-dur', dur);
+  // On newly created dashboard cards, align the negative delay to wall-clock time
+  // so returning to Home resumes the marquee cycle instead of restarting at zero.
+  // Keep the delay untouched during routine remeasurements to avoid restarting it.
+  if (!clip.style.getPropertyValue('--marquee-delay') || previousDuration !== dur) {
+    const cycleMs = Math.max(1, Math.round(parseFloat(dur) * 2000));
+    clip.style.setProperty('--marquee-delay', `-${Date.now() % cycleMs}ms`);
+  }
   clip.classList.add('is-overflow');
   return true;
 }
