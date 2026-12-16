@@ -392,6 +392,11 @@ const strip = (src) => {
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")
     && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
   ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
+  ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, config, proxy)')
+    && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
+    && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
+    && (sources.get('page-proxies.js') || '').includes('target.set(renamed, server)'),
+    '订阅节点名经 prefix/suffix 覆写后仍能匹配节点服务器地址');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }
