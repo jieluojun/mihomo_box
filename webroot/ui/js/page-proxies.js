@@ -3131,31 +3131,35 @@ async function runProxyPurityCheck() {
     const pureMatches = !!pure?.ip && String(pure.ip) === String(info.ip);
     const fields = pureMatches ? pure : null;
     const asn = fields?.asn ? `AS${fields.asn}${fields.asOrganization ? ` · ${fields.asOrganization}` : ''}`
-      : (info.asn ? (/^AS/i.test(String(info.asn)) ? info.asn : `AS${info.asn}`) : '未知');
-    const score = fields?.fraudScore !== null && fields?.fraudScore !== undefined && Number.isFinite(Number(fields.fraudScore))
-      ? `${fields.fraudScore}/100` : '暂无数据';
-    const residential = fields?.isResidential === true ? '住宅 IP' : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
-    const native = fields?.isBroadcast === true ? '广播 IP' : fields?.isBroadcast === false ? '原生 IP' : '暂无数据';
-    const location = [info.country, info.region, info.city].filter(Boolean).join(' ') || '未知';
+      : (info.asn ? (/^AS/i.test(String(info.asn)) ? info.asn : `AS${info.asn}`) : '暂无数据');
+    const location = [fields?.country || info.country, fields?.region || info.region, fields?.city || info.city].filter(Boolean).join(' ') || '未知';
+    const source = fields?.isBroadcast === true ? '广播 IP' : fields?.isBroadcast === false ? '原生 IP' : '暂无数据';
+    const ipType = fields?.isResidential === true ? '住宅 IP'
+      : fields?.isDataCenter === true ? '机房 IP'
+        : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
+    const riskScore = fields?.fraudScore;
+    const riskScoreText = riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore))
+      ? `${Number(riskScore)}%（${Number(riskScore) <= 25 ? '纯净' : '有风险'}）` : '暂无数据';
+    // 与 IPPure 首页信息顺序一致；缺失字段保留“暂无数据”，不根据 ASN/IP 类型推测分数。
     const reportRows = [
-      ['出口 IP', info.ip],
-      ['ASN / 网络', asn],
+      ['IP', info.ip],
+      ['ASN', asn],
       ['位置', location],
-      ['运营商', info.isp || fields?.asOrganization || '未知'],
-      ['IPPure 风险评分', score],
-      ['IP 属性', residential],
-      ['IP 来源', native],
+      ['IP来源', source],
+      ['IP属性', ipType],
+      ['IPPure系数', riskScoreText],
     ];
+    const openExternal = (url, title) => {
+      close();
+      window.dispatchEvent(new CustomEvent('mihomo-open-external-url', { detail: { url, title } }));
+    };
     body.replaceChildren(
       h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
         h('div', { class: 'proxy-purity-row' },
           h('span', { class: 'proxy-purity-label', text: label }),
           h('span', { class: 'proxy-purity-value', text: value })))),
-      h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () => {
-        window.dispatchEvent(new CustomEvent('mihomo-open-external-url', {
-          detail: { url: `https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, title: 'IPPure 详细报告' },
-        }));
-      } }),
+      h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () =>
+        openExternal(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, 'IPPure 详细报告') }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }

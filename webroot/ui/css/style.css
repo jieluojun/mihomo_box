@@ -975,14 +975,14 @@ button.xp:active, button.card:active { transform: scale(.985); }
 /* 工具页的卡片用 div 承载折叠内容，不会命中入口按钮的 active 规则；
    补齐与配置中心卡片相同的按压过渡曲线与微缩反馈。 */
 #page-tools > .card { transition: transform .25s var(--press); }
-#page-tools > .card:active { transform: scale(.985); }
-/* 主页与代理页的可交互卡片沿用配置页入口卡相同的轻按缩放与回弹节奏。 */
+#page-tools > .card.press-held,
+#page-dashboard > .card.press-held,
+#page-proxies .proxy-group-card.card.press-held,
+#page-proxies .proxy-provider-card.press-held { transform: scale(.985); }
+/* 主页与代理页卡片只由长按脚本添加 .press-held，普通点击不触发缩放。 */
 #page-dashboard > .card,
 #page-proxies .proxy-group-card.card,
 #page-proxies .proxy-provider-card { transition: transform .25s var(--press); }
-#page-dashboard > .card:active,
-#page-proxies .proxy-group-card.card:active,
-#page-proxies .proxy-provider-card:active { transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
 .cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
@@ -1250,6 +1250,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
   background: var(--bg);
   color-scheme: inherit;
 }
+/* IPPure 专用：由 app.js 将 iframe 视口设为 980px 并缩放适配窄屏，尝试保持桌面宽屏布局。 */
+.pembed-frame.pembed-wide { inset: auto; max-width: none; transform-origin: top left; }
 /* 悬浮圆钮：不占版面，压在面板内容之上（左下返回、右下刷新） */
 .pembed-tool {
   position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 2;

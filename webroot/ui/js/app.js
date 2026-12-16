@@ -15,6 +15,44 @@ import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, markCoreSta
 import { qrSvg } from './qr.js';
 import { REMOTE as IS_REMOTE, getToken, setToken, probeAuth, setUnauthorizedHandler } from './kernelsu.js';
 
+// 主页 / 代理 / 工具卡片只在持续按住后显示微缩反馈，普通点按不触发。
+// 配置页是原生 button 卡片，保留其既有交互与反馈规则。
+function installLongPressCardFeedback() {
+  const selector = '#page-dashboard > .card, #page-tools > .card, #page-proxies .proxy-group-card.card, #page-proxies .proxy-provider-card';
+  let press = null;
+  const clear = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    press.card.classList.remove('press-held');
+    press = null;
+  };
+  document.addEventListener('pointerdown', event => {
+    if (event.button !== undefined && event.button !== 0) return;
+    const target = event.target;
+    if (!target?.closest) return;
+    if (target.closest('button, a, input, select, textarea, label, [role="button"], [contenteditable]')) return;
+    const card = target.closest(selector);
+    if (!card) return;
+    clear();
+    const state = { card, pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer: 0 };
+    press = state;
+    state.timer = setTimeout(() => {
+      if (press === state && card.isConnected) card.classList.add('press-held');
+    }, 150);
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', event => {
+    if (!press || event.pointerId !== press.pointerId) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) clear();
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerup', event => {
+    if (press && event.pointerId === press.pointerId) clear();
+  }, true);
+  document.addEventListener('pointercancel', clear, true);
+  window.addEventListener('blur', clear);
+  window.addEventListener('pagehide', clear);
+}
+installLongPressCardFeedback();
+
 // 所有输入框统一在原生点按结束的同一次手势中请求聚焦。
 // 不再拦截 touchstart、切换 readonly、延时 blur/focus 或把光标送到末尾。
 installTextInputHandling();
@@ -373,6 +411,14 @@ function applyTheme(t) {
   if (mc) {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (bg) mc.setAttribute('content', bg);
+  }
+  // WebView 主题重绘有时不触发 window.resize；显式让正在打开的 IPPure iframe
+  // 在主题样式落定后重算宽度/缩放，避免切主题后仍沿用旧尺寸。
+  const embedded = pembedState;
+  if (embedded?.resizeFrame) {
+    const sync = () => { if (pembedState === embedded) embedded.resizeFrame(); };
+    requestAnimationFrame(() => { sync(); requestAnimationFrame(sync); });
+    setTimeout(sync, 180);
   }
 }
 themeBtn.onclick = () => {
@@ -2705,6 +2751,10 @@ function teardownExternalPanel() {
   clearTimeout(s.hideT);   // 进场动画后「背景页停绘制」的补挂：层都拆了就别再挂
   clearTimeout(s.nudgeTimer);
   clearInterval(s.closeTimer);
+  if (s.resizeFrame) {
+    window.removeEventListener('resize', s.resizeFrame);
+  }
+  if (s.viewportMeta && s.originalViewportContent) s.viewportMeta.content = s.originalViewportContent;
   // 关闭时立即摘掉 iframe，停止面板脚本与在途导航，只让空壳完成退出动画。
   // 延后启动的加载也已取消，旧面板不能在退出后继续占用共享 WebView。
   if (s.frame) { try { s.frame.remove(); } catch (e) { } }
@@ -2766,13 +2816,46 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
   // back() 是异步的，会在新层弹出之后才到，popstate 里把刚开的新层一起关掉。
   const prev = teardownExternalPanel();
   if (!prev) panelScrollY0 = window.scrollY || 0;   // 换层（prev 存在）时沿用最初那次的位置
-  const frame = h('iframe', { class: 'pembed-frame', src: url, title });
+  const ippureDesktopLayout = (() => {
+    try { return new URL(url, location.href).hostname === 'ippure.com' || new URL(url, location.href).hostname.endsWith('.ippure.com'); }
+    catch (_) { return false; }
+  })();
+  const frame = h('iframe', { class: `pembed-frame${ippureDesktopLayout ? ' pembed-wide' : ''}`, src: url, title });
   // 内嵌被拦/面板没下载/内核没跑时 iframe 只会白着：8 秒没 load 就把出路说出来
   const hint = h('div', { class: 'pembed-hint', hidden: true },
     h('span', { text: '面板一直没出来？多半是内核未运行、外部面板尚未下载，或 WebView 拦了内嵌。' }),
     h('button', { class: 'btn xs', text: '新窗口打开', onclick: () => { window.open(url, '_blank'); } }));
   // refreshing：0 空闲 / 1 已导到 about:blank，等它落地 / 2 已 history.back()，等面板按原 hash 重新载入 / 3 兜底重载中
-  const self = { layer: null, frame, timer: 0, pushedHist: false, refreshing: 0, refreshTimer: 0, lenBefore: 0, guardUntil: 0, fallback: null, atBlank: null, closeTimer: 0, panelSeen: false, hideT: 0, nudgeTimer: 0, nudgeTries: 0 };
+  const self = { layer: null, frame, timer: 0, pushedHist: false, refreshing: 0, refreshTimer: 0, lenBefore: 0, guardUntil: 0, fallback: null, atBlank: null, closeTimer: 0, panelSeen: false, hideT: 0, nudgeTimer: 0, nudgeTries: 0, resizeFrame: null };
+  if (ippureDesktopLayout) {
+    // IPPure 在部分 WebView 中会按窄屏/平板断点把广告栏挤成右侧竖列；给 iframe
+    // 更宽的桌面布局视口，再整体缩放到屏幕宽度，尽量触发与浏览器相同的多列广告排版。
+    // 只改变 iframe 视口，不改写广告内容，也不伪造/修改 User-Agent。
+    self.resizeFrame = () => {
+      // 电脑上用完整可用宽度，手机/窄窗口下至少用 1280px 桌面布局视口再缩放。
+      // 这样宽屏电脑不会只显示 1280px iframe、右侧留空。
+      const viewportWidth = self.layer?.clientWidth || document.documentElement.clientWidth || window.innerWidth || 1280;
+      const width = Math.max(1280, viewportWidth);
+      // 取 layout viewport 而非 visualViewport：后者会随缩放变化，移动端切主题/焦点调整
+      // 时可能只剩局部可视宽度，二次缩放后 iframe 会缩成左侧窄条。
+      const viewportHeight = window.innerHeight || 720;
+      const scale = Math.min(1, viewportWidth / width);
+      frame.style.width = `${width}px`;
+      frame.style.height = `${viewportHeight / scale}px`;
+      frame.style.left = '0'; frame.style.top = '0';
+      frame.style.right = 'auto'; frame.style.bottom = 'auto';
+      frame.style.transform = `scale(${scale})`;
+    };
+    self.resizeFrame();
+    window.addEventListener('resize', self.resizeFrame);
+    // 宿主页面默认禁用双指缩放；IPPure 内嵌期间临时允许 WebView 手势缩放，关闭时恢复。
+    self.viewportMeta = document.querySelector('meta[name="viewport"]');
+    self.originalViewportContent = self.viewportMeta?.content || '';
+    if (self.viewportMeta) {
+      const content = self.originalViewportContent.replace(/user-scalable\s*=\s*no/i, 'user-scalable=yes');
+      self.viewportMeta.content = /maximum-scale\s*=/.test(content) ? content : `${content}, maximum-scale=5`;
+    }
+  }
   // 内核还在重启（控制器端口没起来）时，iframe 只会一直白着；以前没有任何人替用户
   // 重试，只能自己点刷新或退出重进 —— 「切到 Tproxy 后面板打开是空的」就是这么来的。
   // 这里在「还没看到面板」时短暂盯一下内核：5 秒一次、最多 12 次（约 1 分钟），
