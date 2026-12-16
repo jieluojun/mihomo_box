@@ -2912,7 +2912,7 @@ function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest
     button('配置信息', async () => {
       const submenu = h('div', { class: 'proxy-action-menu' }, note('正在读取节点配置…'));
       let childClose;
-      childClose = openChildSheet('配置信息', submenu, h('div', { class: 'proxy-action-menu-actions' },
+      childClose = openProxyActionSheet('配置信息', submenu, h('div', { class: 'proxy-action-menu-actions' },
         h('button', { class: 'btn block', text: '返回', onclick: () => childClose() })));
       let resolved = config;
       try { if (resolveConfig) resolved = await resolveConfig() || resolved; } catch (_) { /* keep available runtime data */ }
