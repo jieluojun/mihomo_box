@@ -1915,7 +1915,12 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 .proxy-col .proxy-group-title .badge,
 .proxy-col .proxy-group-title .proxy-group-node-count,
 .proxy-col .proxy-group-title .proxy-group-delaytag { display: none; }
-.proxy-group-node-count { flex:none; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-group-node-count { flex:1 1 auto; min-width:0; max-width:100%; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-group-count-clip { overflow:hidden; text-overflow:ellipsis; }
+.proxy-group-count-text { display:inline-block; min-width:100%; white-space:nowrap; }
+.proxy-group-count-clip.is-overflow { text-overflow:clip; }
+.proxy-group-count-clip.is-overflow .proxy-group-count-text { padding-right:10px; animation:proxy-node-marquee 6s ease-in-out .9s infinite alternate; will-change:transform; }
+@media (prefers-reduced-motion:reduce) { .proxy-group-count-clip.is-overflow { text-overflow:ellipsis; } .proxy-group-count-clip.is-overflow .proxy-group-count-text { animation:none; } }
 .proxy-col .proxy-group-meta .proxy-group-node-count { font-size:10.5px; }
 .proxy-col .proxy-group-meta {
   display: flex; grid-area: meta; align-items: center; gap: 4px;

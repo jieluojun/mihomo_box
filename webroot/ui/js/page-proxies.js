@@ -852,8 +852,8 @@ function renderShell(el) {
     sync();
     menu.append(item);
   };
-  // 菜单顺序（用户指定）：显示图标 → 双列代理组 → 按提供商分组 →
-  // 显示最终出站 → 隐藏不可用节点 → 切换节点断开连接。
+  // 菜单顺序：显示图标 → 双列代理组 → 按提供商分组 → 显示最终出站 →
+  // 隐藏不可用节点 → 切换节点断开连接 → 显示节点 IP 与端口。
   addMenuItem('showIcons', '显示图标', null, () => renderProxyData(el));
   // 双列代理组：zashboard 同款「双列显示代理组」。组卡按左右两列交错排布，
   // 展开的组进居中浮层（zashboard 移动端 modal 同款），收起后原位放回。
@@ -863,15 +863,6 @@ function renderShell(el) {
     if (proxyPrefs.twoColumn && openGroups.size) { openGroups.clear(); saveState('open-groups', []); }
     renderProxyData(el);
   });
-  addMenuItem('showNodeIP', '显示节点 IP', null, () => {
-    // 立即切换显示状态；地址文件后台刷新完后再补齐实际地址。
-    renderProxyData(el);
-    if (proxyPrefs.showNodeIP) {
-      void loadProviderServerAddresses(true).then(() => {
-        if (el.isConnected && proxyPrefs.showNodeIP) refreshNodeServerAddressDisplay(el);
-      }).catch(() => {});
-    }
-  });
   addMenuItem('groupByProvider', '按提供商分组', null, () => renderProxyData(el));
   // zashboard 同款「显示最终出站」：组头「当前：A」后面再跟「→ 叶子节点」，
   // 组里套组时一眼看出真正从哪个节点出去。
@@ -880,6 +871,15 @@ function renderShell(el) {
   // 始终统计全部展示组，跨组/别名按既有节点身份去重。
   addMenuItem('hideDead', '隐藏不可用节点', deadCountEl, () => renderProxyData(el));
   addMenuItem('disconnectOnSwitch', '切换节点断开连接', null, null);
+  addMenuItem('showNodeIP', '显示节点 IP 与端口', null, () => {
+    // 立即切换显示状态；地址文件后台刷新完后再补齐实际地址。
+    renderProxyData(el);
+    if (proxyPrefs.showNodeIP) {
+      void loadProviderServerAddresses(true).then(() => {
+        if (el.isConnected && proxyPrefs.showNodeIP) renderProxyData(el);
+      }).catch(() => {});
+    }
+  });
   menuWrap.append(menuBtn, menu);
   // 三个功能按钮不再占页面工具栏，统一挂到顶栏的代理页专用容器；
   // 容器由 app.js showPage 按当前页控制显隐（仅代理页可见）。
@@ -2028,10 +2028,15 @@ function groupCard(group, dict, pIndex) {
   }, h('span', { class: 'proxy-node-delay' }));
   const visibleCount = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex))).length;
   const nodeCountText = `${proxyPrefs.hideDead ? `${visibleCount}/` : ''}${group.all.length} 个节点`;
+  const makeNodeCount = () => {
+    const count = h('span', { class: 'proxy-group-node-count' }, h('span', { class: 'proxy-group-count-text', text: nodeCountText }));
+    count.classList.add('proxy-group-count-clip');
+    return count;
+  };
   const title = h('div', { class: 'proxy-group-title' },
     h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
     badge(group.type || '代理组', 'b'),
-    h('span', { class: 'proxy-group-node-count', text: nodeCountText }),
+    makeNodeCount(),
     // 类型徽章后的延迟胶囊：与单节点卡片里的胶囊同款样式
     // （.proxy-latency-tag 外壳 + .proxy-node-delay 内容：数字/闪电/红叹号）
     makeDelayChip());
@@ -2039,7 +2044,9 @@ function groupCard(group, dict, pIndex) {
   // 双排模式落到组名下面一行；延迟胶囊改放第三行（见 rowDelay，与「当前」同行对齐）。
   const meta = h('div', { class: 'proxy-group-meta' },
     badge(group.type || '代理组', 'b'),
-    h('span', { class: 'proxy-group-node-count', text: nodeCountText }));
+    makeNodeCount());
+  observeMarqueeClip(title.querySelector('.proxy-group-count-clip'));
+  observeMarqueeClip(meta.querySelector('.proxy-group-count-clip'));
   // 双排紧凑卡第三行右侧的延迟胶囊：与「当前选择」同一行，贴在展开按钮正下方
   // （zashboard 同款：当前节点靠左，延迟数字靠右）；单列/浮层整宽卡隐藏，
   // 延迟仍跟在标题徽章后面显示。
@@ -2452,7 +2459,7 @@ function refreshCardNowMarquee(card) {
 }
 
 function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text');
+  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text, .proxy-group-count-text');
   if (!text) return;
   clip.classList.remove('is-overflow');
   clip.style.removeProperty('--node-shift');
