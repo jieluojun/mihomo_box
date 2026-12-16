@@ -2157,13 +2157,18 @@ function groupCard(group, dict, pIndex) {
     // 双列直接把当前选中的子策略组卡片放进浮层；单列则展开并滚动到该组原位。
     setOpenGroups([selectedName]);
     applyOpenGroups();
-    if (!dualMode) requestAnimationFrame(() => {
-      // 单列跳转后把目标组放到顶部标题栏下方，而不是视口正中；栏高随安全区/副标题变化测量。
-      const topNav = document.getElementById('appbar');
-      const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;
-      const delta = target.getBoundingClientRect().top - desiredTop;
-      if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
-    });
+    if (!dualMode) {
+      // 先前展开组的收起动画会改变目标卡片的文档位置；等 260ms 高度动画结束后再测量，
+      // 否则按旧位置滚动，前一张卡片收起后目标就会被推到导航栏上方甚至视口外。
+      setTimeout(() => requestAnimationFrame(() => {
+        if (!target.isConnected || !openGroups.has(selectedName)) return;
+        // 单列跳转后把目标组放到顶部标题栏下方，而不是视口正中。
+        const topNav = document.getElementById('appbar');
+        const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;
+        const delta = target.getBoundingClientRect().top - desiredTop;
+        if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
+      }), 300);
+    }
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
