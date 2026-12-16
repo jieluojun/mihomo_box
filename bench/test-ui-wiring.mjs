@@ -521,7 +521,7 @@ const strip = (src) => {
     && proxyPage.includes("text: '节点分享(URI)'")
     && proxyPage.includes("text: '配置查看(只读)'")
     && proxyPage.includes("text: '配置分享(YAML)'")
-    && proxyPage.includes('openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy)')
+    && proxyPage.includes('openProxyActionMenu({ name: targetName, config: targetConfig') && proxyPage.includes('canTest: !!group.live, onSpeedTest: runProxySpeedTest')
     && proxyPage.includes('function selectedLeafForGroup(groupName, dict = liveData?.proxies || {}, pIndex = providerIndexCache)')
     && proxyPage.includes("let name = String(dict?.[groupName]?.now || '');")
     && proxyPage.includes('const selectedConfig = nodeConfigFor(selectedName, selected.meta);')

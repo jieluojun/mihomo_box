@@ -28,7 +28,8 @@ const src = fs.readFileSync(path.join(ROOT, 'webroot/ui/js/app.js'), 'utf8');
 let pass = 0;
 const fails = [];
 const ok = (cond, name) => { if (cond) pass++; else fails.push(name); };
-ok(src.includes("marqueeText([info?.isp, info?.region].filter(Boolean).join(' ') || '—'"), '首次未取得出口信息时运营商/地区显示横线占位');
+ok(src.includes("marqueeText(info ? formatEgressDetail(info) : '正在获取…'") && src.includes('function formatEgressDetail(info)'), '出口IP卡片按地区、运营商、IP顺序展示并使用明确加载态');
+ok(src.includes("dashboard-egress-hide-ip") && src.includes('function syncEgressHideButton()') && src.includes("class: 'egress-action egress-hide-ip'") && src.includes("class: 'egress-action rf'"), '出口IP卡片隐藏按钮保存状态并与刷新按钮并排显示');
 
 // 按花括号配对抽出函数体（源码里函数之间没有同名定义）
 function pickFn(name) {

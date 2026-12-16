@@ -2650,11 +2650,9 @@ function nodeConfigFor(name, fallback) {
   // Provider runtime names may be prefixed (provider/node), while the local YAML
   // and provider cache can be indexed under either spelling. Never fall back to a
   // strategy-group API object here: it contains `all`/`now`, not the selected node.
-  const wantedBare = bareNodeName(name);
-  for (const [key, config] of providerProxyConfigs) {
-    if (config && typeof config === 'object'
-      && (key === wantedBare || bareNodeName(key) === wantedBare || key.endsWith('/' + name))) return config;
-  }
+  const matches = [...providerProxyConfigs.entries()].filter(([key, config]) =>
+    config && typeof config === 'object' && key.endsWith('/' + String(name)));
+  if (matches.length === 1) return matches[0][1];
   const candidate = fallback && typeof fallback === 'object' ? fallback : null;
   return candidate && !Array.isArray(candidate.all) ? candidate : null;
 }
@@ -2987,9 +2985,19 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     oncontextmenu: staticOnly ? undefined : (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
-      openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy),
-        resolveConfig: async () => { await loadProviderServerAddresses(); return nodeConfigFor(name, apiProxy); },
-        canTest: !!group.live && selected, onSpeedTest: runProxySpeedTest,
+      const currentDict = liveData?.proxies || dict;
+      const target = isGroup ? selectedLeafForGroup(name, currentDict, providerIndexCache)
+        : { name, meta: nodeMeta(name, currentDict, providerIndexCache) || apiProxy };
+      const targetName = target.name || name;
+      const targetConfig = nodeConfigFor(targetName, target.meta);
+      openProxyActionMenu({ name: targetName, config: targetConfig,
+        resolveConfig: async () => {
+          await loadProviderServerAddresses();
+          const latestDict = liveData?.proxies || currentDict;
+          const latest = isGroup ? selectedLeafForGroup(name, latestDict, providerIndexCache) : target;
+          return nodeConfigFor(latest.name || targetName, latest.meta) || targetConfig;
+        },
+        canTest: !!group.live, onSpeedTest: runProxySpeedTest,
         onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck });
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}

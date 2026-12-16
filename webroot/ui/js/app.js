@@ -999,7 +999,20 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 // ============================================================
 
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
+let egressHideIp = (() => { try { return localStorage.getItem('dashboard-egress-hide-ip') === '1'; } catch (_) { return false; } })();
 let egressRequestGeneration = 0;
+function displayEgressIp(ip) { return egressHideIp && ip ? '•••.•••.•••.•••' : (ip || '检测失败'); }
+function formatEgressDetail(info) {
+  const place = [info && info.region, info && info.isp].filter(Boolean).join(' · ');
+  return `${place || '—'}${info && info.ip ? ` (${displayEgressIp(info.ip)})` : ''}`;
+}
+function syncEgressHideButton() {
+  const button = document.querySelector('#page-dashboard .egress-hide-ip');
+  if (!button) return;
+  button.classList.toggle('active', egressHideIp);
+  button.setAttribute('aria-pressed', String(egressHideIp));
+  button.title = egressHideIp ? '显示 IP' : '隐藏 IP';
+}
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', () => {
   egressNeedsRefresh = true;
@@ -1054,11 +1067,9 @@ function paintDashboardEgress(pair) {
     if (!row) continue;
     const info = pair && pair[key];
     if (!info) continue; // a slower parallel source has not completed yet
-    const ip = row.querySelector('.egress-ip');
     const detail = row.querySelector('.egress-detail');
-    ip.textContent = info && info.ip ? info.ip : '检测失败';
-    ip.classList.toggle('pending', !(info && info.ip));
-    detail.querySelector('.marquee-text').textContent = [info && info.isp, info && info.region].filter(Boolean).join(' ') || '—';
+    detail.querySelector('.marquee-text').textContent = formatEgressDetail(info);
+    detail.classList.toggle('pending', !(info && (info.ip || info.region || info.isp)));
     observeMarqueeText(detail);
   }
 }
@@ -3324,12 +3335,19 @@ function renderDashboard(el) {
     const makeRow = (key, label) => {
       const info = cachedPair && cachedPair[key];
       return h('div', { class: 'egress-row', dataset: { egress: key } },
-        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label }),
-          h('span', { class: 'egress-ip' + (!info ? ' pending' : ''), text: info ? (info.ip || '检测失败') : '正在获取…' })),
+        h('div', { class: 'egress-ip-line' }, h('span', { class: 'egress-label', text: label })),
         h('div', { class: 'egress-detail-line' },
-          marqueeText([info?.isp, info?.region].filter(Boolean).join(' ') || '—', 'egress-detail')));
+          marqueeText(info ? formatEgressDetail(info) : '正在获取…', 'egress-detail' + (!info ? ' pending' : ''))));
     };
-    const rf = h('button', { type: 'button', class: 'rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
+    const hideIpBtn = h('button', { type: 'button', class: 'egress-action egress-hide-ip', 'aria-label': '隐藏 IP', title: '隐藏 IP',
+      html: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/></svg>' });
+    hideIpBtn.addEventListener('click', () => {
+      egressHideIp = !egressHideIp;
+      try { localStorage.setItem('dashboard-egress-hide-ip', egressHideIp ? '1' : '0'); } catch (_) { /* storage may be unavailable */ }
+      syncEgressHideButton();
+      if (lastEgress) paintDashboardEgress(lastEgress);
+    });
+    const rf = h('button', { type: 'button', class: 'egress-action rf', 'aria-label': '刷新国内和国外出口 IP', title: '刷新出口 IP',
       html: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></svg>' });
     rf.addEventListener('click', async () => {
       if (DEMO) { uiToast('演示模式无法读取出口 IP', 2600); return; }
@@ -3341,7 +3359,8 @@ function renderDashboard(el) {
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
-      rf));
+      h('div', { class: 'egress-actions' }, hideIpBtn, rf)));
+    syncEgressHideButton();
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
     if (running && !DEMO) setTimeout(() => {
       if (exitIpCard.isConnected) void refreshDashboardEgress();
