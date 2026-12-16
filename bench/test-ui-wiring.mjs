@@ -392,7 +392,7 @@ const strip = (src) => {
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")
     && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
   ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
-  ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, config, proxy)')
+  ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
     && (sources.get('page-proxies.js') || '').includes('target.set(renamed, entry)'),
@@ -514,6 +514,15 @@ const strip = (src) => {
   ok(proxyPage.includes('live: true, all: []') && proxyPage.includes("ignoreSelector: '.proxy-provider-collapse-body'") && collapseUi.includes('options.ignoreSelector && target.closest(options.ignoreSelector)'), '代理提供商节点区允许测速操作且点击分割线以下区域不触发卡片收起');
   ok(proxyPage.includes('animateCollapseContentSwap(collapseBody, dots, nodesBody, opening)') && collapseUi.includes('body.animate({ height: [') && collapseUi.includes('preview.animate({ opacity:') && collapseUi.includes('content.animate({ opacity:') && collapseUi.includes('raf(() => raf(resolve))') && collapseCss.includes('.proxy-provider-collapse-body-transitioning>') && collapseCss.includes('.proxy-provider-collapse-content[hidden]{display:none}'), '代理提供商折叠采用 Zashboard 同款预览/内容交叉淡入淡出与高度动画');
   ok(proxyPage.includes("if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee)") && proxyPage.includes("body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee)"), '代理提供商展开时登记节点名称/地址的溢出滚动测量');
+  ok(proxyPage.includes('function openProxyActionMenu({ name, config, canTest, onTest })')
+    && proxyPage.includes("button('网络测试', onTest, !canTest)")
+    && proxyPage.includes("text: '生成二维码'")
+    && proxyPage.includes("text: '节点分享(URI)'")
+    && proxyPage.includes("text: '配置查看(只读)'")
+    && proxyPage.includes("text: '配置分享(YAML)'")
+    && proxyPage.includes('openProxyActionMenu({ name, config, canTest')
+    && proxyPage.includes("c.addEventListener('contextmenu'"),
+    '节点与策略组长按打开动作菜单，菜单支持测速及节点配置/分享操作');
   ok(proxyPage.includes('function syncHealthDots(page)') && proxyPage.includes("'data-proxy-health-node': String(name)") && proxyPage.includes("dot.classList.toggle('is-ok', !unknown && delay > 0)") && proxyPage.includes('function hasLatencyResult(name, meta, dict = liveData?.proxies || {})') && proxyPage.includes('!hasResult || !Number.isFinite(delay)') && proxyPage.includes('isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)') && proxyPage.includes('isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy)') && proxyPage.includes('(isBuiltinProxy(name, meta) && !isDirectProxy(name, meta))') && proxyPage.includes("dot.classList.toggle('is-selected', !!selectedName && selectedName === name)") && collapseCss.includes('.proxy-group-card .proxy-provider-dot.is-selected') && !collapseCss.includes('.proxy-provider-card .proxy-provider-dot.is-selected'), '代理组健康灯实时更新、仅标记组内选中节点并使用紧凑描边');
   ok(proxyPage.includes('proxy-batch-btn proxy-provider-health') && proxyPage.includes('proxy-batch-btn proxy-provider-refresh') && proxyPage.includes('setBatchButtonBusy(healthBtn, true)') && proxyPage.includes('setBatchButtonBusy(healthBtn, false)') && proxyPage.includes('const openProviderCards = new Set()') && proxyPage.includes('openProviderCards.add(name)') && proxyPage.includes('openProviderCards.has(name)') && collapseCss.includes('.proxy-provider-health.is-loading') === false, '代理提供商测速按钮复用代理组相同的旋转 SVG 与忙碌状态逻辑');
   ok(proxyPage.includes('menuWrap.hidden = false') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '代理提供商视图保留代理组选项菜单并置于更新按钮左侧');

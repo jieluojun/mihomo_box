@@ -4,7 +4,8 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
 // ============================================================
-import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
+import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, openChildSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
+import { qrSvg } from './qr.js';
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -62,6 +63,7 @@ let providerData = null;
 // Keep the address map in memory only; prewarm it from provider files when the
 // proxy data is first rendered. Do not persist node addresses in panel state.
 let providerServerAddresses = new Map();
+let providerProxyConfigs = new Map();
 let providerServerLoadPromise = null;
 let providerServerLoaded = false;
 let providerServerGeneration = 0;
@@ -2136,6 +2138,13 @@ function groupCard(group, dict, pIndex) {
   // 双排布局靠它控制组测速按钮显隐（仅展开的组显示）；单列模式无副作用
   if (isOpen) c.classList.add('is-open');
   c.dataset.proxyGroup = group.name;
+  c.addEventListener('contextmenu', ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const config = (state.cfg?.['proxy-groups'] || []).find(item => item?.name === group.name) || null;
+    openProxyActionMenu({ name: group.name, config, canTest: !!group.live,
+      onTest: () => testGroupAll(group, dict, pIndex, batchBtn) });
+  });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
   c.append(head, nodeBody);
@@ -2511,12 +2520,13 @@ async function providerConfigPaths(_name, config) {
   return /^[a-f0-9]{32}$/i.test(hash) ? [`${WORKDIR}/proxies/${hash}`] : [];
 }
 
-function addProviderServerAddress(target, config, proxy) {
+function addProviderServerAddress(target, configs, config, proxy) {
   if (!proxy?.name || !proxy?.server) return;
   const name = String(proxy.name);
   const server = String(proxy.server);
   const entry = { server, port: proxy.port };
   target.set(name, entry);
+  configs.set(name, proxy);
   // Mihomo applies provider override.additional-prefix / additional-suffix to
   // runtime node names. Index both the source name and rendered name so display
   // IP lookup survives a subscription rename override.
@@ -2524,7 +2534,7 @@ function addProviderServerAddress(target, config, proxy) {
   const prefix = typeof override['additional-prefix'] === 'string' ? override['additional-prefix'] : '';
   const suffix = typeof override['additional-suffix'] === 'string' ? override['additional-suffix'] : '';
   const renamed = `${prefix}${name}${suffix}`;
-  if (renamed !== name) target.set(renamed, entry);
+  if (renamed !== name) { target.set(renamed, entry); configs.set(renamed, proxy); }
 }
 
 function invalidateProviderServerAddresses() {
@@ -2532,6 +2542,7 @@ function invalidateProviderServerAddresses() {
   providerServerLoadPromise = null;
   providerServerLoaded = false;
   providerServerAddresses = new Map();
+  providerProxyConfigs = new Map();
 }
 
 async function loadProviderServerAddresses(force = false) {
@@ -2540,11 +2551,12 @@ async function loadProviderServerAddresses(force = false) {
   const generation = providerServerGeneration;
   const loading = (async () => {
     const next = new Map();
+    const configsByName = new Map();
     const providers = state.cfg?.['proxy-providers'] || {};
     await Promise.all(Object.entries(providers).map(async ([name, config]) => {
       if (config?.type === 'inline') {
         (Array.isArray(config.proxies) ? config.proxies : []).forEach(proxy => {
-          addProviderServerAddress(next, config, proxy);
+          addProviderServerAddress(next, configsByName, config, proxy);
         });
         return;
       }
@@ -2555,7 +2567,7 @@ async function loadProviderServerAddresses(force = false) {
         const proxies = parsed.obj?.proxies;
         if (!Array.isArray(proxies)) continue;
         proxies.forEach(proxy => {
-          addProviderServerAddress(next, config, proxy);
+          addProviderServerAddress(next, configsByName, config, proxy);
         });
         if (proxies.length) break;
       }
@@ -2564,6 +2576,7 @@ async function loadProviderServerAddresses(force = false) {
     // read. Never let a stale pre-reload result replace the current name map.
     if (generation !== providerServerGeneration) return;
     providerServerAddresses = next;
+    providerProxyConfigs = configsByName;
     providerServerLoaded = true;
   })();
   providerServerLoadPromise = loading;
@@ -2616,6 +2629,112 @@ function refreshNodeServerAddressDisplay(root) {
     addressEl.classList.toggle('is-loading', !address);
     observeMarqueeClip(addressEl);
   });
+}
+
+function nodeConfigFor(name, fallback) {
+  const cfg = cfgProxyMap().get(name) || providerProxyConfigs.get(name);
+  return cfg && typeof cfg === 'object' ? cfg : (fallback && typeof fallback === 'object' ? fallback : null);
+}
+
+function proxyConfigYaml(config) {
+  const yaml = globalThis.jsyaml;
+  if (!config || !yaml?.dump) return '';
+  return yaml.dump([config], { lineWidth: -1, noRefs: true, sortKeys: false });
+}
+
+function proxyConfigUri(config) {
+  if (!config?.server || !config?.port) return '';
+  const name = encodeURIComponent(String(config.name || 'Node'));
+  const server = String(config.server).includes(':') && !String(config.server).startsWith('[')
+    ? `[${config.server}]` : String(config.server);
+  const port = Number(config.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return '';
+  const b64 = value => btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+  const q = value => encodeURIComponent(String(value));
+  const type = String(config.type || '').toLowerCase();
+  if (type === 'ss' && config.cipher && config.password) {
+    return `ss://${b64(`${config.cipher}:${config.password}`)}@${server}:${port}#${name}`;
+  }
+  if (type === 'trojan' && config.password) {
+    const params = new URLSearchParams();
+    if (config.sni) params.set('sni', config.sni);
+    if (config.network && config.network !== 'tcp') params.set('type', config.network);
+    return `trojan://${q(config.password)}@${server}:${port}${params.size ? `?${params}` : ''}#${name}`;
+  }
+  if (type === 'vless' && config.uuid) {
+    const params = new URLSearchParams({ encryption: 'none', type: config.network || 'tcp' });
+    if (config.tls || config['client-fingerprint']) params.set('security', config.tls ? 'tls' : 'reality');
+    if (config.sni) params.set('sni', config.sni);
+    if (config.flow) params.set('flow', config.flow);
+    return `vless://${q(config.uuid)}@${server}:${port}?${params}#${name}`;
+  }
+  if (type === 'vmess' && config.uuid) {
+    const payload = { v: '2', ps: config.name || 'Node', add: config.server, port, id: config.uuid,
+      aid: config.alterId ?? 0, net: config.network || 'tcp', type: config.network === 'ws' ? 'none' : 'none', tls: config.tls ? 'tls' : '' };
+    return `vmess://${b64(JSON.stringify(payload))}`;
+  }
+  if (type === 'http' || type === 'socks5') {
+    const auth = config.username ? `${q(config.username)}${config.password ? `:${q(config.password)}` : ''}@` : '';
+    return `${type}://${auth}${server}:${port}#${name}`;
+  }
+  if (type === 'hysteria2' && config.password) {
+    const params = new URLSearchParams();
+    if (config.sni) params.set('sni', config.sni);
+    if (config.obfs && config['obfs-password']) { params.set('obfs', config.obfs); params.set('obfs-password', config['obfs-password']); }
+    return `hysteria2://${q(config.password)}@${server}:${port}/?${params}#${name}`;
+  }
+  return '';
+}
+
+async function shareProxyText(title, text) {
+  if (!text) { uiToast('此节点没有可分享的配置'); return; }
+  if (navigator.share) {
+    try { await navigator.share({ title, text }); return; }
+    catch (err) { if (err?.name === 'AbortError') return; }
+  }
+  await copyText(text);
+  uiToast('内容已复制');
+}
+
+function openProxyActionMenu({ name, config, canTest, onTest }) {
+  const body = h('div', { class: 'proxy-action-menu' });
+  let close;
+  close = openSheet(name, body, h('div', { class: 'proxy-action-menu-actions' },
+    h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
+  const button = (label, action, disabled = false) => h('button', {
+    type: 'button', class: 'proxy-action-menu-item', text: label, disabled,
+    onclick: () => { close(); action?.(); },
+  });
+  body.append(
+    button('网络测试', onTest, !canTest),
+    button('配置信息', () => {
+      const submenu = h('div', { class: 'proxy-action-menu' });
+      let childClose;
+      childClose = openChildSheet('配置信息', submenu, h('div', { class: 'proxy-action-menu-actions' },
+        h('button', { class: 'btn block', text: '返回', onclick: () => childClose() })));
+      const yaml = proxyConfigYaml(config);
+      const uri = proxyConfigUri(config);
+      const openReadonly = () => {
+        const pre = h('pre', { class: 'logbox', text: yaml || JSON.stringify(config || {}, null, 2), style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
+        const actions = h('div', { class: 'proxy-action-menu-actions' },
+          h('button', { class: 'btn block', text: '关闭', onclick: () => closeSheet() }),
+          h('button', { class: 'btn block pri', text: '复制', onclick: async () => { await copyText(pre.textContent); uiToast('配置已复制'); } }));
+        openChildSheet('配置查看（只读）', pre, actions);
+      };
+      submenu.append(
+        h('button', { class: 'proxy-action-menu-item', text: '生成二维码', disabled: !uri, onclick: () => {
+          if (!uri) { uiToast('该节点类型暂不支持生成分享二维码'); return; }
+          try {
+            openChildSheet('节点二维码', h('div', { class: 'proxy-action-qr', html: qrSvg(uri, { size: 260 }) }),
+              h('div', { class: 'proxy-action-menu-actions' }, h('button', { class: 'btn block', text: '关闭', onclick: () => closeSheet() })));
+          } catch (_) { uiToast('URI 过长，无法生成二维码'); }
+        } }),
+        h('button', { class: 'proxy-action-menu-item', text: '节点分享(URI)', disabled: !uri, onclick: () => { childClose(); void shareProxyText(name, uri); } }),
+        h('button', { class: 'proxy-action-menu-item', text: '配置查看(只读)', onclick: () => { childClose(); openReadonly(); } }),
+        h('button', { class: 'proxy-action-menu-item', text: '配置分享(YAML)', disabled: !yaml, onclick: () => { childClose(); void shareProxyText(name, yaml); } }),
+      );
+    }),
+  );
 }
 
 function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
@@ -2678,11 +2797,14 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
     ...(staticOnly ? {} : { role: 'button', tabindex: '0' }), title: isGroup ? '点击将此代理组设为当前代理' : '点击切换此节点',
     // 与 zashboard 对齐：右键（桌面）/ 长按菜单（移动端）也能直接测速
     oncontextmenu: staticOnly ? undefined : (ev) => {
-      if (!canTest) return;
       ev.preventDefault();
       ev.stopPropagation();
-      const tag = ev.currentTarget.querySelector('.proxy-latency-tag');
-      testOne(group, name, testKey, delay, tag, currentTarget());
+      const nodeEl = ev.currentTarget;
+      const tag = nodeEl.querySelector('.proxy-latency-tag');
+      void loadProviderServerAddresses().catch(() => {}).finally(() => {
+        const config = nodeConfigFor(name, apiProxy);
+        openProxyActionMenu({ name, config, canTest, onTest: () => testOne(group, name, testKey, delay, tag, currentTarget()) });
+      });
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}
     // 进行选择；不能因为成员自身有 all 字段就屏蔽点击。

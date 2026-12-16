@@ -2627,3 +2627,11 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-provider-toggle{width:30px;height:30px;min-height:30px;flex:none;padding:0;border-radius:50%;background:var(--fill);color:var(--text-2)}
 /* Provider cards are standalone articles rather than .card, so opt them into the same home-card finish. */
 .proxy-provider-card{border-radius:var(--radius);box-shadow:var(--shadow-hero)}
+
+/* Long-press proxy actions (Bettbox-style node/action sheet). */
+.proxy-action-menu { display:grid; gap:8px; }
+.proxy-action-menu-item { width:100%; min-height:52px; padding:12px 14px; border:0; border-radius:14px; background:var(--fill); color:var(--text); text-align:left; font:inherit; font-weight:600; }
+.proxy-action-menu-item:disabled { opacity:.42; }
+.proxy-action-menu-actions { display:flex; gap:10px; margin-top:12px; }
+.proxy-action-qr { display:grid; place-items:center; padding:16px; background:#fff; border-radius:16px; }
+.proxy-action-qr svg { display:block; width:min(78vw, 300px); height:auto; }
