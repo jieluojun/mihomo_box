@@ -2142,17 +2142,17 @@ function groupCard(group, dict, pIndex) {
     ev.preventDefault();
     ev.stopPropagation();
     const currentDict = liveData?.proxies || dict;
-    const selectedName = nowLeafName(group.name, currentDict, providerIndexCache) || group.name;
-    const selectedMeta = nodeMeta(selectedName, currentDict, providerIndexCache);
-    const selectedConfig = nodeConfigFor(selectedName, selectedMeta);
+    const selected = selectedLeafForGroup(group.name, currentDict, providerIndexCache);
+    const selectedName = selected.name || group.name;
+    const selectedConfig = nodeConfigFor(selectedName, selected.meta);
     openProxyActionMenu({
       name: selectedName,
       config: selectedConfig,
       resolveConfig: async () => {
         await loadProviderServerAddresses();
         const latestDict = liveData?.proxies || currentDict;
-        const latestName = nowLeafName(group.name, latestDict, providerIndexCache) || selectedName;
-        return nodeConfigFor(latestName, nodeMeta(latestName, latestDict, providerIndexCache)) || selectedConfig;
+        const latest = selectedLeafForGroup(group.name, latestDict, providerIndexCache);
+        return nodeConfigFor(latest.name || selectedName, latest.meta) || selectedConfig;
       },
       canTest: !!group.live,
       onSpeedTest: runProxySpeedTest, onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck,
@@ -2645,8 +2645,32 @@ function refreshNodeServerAddressDisplay(root) {
 }
 
 function nodeConfigFor(name, fallback) {
-  const cfg = cfgProxyMap().get(name) || providerProxyConfigs.get(name);
-  return cfg && typeof cfg === 'object' ? cfg : (fallback && typeof fallback === 'object' ? fallback : null);
+  const exact = cfgProxyMap().get(name) || providerProxyConfigs.get(name);
+  if (exact && typeof exact === 'object') return exact;
+  // Provider runtime names may be prefixed (provider/node), while the local YAML
+  // and provider cache can be indexed under either spelling. Never fall back to a
+  // strategy-group API object here: it contains `all`/`now`, not the selected node.
+  const wantedBare = bareNodeName(name);
+  for (const [key, config] of providerProxyConfigs) {
+    if (config && typeof config === 'object'
+      && (key === wantedBare || bareNodeName(key) === wantedBare || key.endsWith('/' + name))) return config;
+  }
+  const candidate = fallback && typeof fallback === 'object' ? fallback : null;
+  return candidate && !Array.isArray(candidate.all) ? candidate : null;
+}
+
+function selectedLeafForGroup(groupName, dict = liveData?.proxies || {}, pIndex = providerIndexCache) {
+  let name = String(dict?.[groupName]?.now || '');
+  const seen = new Set([String(groupName)]);
+  for (let i = 0; name && i < 16 && !seen.has(name); i++) {
+    seen.add(name);
+    const meta = nodeMeta(name, dict, pIndex);
+    if (!meta || !Array.isArray(meta.all)) return { name, meta };
+    const next = String(meta.now || '');
+    if (!next || next === name) return { name, meta };
+    name = next;
+  }
+  return name ? { name, meta: nodeMeta(name, dict, pIndex) } : { name: '', meta: null };
 }
 
 function proxyConfigYaml(config) {
@@ -2709,36 +2733,110 @@ async function shareProxyText(title, text) {
   uiToast('内容已复制');
 }
 
-async function runProxySpeedTest() {
-  const result = h('div', { class: 'note', text: '正在连接 Cloudflare 测速节点…' });
-  const close = openSheet('网速测试', result, h('div', { class: 'proxy-action-menu-actions' },
-    h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30000);
+const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
+function readSpeedTestPrefs() {
   try {
-    const started = performance.now();
-    const response = await fetch(`https://speed.cloudflare.com/__down?bytes=10000000&nonce=${Date.now()}`, {
-      cache: 'no-store', signal: controller.signal,
-    });
-    if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
-    const reader = response.body.getReader();
-    let bytes = 0, lastPaint = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      const now = performance.now();
-      if (now - lastPaint > 250) {
-        const mbps = bytes * 8 / Math.max(1, now - started) / 1000;
-        result.textContent = `已下载 ${(bytes / 1048576).toFixed(1)} MiB · ${mbps.toFixed(2)} Mbps`;
-        lastPaint = now;
+    const saved = JSON.parse(localStorage.getItem(SPEED_TEST_PREF_KEY) || '{}');
+    return {
+      unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
+      threads: Math.max(1, Math.min(16, Number(saved.threads) || 8)),
+      limitMB: ['10', '25', '50', '100', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '25',
+    };
+  } catch (_) { return { unit: 'Mbps', threads: 8, limitMB: '25' }; }
+}
+function saveSpeedTestPrefs(prefs) {
+  try { localStorage.setItem(SPEED_TEST_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* storage may be disabled */ }
+}
+
+async function runProxySpeedTest() {
+  const prefs = readSpeedTestPrefs();
+  const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
+  const settings = h('div', { class: 'proxy-speed-settings', hidden: true });
+  const unit = h('select', { class: 'proxy-speed-select', 'aria-label': '测速单位' },
+    h('option', { value: 'Mbps', text: 'Mbps' }), h('option', { value: 'MB/s', text: 'MB/s' }));
+  unit.value = prefs.unit;
+  const threads = h('select', { class: 'proxy-speed-select', 'aria-label': '并发线程数' },
+    ...Array.from({ length: 16 }, (_, i) => h('option', { value: String(i + 1), text: `${i + 1} 线程` })));
+  threads.value = String(prefs.threads);
+  const limit = h('select', { class: 'proxy-speed-select', 'aria-label': '下载量' },
+    ...[['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']].map(([value, label]) => h('option', { value, text: label })));
+  limit.value = prefs.limitMB;
+  const savePrefs = () => {
+    prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
+    prefs.threads = Math.max(1, Math.min(16, Number(threads.value) || 1));
+    prefs.limitMB = limit.value;
+    saveSpeedTestPrefs(prefs);
+  };
+  for (const select of [unit, threads, limit]) select.addEventListener('change', savePrefs);
+  settings.append(
+    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '速度单位' }), unit),
+    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
+    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '下载量' }), limit),
+  );
+  const gear = h('button', { type: 'button', class: 'proxy-speed-settings-btn', text: '⚙', title: '测速设置', 'aria-label': '测速设置',
+    onclick: () => { settings.hidden = !settings.hidden; } });
+  const heading = h('div', { class: 'proxy-speed-heading' }, h('strong', { text: '网速测试' }), gear);
+  let controller = null;
+  const start = h('button', { class: 'btn block pri', text: '开始测速' });
+  const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
+  const close = openSheet('网速测试', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
+    h('div', { class: 'proxy-action-menu-actions' }, start, stop,
+      h('button', { class: 'btn block', text: '关闭', onclick: () => { controller?.abort(); close(); } })));
+  stop.addEventListener('click', () => controller?.abort());
+  start.addEventListener('click', async () => {
+    if (controller) return;
+    savePrefs();
+    controller = new AbortController();
+    const currentController = controller;
+    start.disabled = true; stop.disabled = false;
+    result.textContent = `连接 Cloudflare · ${prefs.threads} 线程…`;
+    const started = performance.now(); let bytes = 0; let lastPaint = 0;
+    const targetBytes = prefs.limitMB === '0' ? Infinity : Number(prefs.limitMB) * 1024 * 1024;
+    const chunkBytes = 8 * 1024 * 1024;
+    const paint = (final = false) => {
+      const seconds = Math.max((performance.now() - started) / 1000, .001);
+      const mbps = bytes * 8 / seconds / 1e6;
+      const value = prefs.unit === 'MB/s' ? mbps / 8 : mbps;
+      const suffix = prefs.unit === 'MB/s' ? 'MB/s' : 'Mbps';
+      result.textContent = `${final ? '完成' : '已下载'} ${(bytes / 1048576).toFixed(2)} MiB · ${value.toFixed(2)} ${suffix}${final ? ` · ${seconds.toFixed(1)} 秒` : ''}`;
+    };
+    const perWorkerTarget = targetBytes === Infinity ? Infinity : Math.ceil(targetBytes / prefs.threads);
+    const worker = async (index) => {
+      let workerBytes = 0;
+      while (!currentController.signal.aborted && workerBytes < perWorkerTarget) {
+        const remaining = perWorkerTarget === Infinity ? chunkBytes : Math.min(chunkBytes, perWorkerTarget - workerBytes);
+        const controllerFetch = new AbortController();
+        const abortFetch = () => controllerFetch.abort();
+        currentController.signal.addEventListener('abort', abortFetch, { once: true });
+        try {
+          const response = await fetch(`https://speed.cloudflare.com/__down?bytes=${remaining}&nonce=${Date.now()}-${index}-${Math.random()}`, {
+            cache: 'no-store', signal: controllerFetch.signal,
+          });
+          if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
+          const reader = response.body.getReader();
+          while (!currentController.signal.aborted) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value.byteLength;
+            workerBytes += value.byteLength;
+            const now = performance.now();
+            if (now - lastPaint > 200) { paint(); lastPaint = now; }
+            if (bytes >= targetBytes) { await reader.cancel(); break; }
+          }
+        } finally { currentController.signal.removeEventListener('abort', abortFetch); }
       }
+    };
+    try {
+      await Promise.all(Array.from({ length: prefs.threads }, (_, i) => worker(i)));
+      if (bytes) paint(true);
+      else if (currentController.signal.aborted) result.textContent = '测速已停止';
+    } catch (error) {
+      currentController.abort();
+      result.textContent = error?.name === 'AbortError' ? (bytes ? '测速已停止' : '测速超时或已停止') : `测速失败：${error?.message || error}`;
+    } finally {
+      controller = null; start.disabled = false; stop.disabled = true;
     }
-    const seconds = (performance.now() - started) / 1000;
-    result.textContent = `下载 ${(bytes / 1048576).toFixed(2)} MiB，用时 ${seconds.toFixed(2)} 秒，平均 ${(bytes * 8 / seconds / 1e6).toFixed(2)} Mbps`;
-  } catch (error) {
-    result.textContent = error?.name === 'AbortError' ? '测速超时（30 秒）' : `测速失败：${error?.message || error}`;
-  } finally { clearTimeout(timeout); }
+  });
 }
 
 async function runProxyConnectivityTest() {
@@ -2803,7 +2901,7 @@ function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest
       const yaml = proxyConfigYaml(resolved);
       const uri = proxyConfigUri(resolved);
       const openReadonly = () => {
-        const pre = h('pre', { class: 'logbox', text: yaml || JSON.stringify(resolved || {}, null, 2), style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
+        const pre = h('pre', { class: 'logbox', text: resolved ? (yaml || JSON.stringify(resolved, null, 2)) : '当前选择的节点配置暂不可用', style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
         const actions = h('div', { class: 'proxy-action-menu-actions' },
           h('button', { class: 'btn block', text: '关闭', onclick: () => closeSheet() }),
           h('button', { class: 'btn block pri', text: '复制', onclick: async () => { await copyText(pre.textContent); uiToast('配置已复制'); } }));

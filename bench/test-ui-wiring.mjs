@@ -514,6 +514,7 @@ const strip = (src) => {
   ok(proxyPage.includes('live: true, all: []') && proxyPage.includes("ignoreSelector: '.proxy-provider-collapse-body'") && collapseUi.includes('options.ignoreSelector && target.closest(options.ignoreSelector)'), '代理提供商节点区允许测速操作且点击分割线以下区域不触发卡片收起');
   ok(proxyPage.includes('animateCollapseContentSwap(collapseBody, dots, nodesBody, opening)') && collapseUi.includes('body.animate({ height: [') && collapseUi.includes('preview.animate({ opacity:') && collapseUi.includes('content.animate({ opacity:') && collapseUi.includes('raf(() => raf(resolve))') && collapseCss.includes('.proxy-provider-collapse-body-transitioning>') && collapseCss.includes('.proxy-provider-collapse-content[hidden]{display:none}'), '代理提供商折叠采用 Zashboard 同款预览/内容交叉淡入淡出与高度动画');
   ok(proxyPage.includes("if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee)") && proxyPage.includes("body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee)"), '代理提供商展开时登记节点名称/地址的溢出滚动测量');
+  ok(proxyPage.includes('const SPEED_TEST_PREF_KEY = \'proxy-speed-test-settings\'') && proxyPage.includes('unit: saved.unit === \'MB/s\'') && proxyPage.includes('threads: Math.max(1, Math.min(16') && proxyPage.includes("['100', '100 MB'], ['0', '无限制']") && proxyPage.includes("class: 'proxy-speed-settings-btn'") && proxyPage.includes('Array.from({ length: prefs.threads }') && proxyPage.includes('const perWorkerTarget = targetBytes === Infinity ? Infinity'), '网速测试设置支持持久化单位切换、多线程和无限制下载量');
   ok(proxyPage.includes('function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck })')
     && proxyPage.includes("button('网速测试', onSpeedTest || runProxySpeedTest, !canTest)") && proxyPage.includes("button('连通性测试', onConnectivityTest || runProxyConnectivityTest, !canTest)") && proxyPage.includes("button('纯净度检测', onPurityCheck || runProxyPurityCheck, !canTest)")
     && proxyPage.includes("text: '生成二维码'")
@@ -521,8 +522,10 @@ const strip = (src) => {
     && proxyPage.includes("text: '配置查看(只读)'")
     && proxyPage.includes("text: '配置分享(YAML)'")
     && proxyPage.includes('openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy)')
-    && proxyPage.includes('const selectedName = nowLeafName(group.name, currentDict, providerIndexCache) || group.name;')
-    && proxyPage.includes('const selectedConfig = nodeConfigFor(selectedName, selectedMeta);')
+    && proxyPage.includes('function selectedLeafForGroup(groupName, dict = liveData?.proxies || {}, pIndex = providerIndexCache)')
+    && proxyPage.includes("let name = String(dict?.[groupName]?.now || '');")
+    && proxyPage.includes('const selectedConfig = nodeConfigFor(selectedName, selected.meta);')
+    && proxyPage.includes('strategy-group API object here: it contains `all`/`now`')
     && proxyPage.includes("c.addEventListener('contextmenu'"),
     '节点与策略组长按打开动作菜单，菜单支持测速及节点配置/分享操作');
   ok(proxyPage.includes('function syncHealthDots(page)') && proxyPage.includes("'data-proxy-health-node': String(name)") && proxyPage.includes("dot.classList.toggle('is-ok', !unknown && delay > 0)") && proxyPage.includes('function hasLatencyResult(name, meta, dict = liveData?.proxies || {})') && proxyPage.includes('!hasResult || !Number.isFinite(delay)') && proxyPage.includes('isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)') && proxyPage.includes('isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy)') && proxyPage.includes('(isBuiltinProxy(name, meta) && !isDirectProxy(name, meta))') && proxyPage.includes("dot.classList.toggle('is-selected', !!selectedName && selectedName === name)") && collapseCss.includes('.proxy-group-card .proxy-provider-dot.is-selected') && !collapseCss.includes('.proxy-provider-card .proxy-provider-dot.is-selected'), '代理组健康灯实时更新、仅标记组内选中节点并使用紧凑描边');
