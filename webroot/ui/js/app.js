@@ -30,6 +30,18 @@ function installLongPressCardFeedback() {
     if (event.button !== undefined && event.button !== 0) return;
     const target = event.target;
     if (!target?.closest) return;
+    const modeButton = target.closest('.dashboard-mode-card .seg button:not(:disabled)');
+    if (modeButton) {
+      modeButton.classList.add('press-held');
+      const release = () => {
+        modeButton.classList.remove('press-held');
+        document.removeEventListener('pointerup', release, true);
+        document.removeEventListener('pointercancel', release, true);
+      };
+      document.addEventListener('pointerup', release, true);
+      document.addEventListener('pointercancel', release, true);
+      return;
+    }
     if (target.closest('button, a, input, select, textarea, label, [role="button"], [contenteditable]')) return;
     const card = target.closest(selector);
     if (!card) return;
@@ -3046,6 +3058,7 @@ function paintDashboardProxyModeSelection() {
     const on = button.dataset.proxyMode === selected;
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
+  document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(segSync);
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
@@ -3138,7 +3151,7 @@ function dashboardProxyModeCard(st) {
     button.addEventListener('click', () => switchDashboardProxyMode(value));
     return button;
   });
-  box.append(h('div', { class: 'seg', style: 'width:100%;display:flex' }, buttons));
+  box.append(h('div', { class: 'seg has-ind', style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), buttons));
   return box;
 }
 
@@ -3528,6 +3541,7 @@ function renderDashboard(el) {
   // 标签在左（58px 定宽）、分段控件占满剩余宽度。字段与交互逻辑完全沿用旧版：
   // 运行模式走控制器 API（PATCH /configs），接管方式走配置草稿 + 重启。
   const modeCard = card();
+  modeCard.classList.add('dashboard-mode-card');
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
   let curMode = st.mode || state.cfg.mode || 'rule';
@@ -3547,6 +3561,7 @@ function renderDashboard(el) {
     const prevMode = curMode;
     curMode = v;
     modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === v));
+    segSync(modeSeg);
     modeOverride = { pid: String(st.pid || ''), mode: v };
     if (state.status) state.status.mode = v;
     if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
@@ -3574,12 +3589,14 @@ function renderDashboard(el) {
         if (state.status) state.status.mode = config.mode;
         if (changedMode && typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
         modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === config.mode));
+        segSync(modeSeg);
         lastStatusSig = statusSig(state.status);
       }).catch(e => { if (id === modeRequestId) uiToast('模式已提交，回读失败：' + e.message, 3000); });
     } catch (e) {
       // 失败：整组翻回上一个模式，本地记忆一并回滚
       curMode = prevMode;
       modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === prevMode));
+      segSync(modeSeg);
       modeOverride = null;
       if (state.status) state.status.mode = prevMode;
       lastStatusSig = statusSig(state.status);
@@ -3597,7 +3614,7 @@ function renderDashboard(el) {
     b.addEventListener('click', () => doSwitchMode(v, b));
     return b;
   });
-  const modeSeg = h('div', { class: 'seg', style: 'width:100%;display:flex' }, modeBtns);
+  const modeSeg = h('div', { class: 'seg has-ind', style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
   // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
   // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
@@ -3606,7 +3623,7 @@ function renderDashboard(el) {
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
   // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
   // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
-  const syncSegs = () => { segSync(pmSeg); };
+  const syncSegs = () => { segSync(modeSeg); segSync(pmSeg); };
   requestAnimationFrame(() => requestAnimationFrame(syncSegs));
   // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
