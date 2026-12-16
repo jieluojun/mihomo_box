@@ -2954,12 +2954,11 @@ async function runProxyPurityCheck() {
     // IPPure 没有为第三方网页开放浏览器 CORS；通过本机 CGI 执行固定只读请求，
     // 避免把查询交给公共 CORS 代理。接口只返回发起请求的出口 IP，必须比对后再合并。
     let pure = null;
-    let pureError = '';
     try {
       const result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
       pure = parseJsonLoose(result?.stdout || '');
-      if (!pure?.ip) throw new Error(String(result?.stderr || 'IPPure 未返回数据').trim());
-    } catch (error) { pureError = error?.message || String(error); }
+      if (!pure?.ip) pure = null;
+    } catch (_) { /* IPPure 数据不可用时仍展示基础出口信息 */ }
 
     const pureMatches = !!pure?.ip && String(pure.ip) === String(info.ip);
     const fields = pureMatches ? pure : null;
@@ -2980,10 +2979,6 @@ async function runProxyPurityCheck() {
       ['IP 来源', native],
       ['IP 范围', '公开接口未提供'],
       ['人机流量比', '公开接口未提供'],
-      ['数据说明', pureError ? `IPPure 接口暂不可用：${pureError}`
-        : !pureMatches ? `IPPure 返回的出口 IP${pure?.ip ? `（${pure.ip}）` : ''}与当前出口不一致，未合并其评分`
-          : '风险评分和 IP 属性来自 IPPure；更完整的多数据库定位请查看详细报告'],
-      ['隐私提示', 'IPPure 查询会向其服务发送发起请求设备的出口 IP 和请求信息'],
     ];
     body.replaceChildren(
       h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
