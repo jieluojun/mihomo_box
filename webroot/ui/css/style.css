@@ -1311,7 +1311,8 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
   display: flex; flex-direction: column;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
 }
-.sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; }
+.sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
+.sel-pop.grab-pressed::before { transform:scaleX(1.22) scaleY(1.25); background:var(--accent); box-shadow:0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
 /* 这个弹层的横条是伪元素（命中判定按坐标走），只补一条抓取光标：
    不给面板加 touch-action，免得影响弹层内列表本身的滚动。 */
 .sel-pop.grab-drag { cursor: grabbing; }

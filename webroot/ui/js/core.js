@@ -5052,8 +5052,9 @@ export function enableSheetGrab(panel, mask, close) {
     pressedGrabber = null;
   };
   panel.addEventListener('pointerdown', e => {
-    const grabber = e.target?.closest?.('.sheet-grabber');
-    if (!grabber || !panel.contains(grabber)) return;
+    let grabber = e.target?.closest?.('.sheet-grabber');
+    if (!grabber && panel.classList.contains('sel-pop') && inGrabZone(e.clientY, e.clientX)) grabber = panel;
+    if (!grabber || (grabber !== panel && !panel.contains(grabber))) return;
     clearGrabberPress();
     pressedGrabber = grabber;
     pressedGrabber.classList.add('grab-pressed');
