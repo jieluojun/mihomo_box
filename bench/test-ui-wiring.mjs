@@ -520,6 +520,7 @@ const strip = (src) => {
   ok(!proxyPage.includes("class: 'proxy-speed-settings-btn'") && proxyPage.includes("const settings = h('div', { class: 'proxy-speed-settings' });"), '网速测试设置默认展开且移除齿轮按钮');
   ok(css.includes('.proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1;') && css.includes('.proxy-action-qr svg { display:block; width:100%; height:100%;'), '节点二维码容器保持1:1并限制尺寸避免弹窗滚动');
   ok(proxyPage.includes('function openProxyActionSheet(title, ...children)') && proxyPage.includes("sheet?.classList.add('proxy-action-overlay')") && proxyPage.includes("mask?.classList.add('proxy-action-overlay')") && collapseCss.includes('.sheet-mask.proxy-action-overlay { z-index:310; }') && collapseCss.includes('.sheet.proxy-action-overlay { z-index:311; }') && collapseCss.includes('.sel-pop-mask { z-index:320; }') && proxyPage.includes("const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }") && proxyPage.includes("const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }))") && proxyPage.includes("selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']]") && !proxyPage.includes("h('select', { class: 'proxy-speed-select'"), '长按弹窗沿用原底部样式并提升到策略组浮层上层，网速标题与设置按钮同行且选择器跟随模块主题');
+  ok(proxyPage.includes('function createTemporaryProxyTestScope(groupName, targetName)') && proxyPage.includes('const testRoute = createTemporaryProxyTestScope(group.name, name)') && proxyPage.includes('await testRoute.activate()') && proxyPage.includes('await testRoute.restore()') && proxyPage.includes('测试结束，已恢复：') && proxyPage.includes('测试中临时切换到：'), '长按节点启动三项网络测试时临时切换对应代理组，并在结束后恢复');
   ok(proxyPage.includes('function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck })')
     && proxyPage.includes("button('网速测试', onSpeedTest || runProxySpeedTest, !canTest)") && proxyPage.includes("button('连通性测试', onConnectivityTest || runProxyConnectivityTest, !canTest)") && proxyPage.includes("button('纯净度检测', onPurityCheck || runProxyPurityCheck, !canTest)")
     && proxyPage.includes("text: '生成二维码'")
@@ -528,7 +529,7 @@ const strip = (src) => {
     && proxyPage.includes("text: '配置分享(YAML)'")
     && proxyPage.includes("childClose = openProxyActionSheet('配置信息'")
     && proxyPage.includes("readonlyClose = openProxyActionSheet('配置查看（只读）'")
-    && proxyPage.includes('openProxyActionMenu({ name: targetName, config: targetConfig') && proxyPage.includes('canTest: !!group.live, onSpeedTest: runProxySpeedTest')
+    && proxyPage.includes('openProxyActionMenu({ name: targetName, config: targetConfig') && proxyPage.includes('canTest: !!group.live, onSpeedTest: () => runProxySpeedTest(testRoute)')
     && proxyPage.includes('function selectedLeafForGroup(groupName, dict = liveData?.proxies || {}, pIndex = providerIndexCache)')
     && proxyPage.includes("let name = String(dict?.[groupName]?.now || '');")
     && proxyPage.includes('const selectedConfig = nodeConfigFor(selectedName, selected.meta);')
