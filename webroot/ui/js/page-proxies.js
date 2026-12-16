@@ -2936,23 +2936,40 @@ async function runProxyConnectivityTest() {
 }
 
 async function runProxyPurityCheck() {
-  const body = h('div', { class: 'note', text: '正在查询当前出口 IP…' });
+  const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   try {
     const response = await fetch(`https://api.ip.sb/geoip?_=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`出口 IP 查询 HTTP ${response.status}`);
     const info = await response.json();
     if (!info?.ip) throw new Error('未取得出口 IP');
+
+    let pure = null;
+    let pureError = '';
+    try {
+      const pureResponse = await fetch('https://my.ippure.com/v1/info', { cache: 'no-store' });
+      if (!pureResponse.ok) throw new Error(`HTTP ${pureResponse.status}`);
+      pure = await pureResponse.json();
+      if (!pure?.ip) throw new Error('IPPure 未返回 IP');
+    } catch (error) { pureError = error?.message || String(error); }
+
+    const asn = pure?.asn ? `AS${pure.asn}${pure.asOrganization ? ` · ${pure.asOrganization}` : ''}` : (info.asn || '未知');
+    const score = Number.isFinite(Number(pure?.fraudScore)) ? `${pure.fraudScore}/100` : '暂无数据';
+    const ipType = pure?.isResidential === true ? '住宅' : pure?.isResidential === false ? '非住宅' : '未知';
+    const origin = pure?.isBroadcast === true ? '广播 IP' : pure?.isBroadcast === false ? '原生 IP' : '未知';
+    const pureLocation = [pure?.country, pure?.region, pure?.city].filter(Boolean).join(' ') || '未知';
+    const location = pure ? pureLocation : [info.country, info.region, info.city].filter(Boolean).join(' ') || '未知';
+    const mismatch = pure?.ip && pure.ip !== info.ip ? `\n提示：IPPure 检测到的出口 IP（${pure.ip}）与 IP 查询结果不一致` : '';
+    const report = `出口 IP：${info.ip}\nASN：${asn}\n位置：${location}\n运营商：${info.isp || pure?.asOrganization || '未知'}\nIPPure 风险评分：${score}\nIP 属性：${ipType}\nIP 来源：${origin}\nIP 范围：公开接口未提供\n人机流量比：公开接口未提供\n多数据库位置比对：请查看 IPPure 详细报告\n隐私提示：IPPure 查询会向其服务发送当前出口 IP 和请求信息${pureError ? `\nIPPure 接口暂不可用：${pureError}` : ''}${mismatch}`;
     body.replaceChildren(
-      h('div', { class: 'note', text: `出口 IP：${info.ip}\n位置：${[info.country, info.region, info.city].filter(Boolean).join(' ') || '未知'}\n运营商：${info.isp || '未知'}` }),
-      h('button', { class: 'btn sm', text: '打开 Scamalytics 风险评分', style: 'margin-top:10px', onclick: () => {
-        window.open(`https://scamalytics.com/ip/${encodeURIComponent(info.ip)}`, '_blank', 'noopener,noreferrer');
+      h('div', { class: 'note', text: report }),
+      h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () => {
+        window.open(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, '_blank', 'noopener,noreferrer');
       } }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }
-
 function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {
   const body = h('div', { class: 'proxy-action-menu' });
   let close;
