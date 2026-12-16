@@ -2978,8 +2978,27 @@ async function runProxySpeedTest() {
           const testUrl = query
             ? `${speedProvider.downloadUrl}${speedProvider.downloadUrl.includes('?') ? '&' : '?'}${query}`
             : speedProvider.downloadUrl;
-          const response = await fetch(testUrl, { cache: 'no-store', signal: currentController.signal });
-          if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
+          let response = null;
+          try {
+            response = await fetch(testUrl, { cache: 'no-store', signal: currentController.signal });
+            if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
+          } catch (error) {
+            if (!prefs.provider.startsWith('custom-') || currentController.signal.aborted || error?.name === 'AbortError') throw error;
+            // 用户自定义地址可能没有 CORS 响应头。经本机执行桥用 curl 测指定 Range，
+            // 只丢弃到 /dev/null，不把整份 ROM 下载进 WebView；站点不支持 Range 时明确失败。
+            const fallback = await cmdline(`speed-fetch ${shq(testUrl)} ${workerBytes} ${remaining}`, { timeout: 45000 });
+            const measured = String(fallback?.stdout || '').trim().match(/^(\d+)\s+([\d.]+)\s+(\d{3})$/);
+            if (!measured || Number(measured[1]) <= 0 || Number(measured[3]) < 200 || Number(measured[3]) >= 400) {
+              throw new Error(String(fallback?.stderr || '自定义测速地址不可访问或不支持 Range 请求').trim());
+            }
+            const received = Number(measured[1]);
+            bytes += received;
+            // 200 表示站点忽略 Range（或整份对象小于请求段）；短段也意味着已到文件尾，避免重复下载小文件。
+            workerBytes = Number(measured[3]) === 200 || received < remaining ? perWorkerTarget : workerBytes + received;
+            const now = performance.now();
+            if (now - lastPaint > 200) { paint(); lastPaint = now; }
+            continue;
+          }
           const reader = response.body.getReader();
           while (!currentController.signal.aborted) {
             const { done, value } = await reader.read();
