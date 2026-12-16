@@ -395,7 +395,7 @@ const strip = (src) => {
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
-    && (sources.get('page-proxies.js') || '').includes('target.set(renamed, server)'),
+    && (sources.get('page-proxies.js') || '').includes('target.set(renamed, entry)'),
     '订阅节点名经 prefix/suffix 覆写后仍能匹配节点服务器地址');
   ok((sources.get('page-proxies.js') || '').includes('function invalidateProviderServerAddresses()')
     && (sources.get('page-proxies.js') || '').includes('invalidateProviderServerAddresses();')

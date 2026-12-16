@@ -2500,7 +2500,8 @@ function addProviderServerAddress(target, config, proxy) {
   if (!proxy?.name || !proxy?.server) return;
   const name = String(proxy.name);
   const server = String(proxy.server);
-  target.set(name, server);
+  const entry = { server, port: proxy.port };
+  target.set(name, entry);
   // Mihomo applies provider override.additional-prefix / additional-suffix to
   // runtime node names. Index both the source name and rendered name so display
   // IP lookup survives a subscription rename override.
@@ -2508,7 +2509,7 @@ function addProviderServerAddress(target, config, proxy) {
   const prefix = typeof override['additional-prefix'] === 'string' ? override['additional-prefix'] : '';
   const suffix = typeof override['additional-suffix'] === 'string' ? override['additional-suffix'] : '';
   const renamed = `${prefix}${name}${suffix}`;
-  if (renamed !== name) target.set(renamed, server);
+  if (renamed !== name) target.set(renamed, entry);
 }
 
 function invalidateProviderServerAddresses() {
@@ -2568,11 +2569,18 @@ function nodeServerAddress(name, apiProxy, cfgMap, dict = liveData?.proxies || {
   const cfg = cfgMap.get(resolvedName) || cfgMap.get(bareNodeName(resolvedName)) || {};
   const resolvedRuntime = runtimeMap[resolvedName] || {};
   const bare = bareNodeName(resolvedName);
-  const candidates = [providerServerAddresses.get(resolvedName), providerServerAddresses.get(bare),
-    resolvedApi?.server, resolvedApi?.address, resolvedApi?.['server-address'], resolvedApi?.extra?.server,
+  const provider = providerServerAddresses.get(resolvedName) || providerServerAddresses.get(bare) || {};
+  const candidates = [provider.server, resolvedApi?.server, resolvedApi?.address, resolvedApi?.['server-address'], resolvedApi?.extra?.server,
     resolvedRuntime.server, resolvedRuntime.address, resolvedRuntime['server-address'], resolvedRuntime.extra?.server,
     cfg.server, cfg.address, cfg['server-address'], cfg.extra?.server];
-  return String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
+  const server = String(candidates.find(value => typeof value === 'string' && value.trim()) || '').trim();
+  if (!server) return '';
+  const port = [provider.port, resolvedApi?.port, resolvedApi?.extra?.port, resolvedRuntime.port,
+    resolvedRuntime.extra?.port, cfg.port, cfg.extra?.port]
+    .find(value => Number.isInteger(Number(value)) && Number(value) > 0 && Number(value) <= 65535);
+  if (port == null) return server;
+  const host = server.includes(':') && !server.startsWith('[') ? `[${server}]` : server;
+  return `${host}:${Number(port)}`;
 }
 
 // Fill existing address rows in place when provider YAML finishes loading. Rebuilding

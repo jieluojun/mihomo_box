@@ -1938,7 +1938,10 @@ function currentUptimeText() {
 function paintUptime() {
   const up = document.querySelector('#page-dashboard [data-uptime]');
   if (!up) return;
-  up.textContent = currentUptimeText();
+  const text = up.querySelector('.marquee-text');
+  if (!text) return;
+  text.textContent = currentUptimeText();
+  observeMarqueeText(up);
 }
 
 // CPU / 内存占用：与 uptime 同款定点更新 —— 数值随心跳每次都在变，放进 statusSig
@@ -3390,7 +3393,8 @@ function renderDashboard(el) {
   hero.append(h('div', { class: 'chips' },
     h('div', { class: 'chip chip-uptime' },
       h('div', { class: 'k', text: '运行时长' }),
-      h('div', { class: 'v', text: currentUptimeText(), dataset: { uptime: '1' } })),
+      h('div', { class: 'v marquee', dataset: { uptime: '1' } },
+        h('span', { class: 'marquee-text', text: currentUptimeText() }))),
     h('div', { class: 'chip' },
       h('div', { class: 'k', text: '混合端口' }),
       h('div', { class: 'v', text: String(st.mixed_port || state.cfg['mixed-port'] || '—') })),
