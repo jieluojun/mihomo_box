@@ -2696,7 +2696,7 @@ async function shareProxyText(title, text) {
   uiToast('内容已复制');
 }
 
-function openProxyActionMenu({ name, config, canTest, onTest }) {
+function openProxyActionMenu({ name, config, resolveConfig, canTest, onTest }) {
   const body = h('div', { class: 'proxy-action-menu' });
   let close;
   close = openSheet(name, body, h('div', { class: 'proxy-action-menu-actions' },
@@ -2707,21 +2707,24 @@ function openProxyActionMenu({ name, config, canTest, onTest }) {
   });
   body.append(
     button('网络测试', onTest, !canTest),
-    button('配置信息', () => {
-      const submenu = h('div', { class: 'proxy-action-menu' });
+    button('配置信息', async () => {
+      const submenu = h('div', { class: 'proxy-action-menu' }, note('正在读取节点配置…'));
       let childClose;
       childClose = openChildSheet('配置信息', submenu, h('div', { class: 'proxy-action-menu-actions' },
         h('button', { class: 'btn block', text: '返回', onclick: () => childClose() })));
-      const yaml = proxyConfigYaml(config);
-      const uri = proxyConfigUri(config);
+      let resolved = config;
+      try { if (resolveConfig) resolved = await resolveConfig() || resolved; } catch (_) { /* keep available runtime data */ }
+      if (!childClose.isCurrent()) return;
+      const yaml = proxyConfigYaml(resolved);
+      const uri = proxyConfigUri(resolved);
       const openReadonly = () => {
-        const pre = h('pre', { class: 'logbox', text: yaml || JSON.stringify(config || {}, null, 2), style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
+        const pre = h('pre', { class: 'logbox', text: yaml || JSON.stringify(resolved || {}, null, 2), style: 'max-height:55vh;overflow:auto;white-space:pre-wrap;user-select:text' });
         const actions = h('div', { class: 'proxy-action-menu-actions' },
           h('button', { class: 'btn block', text: '关闭', onclick: () => closeSheet() }),
           h('button', { class: 'btn block pri', text: '复制', onclick: async () => { await copyText(pre.textContent); uiToast('配置已复制'); } }));
         openChildSheet('配置查看（只读）', pre, actions);
       };
-      submenu.append(
+      submenu.replaceChildren(
         h('button', { class: 'proxy-action-menu-item', text: '生成二维码', disabled: !uri, onclick: () => {
           if (!uri) { uiToast('该节点类型暂不支持生成分享二维码'); return; }
           try {
@@ -2801,10 +2804,9 @@ function nodeCard(group, name, apiProxy, dict, pIndex, staticOnly = false) {
       ev.stopPropagation();
       const nodeEl = ev.currentTarget;
       const tag = nodeEl.querySelector('.proxy-latency-tag');
-      void loadProviderServerAddresses().catch(() => {}).finally(() => {
-        const config = nodeConfigFor(name, apiProxy);
-        openProxyActionMenu({ name, config, canTest, onTest: () => testOne(group, name, testKey, delay, tag, currentTarget()) });
-      });
+      openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy),
+        resolveConfig: async () => { await loadProviderServerAddresses(); return nodeConfigFor(name, apiProxy); },
+        canTest, onTest: () => testOne(group, name, testKey, delay, tag, currentTarget()) });
     },
     // 代理组作为另一个代理组的成员时，同样可以通过父组的 PUT /proxies/{父组}
     // 进行选择；不能因为成员自身有 all 字段就屏蔽点击。

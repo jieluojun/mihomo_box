@@ -514,13 +514,13 @@ const strip = (src) => {
   ok(proxyPage.includes('live: true, all: []') && proxyPage.includes("ignoreSelector: '.proxy-provider-collapse-body'") && collapseUi.includes('options.ignoreSelector && target.closest(options.ignoreSelector)'), '代理提供商节点区允许测速操作且点击分割线以下区域不触发卡片收起');
   ok(proxyPage.includes('animateCollapseContentSwap(collapseBody, dots, nodesBody, opening)') && collapseUi.includes('body.animate({ height: [') && collapseUi.includes('preview.animate({ opacity:') && collapseUi.includes('content.animate({ opacity:') && collapseUi.includes('raf(() => raf(resolve))') && collapseCss.includes('.proxy-provider-collapse-body-transitioning>') && collapseCss.includes('.proxy-provider-collapse-content[hidden]{display:none}'), '代理提供商折叠采用 Zashboard 同款预览/内容交叉淡入淡出与高度动画');
   ok(proxyPage.includes("if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee)") && proxyPage.includes("body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee)"), '代理提供商展开时登记节点名称/地址的溢出滚动测量');
-  ok(proxyPage.includes('function openProxyActionMenu({ name, config, canTest, onTest })')
+  ok(proxyPage.includes('function openProxyActionMenu({ name, config, resolveConfig, canTest, onTest })')
     && proxyPage.includes("button('网络测试', onTest, !canTest)")
     && proxyPage.includes("text: '生成二维码'")
     && proxyPage.includes("text: '节点分享(URI)'")
     && proxyPage.includes("text: '配置查看(只读)'")
     && proxyPage.includes("text: '配置分享(YAML)'")
-    && proxyPage.includes('openProxyActionMenu({ name, config, canTest')
+    && proxyPage.includes('openProxyActionMenu({ name, config: nodeConfigFor(name, apiProxy)')
     && proxyPage.includes("c.addEventListener('contextmenu'"),
     '节点与策略组长按打开动作菜单，菜单支持测速及节点配置/分享操作');
   ok(proxyPage.includes('function syncHealthDots(page)') && proxyPage.includes("'data-proxy-health-node': String(name)") && proxyPage.includes("dot.classList.toggle('is-ok', !unknown && delay > 0)") && proxyPage.includes('function hasLatencyResult(name, meta, dict = liveData?.proxies || {})') && proxyPage.includes('!hasResult || !Number.isFinite(delay)') && proxyPage.includes('isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)') && proxyPage.includes('isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy)') && proxyPage.includes('(isBuiltinProxy(name, meta) && !isDirectProxy(name, meta))') && proxyPage.includes("dot.classList.toggle('is-selected', !!selectedName && selectedName === name)") && collapseCss.includes('.proxy-group-card .proxy-provider-dot.is-selected') && !collapseCss.includes('.proxy-provider-card .proxy-provider-dot.is-selected'), '代理组健康灯实时更新、仅标记组内选中节点并使用紧凑描边');
