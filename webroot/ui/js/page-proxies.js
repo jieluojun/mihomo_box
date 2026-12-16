@@ -2986,7 +2986,9 @@ async function runProxyPurityCheck() {
           h('span', { class: 'proxy-purity-label', text: label }),
           h('span', { class: 'proxy-purity-value', text: value })))),
       h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () => {
-        window.open(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, '_blank', 'noopener,noreferrer');
+        window.dispatchEvent(new CustomEvent('mihomo-open-external-url', {
+          detail: { url: `https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, title: 'IPPure 详细报告' },
+        }));
       } }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }

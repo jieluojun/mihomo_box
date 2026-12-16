@@ -2761,13 +2761,12 @@ function closeExternalPanel(fromPop = false) {
   finish();
   return true;
 }
-function openExternalPanel(st) {
+function openEmbeddedExternalUrl(url, title = '外部面板') {
   // 已开着就只换内容、沿用原来那条历史：不能 back() 再 pushState ——
   // back() 是异步的，会在新层弹出之后才到，popstate 里把刚开的新层一起关掉。
   const prev = teardownExternalPanel();
   if (!prev) panelScrollY0 = window.scrollY || 0;   // 换层（prev 存在）时沿用最初那次的位置
-  const url = externalPanelUrl(st);
-  const frame = h('iframe', { class: 'pembed-frame', src: url, title: '外部面板' });
+  const frame = h('iframe', { class: 'pembed-frame', src: url, title });
   // 内嵌被拦/面板没下载/内核没跑时 iframe 只会白着：8 秒没 load 就把出路说出来
   const hint = h('div', { class: 'pembed-hint', hidden: true },
     h('span', { text: '面板一直没出来？多半是内核未运行、外部面板尚未下载，或 WebView 拦了内嵌。' }),
@@ -2873,6 +2872,16 @@ function openExternalPanel(st) {
   suspendPanelWork();
   markPanelOpenClass(self);
 }
+function openExternalPanel(st) {
+  openEmbeddedExternalUrl(externalPanelUrl(st), '外部面板');
+}
+// 代理纯净度报告等外部页面复用主页外部面板的全屏内嵌、返回历史与关闭动画。
+window.addEventListener('mihomo-open-external-url', (event) => {
+  const url = event.detail && event.detail.url;
+  if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+    openEmbeddedExternalUrl(url, String(event.detail.title || '外部页面'));
+  }
+});
 // Selection card: valid unsaved replacements show their target mode, explicitly
 // marked as a draft. Confirmed backend mode still wins when the draft is clean.
 // The hero statistic above remains connection metadata ONLY.
