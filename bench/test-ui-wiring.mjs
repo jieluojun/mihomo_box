@@ -1,0 +1,575 @@
+#!/usr/bin/env node
+// ============================================================
+// WebUI 接线静态回归（无需浏览器）
+// ------------------------------------------------------------
+// 这一轮的 UI 改版没法在沙箱里跑真浏览器（无 Chromium），但绝大多数
+// 「点了没反应 / 白屏」的回归其实是**接线断了**：DOM id 对不上、引用未声明
+// 的模块级常量、import 漏了、栅格类名与 CSS 不同源。这些都能靠静态检查守住，
+// 而且比 grep 单点更抗漂移——检查的是结构关系，不是某一行源码的原始写法。
+//
+// 覆盖：
+//   1. 每个被 .getElementById('x') 索取的 id 都在 index.html 里存在；
+//   2. 模块级常量（SCREAMING_CASE）都有声明（app.js 曾经漏了 WAVE_PATH，
+//      表现是 renderDashboard 一进就 ReferenceError、主页整页空白）；
+//   3. 每个 js 模块的相对 import 都能解析到真实文件，导出的名字确实存在；
+//   4. 配置页 / 工具页 / 代理页的关键 class 确实被 CSS 定义；
+//   5. index.html 的主页骨架 data-home-skeleton 与 renderDashboard 的挂载顺序一致。
+// ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const UI = path.join(ROOT, 'webroot/ui');
+const JS = path.join(UI, 'js');
+const read = (p) => fs.readFileSync(p, 'utf8');
+
+let pass = 0;
+const fails = [];
+function ok(cond, name) {
+  if (cond) { pass++; return; }
+  fails.push(name);
+}
+function okEq(actual, expected, name) {
+  ok(actual === expected, `${name}（实际 ${JSON.stringify(actual)}，期望 ${JSON.stringify(expected)}）`);
+}
+
+const html = read(path.join(UI, 'index.html'));
+const css = read(path.join(UI, 'css/style.css'));
+const jsFiles = fs.readdirSync(JS).filter((f) => f.endsWith('.js'));
+const sources = new Map(jsFiles.map((f) => [f, read(path.join(JS, f))]));
+
+// ---------- 1. getElementById 的 id 必须在 HTML 里 ----------
+{
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const missing = new Set();
+  for (const [f, src] of sources) {
+    for (const m of src.matchAll(/(?:getElementById|querySelector)\(\s*'#([A-Za-z][\w-]*)'/g)) {
+      const id = m[1];
+      // 动态创建的元素（例如 sheet 内部）在 HTML 里没有静态 id，登记在脚本里即可
+      if (htmlIds.has(id)) continue;
+      if (new RegExp(`id:\\s*'${id}'|id="?'?${id}`).test(src)) continue;
+      missing.add(`${f} → #${id}`);
+    }
+  }
+  ok(missing.size === 0, `HTML 缺少被脚本引用的 id：${[...missing].join('、')}`);
+}
+
+// 「/ 是除号还是正则」只看前一个有效字符：值 / 右括号 / 后置 ++ 之后是除号，
+// 其余（= ( , : ! & | ? { } ; 关键字 …）是正则。判错会把 // 注释吃成
+// 正则字面量，后面一大段源码就整块丢失（表现为满屏「未声明常量」误报）。
+// 「/ 是除号还是正则」只看前一个有效字符：值 / 右括号 / 后置 ++ 之后是除号，
+// 其余（= ( , : ! & | ? { } ; 关键字 …）是正则。判错会把 // 注释吃成
+// 正则字面量，后面一大段源码就整块丢失（表现为满屏「未声明常量」误报）。
+const looksLikeOperandEnd = (ch) => /[\w$)\]}'"`]/.test(ch || '');
+const strip = (src) => {
+  let out = '';
+  let last = '';   // out 里最后一个非空白字符（随 push 更新，不逐字符回溯全串）
+  const put = (t) => { out += t; const tr = t.replace(/\s+$/, ''); if (tr) last = tr.slice(-1); };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], n = src[i + 1];
+    if (c === '/' && n === '*') { i = src.indexOf('*/', i + 2); if (i < 0) break; put(' '); continue; }
+    if (c === '/' && n === '/') { i = src.indexOf('\n', i); if (i < 0) break; put(' '); continue; }
+    if (c === '/' && !looksLikeOperandEnd(last) && /[^=\s]/.test(n || '')) {
+      // 正则字面量：跳到未转义的收尾 /（标志位一并吞掉）；没找到收尾就按除号处理
+      let j = i + 1, cls = false;
+      for (; j < src.length; j++) {
+        const d = src[j];
+        if (d === '\\') { j++; continue; }
+        if (d === '[') cls = true;
+        else if (d === ']') cls = false;
+        else if (d === '/' && !cls) break;
+        else if (d === '\n') break;
+      }
+      if (src[j] === '/') { put('RE'); while (/[a-z]/.test(src[j + 1] || '')) j++; i = j; continue; }
+    }
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1;
+      for (; j < src.length; j++) {
+        const d = src[j];
+        if (d === '\\') { j++; continue; }
+        if (d === c) break;
+        if (c !== '`' && d === '\n') break;
+      }
+      put(c === '`' ? '``' : "''");
+      i = j;
+      continue;
+    }
+    put(c);
+  }
+  return out;
+};
+
+// ---------- 2. 模块级 SCREAMING_CASE 常量必须有声明 ----------
+{
+  // 允许的「看起来像常量其实是别的东西」：CSS 关键字、协议名、日志级别、
+  // 字符串字面量里的缩写（先剔除注释与字符串再扫）。
+  // 逐字符扫描：先剔注释，再把各类字符串 / 模板整体换成空壳。
+  // 这一步必须足够稳——字符串里出现的 ERR / BEGIN CERTIFICATE / APN
+  // 会被当成「未声明常量」误报（模板串里还嵌着 ${…}，正则很难一次切干净）。
+  const problems = [];
+  for (const [f, raw] of sources) {
+    const src = strip(raw);
+    const declared = new Set();
+    const add = (n) => { if (n) declared.add(n); };
+    for (const m of src.matchAll(/\b(?:const|let|var)\s+([^;\n]*)/g)) {
+      // 一行多个声明（const A = 1, B = 2;）都要收进 declared，否则 B 会被判成未声明
+      let depth = 0, cur = '';
+      const parts = [];
+      for (const ch of m[1]) {
+        if ('([{'.includes(ch)) depth++;
+        else if (')]}'.includes(ch)) depth--;
+        if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; continue; }
+        cur += ch;
+      }
+      parts.push(cur);
+      for (const part of parts) {
+        const mm = part.trim().match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of src.matchAll(/\b(?:function|class)\s+([A-Za-z_$][\w$]*)/g)) add(m[1]);
+    for (const m of src.matchAll(/import\s*\{([\s\S]*?)\}\s*from/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(/\s+as\s+/).pop().trim());
+    }
+    for (const m of src.matchAll(/import\s+([\w$]+)\s*(?:,|from)/g)) add(m[1]);
+    for (const m of src.matchAll(/(?:export\s+)?(?:const|let)\s*\{([^}]*)\}/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    for (const m of src.matchAll(/\bfunction\s+\w+\s*\(([^)]*)\)/g)) {
+      for (const a of m[1].split(',')) add(a.trim().split('=')[0].trim());
+    }
+    for (const m of src.matchAll(/(?:const|let|var)\s*\[([^\]]*)\]/g)) {
+      for (const a of m[1].split(',')) add(a.trim());
+    }
+    for (const m of src.matchAll(/for\s*\(\s*(?:const|let|var)\s+([\w$]+)\s+of/g)) add(m[1]);
+    // 函数参数 / 解构参数里出现的名字
+    for (const m of src.matchAll(/\{([^{}]*)\}\s*=\s*[A-Za-z_$]/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    const builtin = new Set(['JSON', 'CSS', 'URL', 'URLSearchParams', 'Uint8Array', 'ArrayBuffer',
+      'TextDecoder', 'TextEncoder', 'Number', 'Math', 'Object', 'Array', 'Symbol', 'Date', 'Intl',
+      'Infinity', 'NaN', 'MAX_SAFE_INTEGER', 'MIN_SAFE_INTEGER', 'DOM', 'SVG']);
+    for (const m of src.matchAll(/\b([A-Z][A-Z0-9_]{2,})\b/g)) {
+      const name = m[1];
+      if (declared.has(name) || builtin.has(name)) continue;
+      // 属性访问 / 对象键（a.b、{ B: 1 }）不算全局引用
+      const at = m.index;
+      if (src[at - 1] === '.' || src[at - 1] === '#') continue;
+      const tail = src.slice(at + name.length, at + name.length + 3);
+      if (/^\s*:/.test(tail)) continue;
+      problems.push(`${f} → ${name}`);
+    }
+  }
+  ok(problems.length === 0, `未声明的模块级常量：${[...new Set(problems)].join('、')}`);
+}
+
+// ---------- 3. 相对 import 可解析、导出名存在 ----------
+{
+  const problems = [];
+  for (const [f, src] of sources) {
+    for (const m of src.matchAll(/import\s*(?:\{([\s\S]*?)\}|\*\s*as\s+([\w$]+)|([\w$]+))?\s*(?:from\s*)?['"](\.[^'"]+)['"]/g)) {
+      const [, named, , dflt, rel] = m;
+      const target = path.resolve(JS, rel);
+      if (!fs.existsSync(target)) { problems.push(`${f} → ${rel} 不存在`); continue; }
+      const tsrc = read(target);
+      if (dflt) {
+        if (!new RegExp(`export\\s+(?:default\\s+)?(?:async\\s+)?(?:function|class|const|let|var)\\s+${dflt}\\b`).test(tsrc)
+            && !/export\s+default/.test(tsrc)) problems.push(`${f} → ${rel} 未导出 ${dflt}`);
+      }
+      for (const part of (named || '').split(',')) {
+        const name = part.trim().split(/\s+as\s+/)[0].trim();
+        if (!name) continue;
+        const defined = new RegExp(
+          `export\\s+(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`).test(tsrc)
+          || new RegExp(`export\\s*\\{[^}]*\\b${name}\\b`).test(tsrc)
+          || /export\s*\*\s*from/.test(tsrc);
+        if (!defined) problems.push(`${f} → ${rel} 未导出 ${name}`);
+      }
+    }
+  }
+  ok(problems.length === 0, problems.join('；'));
+}
+
+// ---------- 3b. 兄弟模块导出的函数，在本模块被调用就必须先 import ----------
+// app.js 曾经调用 core.js 的 segSync 却忘了 import：语法检查、静态 grep 全都
+// 过，只有真机跑到 renderDashboard 的 rAF 回调时才炸（「segSync is not defined」）。
+// 只查「名字在本仓库某个模块里确实被 export」的那些——本地小helper、回调参数、
+// 对象方法简写都不会命中，误报面很小。
+{
+  const exportedBy = new Map();   // 导出名 → 定义它的模块
+  for (const [f, raw] of sources) {
+    const code = strip(raw);
+    for (const m of code.matchAll(/export\s+(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) {
+      exportedBy.set(m[1], f);
+    }
+    for (const m of code.matchAll(/export\s*\{([^}]*)\}/g)) {
+      for (const part of m[1].split(',')) {
+        const name = part.trim().split(/\s+as\s+/).pop().trim();
+        if (name) exportedBy.set(name, f);
+      }
+    }
+  }
+  const problems = [];
+  for (const [f, raw] of sources) {
+    const code = strip(raw);
+    const local = new Set();
+    const add = (n) => { if (n) local.add(n); };
+    for (const m of code.matchAll(/\b(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g)) add(m[1]);
+    for (const m of code.matchAll(/\b(?:const|let|var)\s+([^;\n]*)/g)) {
+      for (const part of m[1].split(',')) {
+        const mm = part.trim().match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of code.matchAll(/(?:import|export)\s*\{([\s\S]*?)\}/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(/\s+as\s+/).pop().trim());
+    }
+    for (const m of code.matchAll(/import\s+([\w$]+)\s*(?:,|from)/g)) add(m[1]);
+    // 函数参数 / 箭头函数参数 / 解构参数 / catch / getter / setter：
+    // 这些名字在函数体内是局部绑定，与同名导出无关（例如 bindCollapsibleCard(card, …)）
+    for (const m of code.matchAll(/\(([^()]*)\)\s*(?:=>|\{)/g)) {
+      for (const part of m[1].split(',')) {
+        const sub = part.trim().replace(/^\{\s*|\s*\}$/g, '').split(/[:=]/).pop().trim();
+        const mm = sub.match(/^([A-Za-z_$][\w$]*)/);
+        if (mm) add(mm[1]);
+      }
+    }
+    for (const m of code.matchAll(/(?:get|set)\s+([A-Za-z_$][\w$]*)\s*\(/g)) add(m[1]);
+    for (const m of code.matchAll(/\b([A-Za-z_$][\w$]*)\s*=>/g)) add(m[1]);
+    // 动态导入解构：const { reloadConfigs } = await import('./mihomo-api.js')
+    for (const m of code.matchAll(/(?:const|let|var)\s*\{([^}]*)\}\s*=\s*await\s+import\(/g)) {
+      for (const part of m[1].split(',')) add(part.trim().split(':').pop().trim());
+    }
+    for (const name of Object.keys(Object.fromEntries(exportedBy))) {
+      if (local.has(name)) continue;
+      if (exportedBy.get(name) === f) continue;
+      // 本模块里以「裸引用」形式出现（调用 `name(`、或当值传给别的函数
+      // 如 forEach(segSync)）。前面不能是 . / $ / 标识符字符（排除属性访问
+      // 与更长的名字），后面不能是标识符字符或冒号（排除对象键 name:）。
+      // 排除 get/set 访问器声明（`get transport()` 不是对 get 的引用）
+      if (new RegExp(`(?:get|set)\\s+${name}\\s*\\(`).test(code)) continue;
+      // get/set 与内置集合的同名方法冲突：core.js 导出的 get(key) 与 Map#get 同名，
+      // 只看名字分不清，跳过（这条检查本来要防的是 segSync 那种独有名字）。
+      if (/^(get|set|has|add|delete|clear|keys|values|entries|push|pop|shift|map|filter|forEach|then|catch|finally)$/.test(name)) continue;
+      if (!new RegExp(`(^|[^\\w$.])${name}(?![\\w$:])\\s*[^\\w$]`, 'm').test(code)) continue;
+      problems.push(`${f} → ${name}()（定义在 ${exportedBy.get(name)}）`);
+    }
+  }
+  ok(problems.length === 0, `调用了兄弟模块的函数却没 import：${[...new Set(problems)].join('、')}`);
+}
+
+// ---------- 4. 关键 class 必须被 CSS 定义 ----------// ---------- 4. 关键 class 必须被 CSS 定义 ----------
+{
+  const wanted = [
+    // 入口栅格（配置页 / 工具页共用）
+    '.cg', '.cg > .c', '.cg > .c.s2', '.cg > .c.s6',
+    // 主页
+    '.hero-stream', '.st-pill', '.bds', '.chip', '.lead', '.li', '.tag', '.ms',
+    '.rf', '.spd', '.qa', '.blob-sw',
+    // 代理页
+    '#proxies-overview', '.po-head', '.po-bar', '.po-bar-seg', '.po-legend', '.po-dot',
+    '.proxy-groups', '.proxy-group-card', '.proxy-group-head', '.proxy-node',
+    // 配置页
+    '.cg.config-grid',
+    // 卡片右箭头：必须有全局基础规则，否则裸 svg 会撑满整张卡
+    // （工具页内核入口卡在真机上出过这个 bug）
+    '.chev',
+    '.chev svg',
+    // 入口卡（工具页内核）与主页版本行
+    '.card.xp.top',
+    '.appbar .subtitle-core-version',
+  ];
+  const missing = wanted.filter((sel) => {
+    // 选择器在样式表里出现即可（可能与其他选择器共用一行）
+    return !css.includes(sel + ' ') && !css.includes(sel + ',') && !css.includes(sel + '{')
+      && !css.includes(sel + ':') && !css.includes(sel + '.') && !new RegExp(
+        sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+') + '\\s*[,{]').test(css);
+  });
+  ok(missing.length === 0, `CSS 缺少样式：${missing.join('、')}`);
+  ok(css.includes('.appbar .subtitle-core-version') && css.includes('background: transparent; color: inherit; font: inherit;') && sources.get('app.js').includes('syncDashboardSubtitle(coreName, curVer);'), '内核版本作为无背景纯文字显示在导航栏副标题，继承同款字体');
+
+  // class 名必须是「被 CSS 定义过的」，防止改 HTML 时两边走散
+  const pairs = [
+    ['pages-config.js', 'cg config-grid', 'cg config-grid'],
+  ];
+  for (const [file, cls, label] of pairs) {
+    const src = sources.get(file) || '';
+    ok(src.includes(cls), `${file} 里应该出现 class「${label}」`);
+  }
+}
+
+// ---------- 4b. 同名 class 的两套语义不能互相覆盖 ----------
+// .chips / .chip 同时被「主页统计行」与「列表编辑器（DNS 服务器 / 规则项）」使用，
+// 两套语义完全不同：主页是等分栅格 + 不折行，编辑器是自动换行的胶囊。
+// 主页那套若不带 #hero 前缀，后面的编辑器规则会整个盖掉它 ——
+// 真机上表现为统计格又被压成一行、数值截断成 00:00:…（截图复现过）。
+{
+  // 从样式表里抽出所有以 .chips / .chip 结尾的顶层选择器（忽略媒体查询内的缩进差别）
+  const sels = [...css.matchAll(/^\s*([^{}@/][^{}]*)\s*\{/gm)]
+    .flatMap((m) => m[1].split(','))
+    .map((x) => x.trim())
+    .filter((x) => /(^|[\s>+~])\.chip(s)?(?![-\w])/.test(x));
+  const heroScoped = sels.filter((x) => x.includes('#hero'));
+  ok(heroScoped.length > 0, '主页统计行的 .chips/.chip 规则必须带 #hero 作用域');
+  // 主页那几条必须真的把布局定下来（grid + 三列）
+  // 同名规则可能出现多次（#hero .chips 既有排版也有一条 position），全部取出后合并看
+  const declsOf = (re) => [...css.matchAll(re)].map((m) => m[1]).join(';');
+  const chipsDecl = declsOf(/#hero \.chips \{([\s\S]*?)\}/g);
+  ok(!!chipsDecl, '应有 #hero .chips 规则');
+  ok(/display:\s*grid/.test(chipsDecl), '#hero .chips 应为 grid 布局');
+  ok(/repeat\(3/.test(chipsDecl), '#hero .chips 应为三列等分');
+  // 主页的值不折行（折行 = 中文标签竖着断开）
+  const chipDecl = declsOf(/#hero \.chip \{([\s\S]*?)\}/g);
+  ok(/white-space:\s*nowrap/.test(chipDecl), '#hero .chip 应不折行');
+}
+
+// ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
+{
+  const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
+  okEq(order.join(','), 'hero,egress,traffic,mode,actions,logs', '主页骨架的卡片顺序');
+  const heroSkStart = html.indexOf('data-home-skeleton="hero"');
+  const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
+  ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
+  const app = sources.get('app.js');
+  const line = (app.match(/el\.append\(hero, exitIpCard, trafficCard, modeCard\);/) || [])[0];
+  ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
+  const qa = app.indexOf("class: 'qa'");
+  ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
+  ok(app.includes('a.indexOf(v) === n'), '活动连接进程名与路径相同时去重显示');
+  const uiCss = read(path.join(UI, 'css/style.css'));
+  ok(uiCss.includes('.zconn-tabs') && uiCss.includes('.zconn-control-row') && uiCss.includes('.zconn-card')
+    && uiCss.includes('.zconn-bytes') && uiCss.includes('.zconn-close')
+    && app.includes("'/connections/' + encodeURIComponent(String(conn.id))") && app.includes("request('DELETE', '/connections')"), '活动连接页包含 Zashboard 风格控制栏、传输统计及单条/全部关闭按钮');
+  ok(app.includes("selectCtl([['host', '主机']") && app.includes("selectCtl([['', '全部']")
+    && uiCss.includes('.zconn-select { height:38px') && uiCss.includes('border:0; border-radius:12px')
+    && uiCss.includes('.zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex:0 0 calc(100% - 220px); }')
+    && uiCss.includes('flex-basis:calc(100% - 195px)'), '来源 IP 筛选宽度匹配排序字段，搜索框自动占余宽且保持自绘选择器样式');
+  ok(app.includes('已关闭连接') && app.includes('zconn-group')
+    && app.includes("openChildSheet('连接详情'") && app.includes('hideRegex') && app.includes('暂停自动刷新')
+    && app.includes("筛选来源 IP") && app.includes('metadata?.sourceIP'), '活动连接支持历史已关闭项、可折叠分组、详情/原始信息页、Regex 设置及来源 IP 筛选');
+  ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
+    '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
+  ok(app.includes('const updateConnectionRates = latest =>')
+    && app.includes('(download - prev.download) / elapsed')
+    && app.includes('(upload - prev.upload) / elapsed')
+    && app.includes('updateConnectionRates(latest);'),
+    '按相邻 /connections 累计字节与时间差计算每条连接的实时下载/上传速度');
+  ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
+    && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected')
+    && app.includes('detailFlowRefs[2].textContent'),
+    '连接详情页应随活动连接快照定点刷新速率，并在详情关闭后停止更新');
+  ok(app.includes('if (rows.isConnected) renderRows();'),
+    '详情子弹层展开时不应后台重建已脱离页面的整张连接列表');
+  const connectionApi = read(path.join(JS, 'mihomo-api.js'));
+  const coreSource = read(path.join(JS, 'core.js'));
+  ok(connectionApi.includes('export function subscribeConnections(onSnapshot')
+    && connectionApi.includes("url.pathname = '/connections'")
+    && connectionApi.includes('onSnapshot(data)'), '连接页使用 Zashboard 风格的 /connections WebSocket 数据流');
+  ok(app.includes('connectionUnsubscribe = subscribeConnections(snapshot =>')
+    && app.includes('Date.now() - connectionLastStreamAt > 3000')
+    && app.includes('updateConnectionRates(latest)'), '使用推送更新连接速度，断流时才回退 HTTP 轮询');
+  ok(coreSource.includes('close.isInCurrentStack = () =>') && app.includes('close.isInCurrentStack()'),
+    '连接详情子弹层打开时保持数据流，完整关闭连接面板后才清理');
+  ok(coreSource.includes('height: sheet.getBoundingClientRect().height')
+    && coreSource.includes('sheet.style.height = parent ? `${parent.height}px` :')
+    && coreSource.includes('sheet.style.height = parent.heightStyle ||'),
+    '嵌套弹窗切换内容时锁定父层高度，避免内容高度重算造成中途卡顿');
+  ok(coreSource.includes('sheet.classList.add(\'sheet-child-view\')')
+    && coreSource.includes('sheet._grabReset(!parent)')
+    && uiCss.includes('.sheet.sheet-child-view { animation: none !important; }'),
+    '嵌套弹窗不应重播父弹窗的整体入场动画');
+  ok(uiCss.includes('.sheet:has(.dashboard-connection-list)')
+    && uiCss.includes('height: min(96dvh, calc(100dvh - var(--kb-h'),
+    '活动连接弹窗初始空态就预留最终高度，等待首个连接快照时不应二次扩张');
+  ok(!/\.dashboard-connection-list\s*\{[^}]*max-height/.test(uiCss)
+    && !/\.dashboard-connection-list\s*\{[^}]*overflow:\s*auto/.test(uiCss),
+    '活动连接弹窗列表不应另设嵌套滚动区域，以免长弹层底部留下空洞');
+  ok(app.includes('const connectionInboundLabel = metadata =>') && app.includes('const incoming = m.type || \'未知\'') && app.includes('groupBy===\'inbound\'?connectionInboundLabel(xm)'), '连接副标题使用 Zashboard 同款 metadata.type；入站分组单独使用 inboundUser 等字段');
+  ok(app.includes('pauseBtn.innerHTML = icon(paused ?') && app.includes('M8 5v14l11-7z')
+    && app.includes("pauseBtn.classList.remove('selected')")
+    && app.includes("mkButton('no-highlight', '暂停自动刷新'")
+    && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
+  ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
+  ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
+    && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
+    && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
+    && (sources.get('page-proxies.js') || '').includes('target.set(renamed, entry)'),
+    '订阅节点名经 prefix/suffix 覆写后仍能匹配节点服务器地址');
+  ok((sources.get('page-proxies.js') || '').includes('function invalidateProviderServerAddresses()')
+    && (sources.get('page-proxies.js') || '').includes('invalidateProviderServerAddresses();')
+    && (sources.get('page-proxies.js') || '').includes('generation !== providerServerGeneration'),
+    '重载内核时废弃旧订阅地址缓存，并阻止旧异步读取覆盖新映射');
+  const proxyPageForIp = sources.get('page-proxies.js') || '';
+  ok(proxyPageForIp.includes('function refreshNodeServerAddressDisplay(root)')
+    && proxyPageForIp.includes('refreshNodeServerAddressDisplay(el)')
+    && proxyPageForIp.includes('addressText.textContent = address ||')
+    && proxyPageForIp.includes('showServerAddress ? h(\'span\', {'),
+    '节点 IP 异步到达时只填充既有行，不重建代理卡片');
+  ok(uiCss.includes('min-height: 1.2em;') && uiCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
+    '显示节点 IP 时先预留固定行高，地址加载后不撑开已打开的双列卡片');
+  ok(uiCss.includes('font-size: 10.5px; font-weight: 500; line-height: 1.2;'),
+    '撤销非预期的节点 IP 字号样式调整');
+  const core = sources.get('core.js');
+  ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
+}
+
+// ---------- 6. 顶栏主题按钮必须是双图标（日 / 月交叉淡入） ----------
+{
+  const m = html.match(/<button class="icon-btn" id="themeBtn"[\s\S]*?<\/button>/);
+  ok(!!m, 'index.html 里应有 #themeBtn');
+  if (m) {
+    ok(/class="i-sun"/.test(m[0]), '#themeBtn 应有 .i-sun');
+    ok(/class="i-moon"/.test(m[0]), '#themeBtn 应有 .i-moon（深色态显示月亮）');
+  }
+  ok(css.includes('html[data-theme="dark"] #themeBtn .i-moon')
+     && css.includes('html[data-theme="dark"] #themeBtn .i-sun'), 'CSS 应按 data-theme 交叉切换日/月图标');
+}
+
+// ---------- 7. 资源管理作为工具页折叠卡内联显示 ----------
+{
+  const app = sources.get('app.js');
+  ok(/function coreManagementCard\(\)/.test(app), '应有 coreManagementCard()');
+  const idxCard = app.indexOf('function coreManagementCard()');
+  const idxUse = app.indexOf('el.append(coreManagementCard());');
+  ok(idxUse > idxCard, 'renderTools 里应调用 coreManagementCard()');
+  const idxAnchor = app.indexOf('el.append(anchorCard);');
+  ok(idxAnchor > idxUse, '资源管理卡应排在锚点管理卡之前');
+  ok(/animateDynamicCollapseBody\(body, toolsCoreOpen/.test(app.slice(idxCard, idxCard + 1500)), '资源管理卡以内容驱动方式展开 / 收起');
+  ok(app.includes("h3', { text: '锚点管理' })"), '锚点卡片名恢复为锚点管理');
+  ok(app.includes('const afterOp = () => {') && app.includes('if (toolsAnchorOpen && anchorBody.isConnected) animateDynamicCollapseBody(anchorBody, true);'), '锚点增删后由内容驱动卡体高度，避免固定高度导致留白或裁切');
+  ok(app.includes("h3', { text: '面板服务' })"), '面板服务卡片名恢复为面板服务');
+  ok(app.includes("h3', { text: '资源管理' })"), '资源管理卡片名恢复为资源管理');
+  ok(app.includes('mod-settings-apn-status') && read(path.join(UI, 'css/style.css')).includes('.mod-settings-apn-status { min-height: 2.8em; }'), '模块设置预留 APN 状态两行高度，避免读取完成后弹层二次扩展');
+  for (const title of ['配置备份', '操作耗时', '界面日志']) {
+    ok(app.includes(`makeLiveToolsCard('${title}'`), `${title} 使用点击展开卡片`);
+  }
+  ok(app.includes('void loadLatest().finally(() => {') && app.includes('if (open) {') && app.includes('startLiveRefresh();') && app.includes('stopLiveRefresh();'), '工具数据卡展开后刷新最新内容并在展开期间自动轮询');
+  ok(app.includes("title === '操作耗时' ? 2000 : 3000") && app.includes('animateDynamicCollapseBody(body, true);') && app.includes('void loadLatest().finally(() => {') && app.includes('先立即挂载内容，再用内容驱动的折叠动画'), '工具卡片使用内容驱动展开，异步内容变化时自然适应高度');
+  ok((app.match(/animateDynamicCollapseBody\(/g) || []).length >= 6, '工具页动态内容卡片统一使用内容驱动折叠，规避测量动画高度失准');
+  ok((app.match(/justify-content:flex-end/g) || []).length >= 2, '操作耗时与界面日志操作按钮靠右对齐');
+  ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;box-sizing:border-box"), '操作耗时预留固定视口避免首次数据回填撑高卡片');
+  ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
+  ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
+  ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
+  ok(app.includes('animateDynamicCollapseBody'), '工具页折叠卡共用内容驱动展开动画');
+  for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
+    ok(app.includes(`animateDynamicCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入内容驱动展开动画`);
+  }
+  ok(!app.includes("el.append(groupTitle('锚点管理"), '锚点卡前不再重复显示分组标题');
+  ok(!app.includes("el.append(groupTitle('面板服务"), '面板服务卡前不再重复显示分组标题');
+  for (const heading of ['网络匹配', '备份', '服务操作耗时', '界面日志（普通信息 · 调试 · 警告 · 错误）', '关于']) {
+    ok(!app.includes(`el.append(groupTitle('${heading}')`), `工具页移除分组标题「${heading}」`);
+  }
+  const corePage = sources.get('pages-core.js') || '';
+  ok(!corePage.includes("text: '环境自检'"), '内核管理页面移除环境自检');
+  ok(corePage.includes("text: '下载 / 更新本地面板'") && corePage.includes("download-panel-status"), '资源管理内含后台进度式本地面板下载入口');
+  ok(corePage.includes("out.includes('PANEL_UPTODATE')") && corePage.includes('本地面板已是最新，无需下载'), '本地面板远端指纹未变化时前端直接提示最新');
+  ok((corePage.match(/下载 \/ 更新内核/g) || []).length >= 4, '内核下载入口统一命名为下载 / 更新内核');
+  ok(corePage.includes('window.refreshStatus(false, false, null, true)') && corePage.includes('window.refreshCoreManagement()') && app.includes('async function refreshStatus(showErr = false, background = false, prefetched = null, force = false)') && app.includes('if (panelForeground && !force) return;'), '内核安装完成强制读取最新状态并刷新已缓存的版本卡片');
+  ok(corePage.includes("text: '自定义内核'") && corePage.includes("picked === 'custom'"), '自定义内核作为内核选择器选项');
+  ok(corePage.includes("apply.textContent = '下载自定义内核'") && corePage.includes('customUrl.value.trim()') && corePage.includes("type: 'url'"), '自定义内核链接输入框直接显示在选择器内');
+  ok(app.includes("mkButton('link-toggle', '隐藏匹配连接', linkPath)")
+    && app.includes('linkBtn.innerHTML = icon(quickFilterEnabled ? unlinkPath : linkPath)')
+    && !app.includes("linkBtn.classList.toggle('selected', quickFilterEnabled)"), '隐藏匹配连接按钮按 Zashboard 切换链/断链图标且不保留蓝色选中态');
+  ok(app.includes("import { loadState, saveState } from './executor.js'") && app.includes("loadState('dashboard-connection-settings', {})") && app.includes("saveState('dashboard-connection-settings'") && app.includes('hideRegex = e.target.value;') && app.includes('saveConnectionSettings();'), '连接设置持久化保存，输入隐藏匹配 Regex 仍由独立开关控制');
+  const uiCss = read(path.join(UI, 'css/style.css'));
+  ok(uiCss.includes('input[type="url"]') && uiCss.includes('font-family: var(--font)') && uiCss.includes('background: var(--fill)'), 'URL 输入框使用统一主题控件样式，避免 Android WebView 原生样式错位');
+  ok(corePage.includes("type: 'file'") && corePage.includes('kernelFileInput.click()') && corePage.includes('uploadKernelBinary(file, id)'), '本地内核导入调用系统文件选择器并原样上传');
+  ok(!corePage.includes("ls -1Ap --"), '本地内核导入不再使用内置目录浏览器');
+  const execCgi = read(path.join(ROOT, 'webroot/ui/cgi-bin/exec.sh'));
+  ok(execCgi.includes('HTTP_X_MIHOMO_UPLOAD') && execCgi.includes('kernel-import-$_up_id.upload'), '执行桥提供受限的内核二进制上传端点');
+  const kernelSu = read(path.join(JS, 'kernelsu.js'));
+  ok(kernelSu.includes('export async function uploadKernelBinary') && kernelSu.includes("'X-Mihomo-Token': token"), '系统文件上传沿用 WebUI 令牌认证');
+  ok(corePage.includes("text: 'GEO'") && corePage.includes("text: '本地面板'"), 'GEO 与本地面板使用统一卡片标题');
+  ok(corePage.includes("font-size:13px;color:var(--text-2);line-height:1.55"), 'GEO 标题下方说明使用本地面板地址的暗色字体');
+  ok(corePage.includes("text: '下载路径：'") && corePage.includes('panelPath, style:'), '本地面板路径单独成行并支持长路径换行');
+  const configPage = sources.get('pages-config.js') || '';
+  ok(configPage.includes('animateCollapseBody(body, open)'), '配置页 TUN 折叠区也接入统一展开动画');
+  const collapseCss = read(path.join(UI, 'css/style.css'));
+  const collapseUi = read(path.join(JS, 'collapse-ui.js'));
+  ok(collapseCss.includes('.collapse-motion-height') && collapseUi.includes('body.animate([') && collapseUi.includes('height: `${targetHeight}px`') && collapseUi.includes('opacity: targetOpacity'), '全站折叠动画使用 Zashboard 同款测量高度并淡入淡出内容');
+  const proxyPage = sources.get('page-proxies.js') || '';
+  ok(proxyPage.includes("rule: '规则'") && proxyPage.includes("global: '全局'") && proxyPage.includes("direct: '直连'"), '代理模式选项使用 Zashboard 对应的中文标签');
+  ok(proxyPage.includes('await patchMode(nextMode)') && proxyPage.includes('state.status.mode = nextMode') && proxyPage.includes("new Event('mihomo-mode-changed')") && proxyPage.includes('refreshProxyDataSoft()'), '切换代理模式后更新运行态并刷新代理组');
+  ok(proxyPage.includes('function scheduleCoreAppliedRefresh(page)') && proxyPage.includes('coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);') && proxyPage.includes('if (coreIsStopped())') && proxyPage.includes('refreshProxyDataSoft(true);') && proxyPage.includes('scheduleCoreAppliedRefresh(el);') && proxyPage.includes('let proxyLoadGeneration = 0;') && proxyPage.includes('if (loadId !== proxyLoadGeneration) return;') && proxyPage.includes('loadProxyData(el, true, !forceLatest);') && !proxyPage.includes('scheduleStartupHealthRefresh'), '内核重启/重载后按 Zashboard 的 500ms 延迟完整重载方式更新代理和提供商');
+  ok(proxyPage.includes('提供商卡片渲染失败') && proxyPage.includes('entries.forEach(([key, provider]) => {\n      try {') && proxyPage.includes('body.append(note(`提供商「${String(provider?.name || key)}」卡片渲染失败') && proxyPage.includes('if (collapseBody) {\n        toggleProvider = () => {'), '无可见节点的提供商不绑定空折叠面板，单卡异常也不得清空整页');
+  ok((sources.get('app.js') || '').includes("refreshProxyDataSoft(true);") && (sources.get('app.js') || '').includes('if (!failed && v) refreshProxyDataSoft(true);'), '服务重启和内核启动确认后强制最新一代代理数据请求，不被过期请求阻塞');
+  ok(collapseCss.includes('.proxy-controls .proxy-mode-select:active{background:var(--fill-2)}'), '代理模式选择器点击时显示与模块选择器一致的按压反馈');
+  ok(proxyPage.includes('animateDynamicCollapseBody(body, isThis, () =>') && proxyPage.includes('animateCollapseContentSwap(body, preview, content, true)') && proxyPage.includes('c._prepareNodes = () => c._mountNodes(false, true)') && proxyPage.includes('queueProxyNodePrebuild(c)') && proxyPage.includes('requestIdleCallback(pump, { timeout: 1200 })') && proxyPage.includes('mountNodeCards(grid, visibleNames, group, dict, pIndex, full, stageUntilReady)') && proxyPage.includes('const previewNames = getVisibleNames()') && proxyPage.includes('previewNames.slice(0, 32)') && proxyPage.includes('proxyPrefs.hideDead ? `${visibleCount}/`') && proxyPage.includes("class: 'proxy-group-node-count'") && proxyPage.includes("class: 'proxy-group-name-text', text: group.name") && proxyPage.includes('observeGroupMarquee(c.querySelector(\'.proxy-group-name\'))') && proxyPage.includes('.proxy-group-name-text') && proxyPage.includes("c.classList.add('single-column')") && collapseCss.includes('.proxy-group-card.single-column.card { min-height:102px; padding:14px;') && collapseCss.includes('max-width:30px;') && collapseCss.includes('.proxy-group-collapse-body-transitioning>.proxy-group-collapse-preview'), '单列代理组复用提供商卡片的预览/内容交换高度动画，双列保留原路径');
+  ok(collapseCss.includes('font-size: 10.5px; font-weight: 500; line-height: 1.2;')
+    && collapseCss.includes('min-height: 1.2em;')
+    && collapseCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
+    'IP 行在数据到达前预留尺寸，且保留原有节点 IP 字号样式');
+  ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
+  ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
+  ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
+  ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');
+  ok(proxyPage.includes("loadState('proxy-search-mode', 'nodes') === 'groups' ? 'groups' : 'nodes'") && proxyPage.includes("saveState('proxy-search-mode', proxySearchMode)") && proxyPage.includes('const tokens = String(raw || \'\').trim().split(/\\s+/).filter(Boolean)') && proxyPage.includes('return matchers.every(matcher => matcher.test(String(name || \'\')))') && proxyPage.includes('group._proxyGroup?.all') && !proxyPage.includes('matchedGroupNames.push') && proxyPage.includes('nodeEl.hidden = !matchesProxyNodeSearch(name)'), '节点搜索默认启用并按 Zashboard 分词正则过滤，不自动展开所有命中组');
+  ok(proxyPage.includes("provider.querySelectorAll('.proxy-node')") && proxyPage.includes('matchingNodes.length === 0') && proxyPage.includes('matchingNodes.length}/${nodes.length} 个节点') && proxyPage.includes('applySearch();'), '代理提供商视图按节点名筛选并显示命中/总节点数，切换视图后立即应用搜索');
+  ok(proxyPage.includes('const visibleProxies = proxies.filter(proxy => keepWhenHidingDead(') && proxyPage.includes('...visibleProxies.map(proxy =>') && proxyPage.includes('visibleProxies.length}/${proxies.length}'), '隐藏不可用节点同时过滤提供商节点，并显示保留数与原节点总数');
+  ok(proxyPage.includes("bindCollapsibleCard(cardEl, header, collapseBody, null, toggleProvider, { clickAnywhere: true, ignoreSelector: '.proxy-provider-collapse-body' })") && proxyPage.includes("class: 'proxy-provider-nodes proxy-provider-collapse-content'") && proxyPage.includes('nodeCard(providerNodeGroup') && proxyPage.includes('staticOnly = false'), '代理提供商展开节点复用代理组节点渲染与网格样式');
+  ok(proxyPage.includes('if (visibleProxies.length) {') && proxyPage.includes('const collapseBody = visibleProxies.length'), '无节点的代理提供商卡片不显示可展开交互');
+  ok(proxyPage.includes('live: true, all: []') && proxyPage.includes("ignoreSelector: '.proxy-provider-collapse-body'") && collapseUi.includes('options.ignoreSelector && target.closest(options.ignoreSelector)'), '代理提供商节点区允许测速操作且点击分割线以下区域不触发卡片收起');
+  ok(proxyPage.includes('animateCollapseContentSwap(collapseBody, dots, nodesBody, opening)') && collapseUi.includes('body.animate({ height: [') && collapseUi.includes('preview.animate({ opacity:') && collapseUi.includes('content.animate({ opacity:') && collapseUi.includes('raf(() => raf(resolve))') && collapseCss.includes('.proxy-provider-collapse-body-transitioning>') && collapseCss.includes('.proxy-provider-collapse-content[hidden]{display:none}'), '代理提供商折叠采用 Zashboard 同款预览/内容交叉淡入淡出与高度动画');
+  ok(proxyPage.includes("if (opening) nodesBody.querySelectorAll('.proxy-node').forEach(observeMarquee)") && proxyPage.includes("body.querySelectorAll('.proxy-provider-card.is-open .proxy-node').forEach(observeMarquee)"), '代理提供商展开时登记节点名称/地址的溢出滚动测量');
+  ok(proxyPage.includes('const SPEED_TEST_PREF_KEY = \'proxy-speed-test-settings\'') && proxyPage.includes('unit: saved.unit === \'MB/s\'') && proxyPage.includes('Object.hasOwn(SPEED_TEST_PROVIDERS, saved.provider)') && proxyPage.includes("name: '和彩云'") && !proxyPage.includes('天翼云桌面') && proxyPage.includes("name: 'Cachefly'") && proxyPage.includes("name: 'Cloudflare Speed'") && proxyPage.includes("name: 'Steam Akamai'") && proxyPage.includes("name: 'Steam Cloudflare'") && proxyPage.includes("name: 'Microsoft Akamai'") && proxyPage.includes('https://img.mcloud.139.com/material_prod/material_media/20221128/1669626861087.png') && !proxyPage.includes('desk.ctyun.cn:8999') && proxyPage.includes('https://web1.cachefly.net/speedtest/downloading') && proxyPage.includes('https://speed.cloudflare.com/__down?bytes=99614720') && proxyPage.includes('https://cdn.akamai.steamstatic.com/steam/apps/1063730/extras/NW_Sword_Sorcery_2.gif') && proxyPage.includes('https://cdn.cloudflare.steamstatic.com/steam/apps/1063730/extras/NW_Sword_Sorcery_2.gif') && proxyPage.includes('https://img-prod-cms-rt-microsoft-com.akamaized.net/cms/api/am/imageFileData/RW16Ptm') && !proxyPage.includes('truefilesize') && !proxyPage.includes('cn-nanjing') && !proxyPage.includes('cn-chengdu') && proxyPage.includes("[['download', '下载测速'], ['upload', '上传测速']]") && proxyPage.includes("mode: saved.mode === 'upload' ? 'upload' : 'download'") && proxyPage.includes("uploadUrl: 'https://speed.cloudflare.com/__up'") && proxyPage.includes('当前测速地址不支持上传，请选择 Cloudflare Speed') && proxyPage.includes('threads: Math.max(1, Math.min(32,') && proxyPage.includes("['100', '100 MB'], ['300', '300 MB'], ['500', '500 MB'], ['1024', '1024 MB'], ['0', '无限制']") && !proxyPage.includes("class: 'proxy-speed-settings-btn'") && proxyPage.includes('Array.from({ length: prefs.threads }') && proxyPage.includes('const perWorkerTarget = targetBytes === Infinity ? Infinity') && proxyPage.includes('const testUrl = query') && proxyPage.includes(': speedProvider.downloadUrl;'), '测速地址替换为目标站确认的7个节点，并保留下载量/多线程设置及 Cloudflare 上传节点');
+  ok(proxyPage.includes("https://my.ippure.com/v1/info") && proxyPage.includes("await cmdline(") && proxyPage.includes('curl -fsSL --connect-timeout 5') && proxyPage.includes('wget -q -T 15') && proxyPage.includes('fraudScore') && proxyPage.includes('isResidential') && proxyPage.includes('isBroadcast') && proxyPage.includes('proxy-purity-row') && proxyPage.includes('IPPure 风险评分') && proxyPage.includes("['IP 范围', '公开接口未提供']") && proxyPage.includes("['人机流量比', '公开接口未提供']") && proxyPage.includes('https://ippure.com/?ip=') && !proxyPage.includes('Scamalytics') && collapseCss.includes('.proxy-purity-row { display:grid; grid-template-columns:'), '纯净度检测经本机请求 IPPure、校验出口一致性并逐行呈现可用字段，不臆造未公开指标');
+  ok(css.includes('.egress-ip-card .egress-hide-ip:active { color:var(--text-2); }') && !(sources.get('app.js') || '').includes("button.classList.toggle('active', egressHideIp)"), '主页隐藏IP按钮不保留状态高亮，按压时也不闪蓝');
+  ok(!proxyPage.includes("class: 'proxy-speed-settings-btn'") && proxyPage.includes("const settings = h('div', { class: 'proxy-speed-settings' });"), '网速测试设置默认展开且移除齿轮按钮');
+  ok(css.includes('.proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1;') && css.includes('.proxy-action-qr svg { display:block; width:100%; height:100%;'), '节点二维码容器保持1:1并限制尺寸避免弹窗滚动');
+  ok(proxyPage.includes('function openProxyActionSheet(title, ...children)') && proxyPage.includes("sheet?.classList.add('proxy-action-overlay')") && proxyPage.includes("mask?.classList.add('proxy-action-overlay')") && collapseCss.includes('.sheet-mask.proxy-action-overlay { z-index:310; }') && collapseCss.includes('.sheet.proxy-action-overlay { z-index:311; }') && collapseCss.includes('.sel-pop-mask { z-index:320; }') && proxyPage.includes("const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }") && proxyPage.includes("const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }))") && proxyPage.includes("selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']]") && !proxyPage.includes("h('select', { class: 'proxy-speed-select'"), '长按弹窗沿用原底部样式并提升到策略组浮层上层，网速标题与设置按钮同行且选择器跟随模块主题');
+  ok(proxyPage.includes('function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck })')
+    && proxyPage.includes("button('网速测试', onSpeedTest || runProxySpeedTest, !canTest)") && proxyPage.includes("button('连通性测试', onConnectivityTest || runProxyConnectivityTest, !canTest)") && proxyPage.includes("button('纯净度检测', onPurityCheck || runProxyPurityCheck, !canTest)")
+    && proxyPage.includes("text: '生成二维码'")
+    && proxyPage.includes("text: '节点分享(URI)'")
+    && proxyPage.includes("text: '配置查看(只读)'")
+    && proxyPage.includes("text: '配置分享(YAML)'")
+    && proxyPage.includes("childClose = openProxyActionSheet('配置信息'")
+    && proxyPage.includes("readonlyClose = openProxyActionSheet('配置查看（只读）'")
+    && proxyPage.includes('openProxyActionMenu({ name: targetName, config: targetConfig') && proxyPage.includes('canTest: !!group.live, onSpeedTest: runProxySpeedTest')
+    && proxyPage.includes('function selectedLeafForGroup(groupName, dict = liveData?.proxies || {}, pIndex = providerIndexCache)')
+    && proxyPage.includes("let name = String(dict?.[groupName]?.now || '');")
+    && proxyPage.includes('const selectedConfig = nodeConfigFor(selectedName, selected.meta);')
+    && proxyPage.includes('strategy-group API object here: it contains `all`/`now`')
+    && proxyPage.includes("c.addEventListener('contextmenu'"),
+    '节点与策略组长按打开动作菜单，菜单支持测速及节点配置/分享操作');
+  ok(proxyPage.includes('function syncHealthDots(page)') && proxyPage.includes("'data-proxy-health-node': String(name)") && proxyPage.includes("dot.classList.toggle('is-ok', !unknown && delay > 0)") && proxyPage.includes('function hasLatencyResult(name, meta, dict = liveData?.proxies || {})') && proxyPage.includes('!hasResult || !Number.isFinite(delay)') && proxyPage.includes('isBuiltinProxy(name, meta) && !isDirectProxy(name, meta)') && proxyPage.includes('isBuiltinProxy(proxy?.name, proxy) && !isDirectProxy(proxy?.name, proxy)') && proxyPage.includes('(isBuiltinProxy(name, meta) && !isDirectProxy(name, meta))') && proxyPage.includes("dot.classList.toggle('is-selected', !!selectedName && selectedName === name)") && collapseCss.includes('.proxy-group-card .proxy-provider-dot.is-selected') && !collapseCss.includes('.proxy-provider-card .proxy-provider-dot.is-selected'), '代理组健康灯实时更新、仅标记组内选中节点并使用紧凑描边');
+  ok(proxyPage.includes('proxy-batch-btn proxy-provider-health') && proxyPage.includes('proxy-batch-btn proxy-provider-refresh') && proxyPage.includes('setBatchButtonBusy(healthBtn, true)') && proxyPage.includes('setBatchButtonBusy(healthBtn, false)') && proxyPage.includes('const openProviderCards = new Set()') && proxyPage.includes('openProviderCards.add(name)') && proxyPage.includes('openProviderCards.has(name)') && collapseCss.includes('.proxy-provider-health.is-loading') === false, '代理提供商测速按钮复用代理组相同的旋转 SVG 与忙碌状态逻辑');
+  ok(proxyPage.includes('menuWrap.hidden = false') && proxyPage.includes('actions.append(mode, searchBox, menuWrap, updateAll'), '代理提供商视图保留代理组选项菜单并置于更新按钮左侧');
+  ok(collapseCss.includes('::-webkit-search-cancel-button') && collapseCss.includes('.proxy-control-actions .proxy-update-all{width:30px'), '搜索框隐藏原生清除叉号，订阅更新按钮复用测速按钮尺寸');
+  ok(collapseCss.includes('.proxy-controls .proxy-search-box{flex-basis:96px}.proxy-controls .proxy-control-actions{gap:7px}'), '代理搜索框略微收窄，搜索右侧按钮间距与代理组操作按钮一致');
+  ok(proxyPage.includes("menu.classList.add('is-opening')") && proxyPage.includes("menu.classList.add('is-closing')"), '代理选项菜单展开与收起均播放过渡动画');
+  ok(collapseCss.includes('@keyframes proxy-menu-in') && collapseCss.includes('@keyframes proxy-menu-out'), '代理选项菜单具备成对的进入和退出动效');
+}
+
+// ---------- 8. WAVE_PATH 常量有实际路径数据 ----------
+// 形状是「18 尖角 + 每段内凹弧」的花形徽章（原型 wave-path），不是起伏圆：
+//   r(θ) = 39.4 + 7.2·(1+cos(10θ))/2，180 点密集折线。
+// 必须用生成式 IIFE（180 个点逐个写字面量不现实），且必须是折线 L 而非贝塞尔 C
+// —— 贝塞尔会把尖角抹圆，渲染成圆角方块（见 test-ui-render.mjs 的同类断言）。
+{
+  const app = sources.get('app.js');
+  const m = app.match(/const WAVE_PATH = \(\(\) => \{/);
+  ok(!!m, 'app.js 应定义 WAVE_PATH（生成式）');
+  ok(/R_MIN\s*=\s*39\.4/.test(app), 'WAVE_PATH 内半径应为 39.4');
+  ok(/R_MAX\s*=\s*46\.6/.test(app), 'WAVE_PATH 外半径应为 46.6');
+  ok(/LOBES\s*=\s*10/.test(app), 'WAVE_PATH 应为 10 瓣（周期 36°）');
+  ok(/Math\.cos\(LOBES\s*\*/.test(app), 'WAVE_PATH 应用余弦调制半径');
+  ok(/d \+= ` L\$\{pt\(i\)\}`/.test(app), 'WAVE_PATH 应用折线 L 连接（不能用贝塞尔抹圆尖角）');
+  ok(!/['"`][^'"`]*C\d/.test(app.slice(app.indexOf('const WAVE_PATH'), app.indexOf('const WAVE_PATH') + 1400)), 'WAVE_PATH 生成段不应出现贝塞尔 C 段');
+  ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
+}
+
+// Desktop sidebar navigation should start at the upper-left, not center vertically.
+ok(css.includes('flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;'),
+  '桌面端侧栏导航从左上方开始排列，不应在视口垂直居中');
+
+// ---------- 汇总 ----------
+if (fails.length) {
+  console.error('ui-wiring regression: FAIL');
+  fails.forEach((f) => console.error('  FAIL - ' + f));
+  process.exit(1);
+}
+console.log(`ui-wiring regression: PASS (${pass} checks)`);

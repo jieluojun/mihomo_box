@@ -668,8 +668,8 @@ function fileOpsCtl(o) {
           else ntoast('写入失败: ' + (w.stderr || '未知'), 3500);
         } })));
   } });
-  // 从设备路径导入（文件选择器不可用时的兜底）
-  const importBtn = h('button', { class: 'btn sm', text: '📋 从设备路径导入', onclick: () => {
+  // 从设备路径导入（仅在调用方保留此兜底时显示）
+  const importBtn = o.hidePathImport ? null : h('button', { class: 'btn sm', text: '📋 从设备路径导入', onclick: () => {
     const srcIn = h('input', { type: 'text', placeholder: '/sdcard/Download/sub.yaml', style: 'width:100%' });
     const close = openChildSheet(o.importTitle, srcIn,
       h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
@@ -877,7 +877,7 @@ function renderSubsCore(el) {
 
     // ---- file 类型：上传 / 在线编辑 / 从设备路径导入订阅源文件 ----
     const fileOps = fileOpsCtl({
-      label: '订阅源文件', desc: 'file 类型：上传/在线编辑本地节点文件',
+      label: '订阅源文件', desc: 'file 类型：上传/在线编辑本地节点文件', hidePathImport: true,
       getCfgPath: () => relPath(String(target.path || '')) || defaultSubPath(),
       setCfgPath: (p) => {
         target.path = p;

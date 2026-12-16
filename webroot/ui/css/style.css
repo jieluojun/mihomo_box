@@ -5,22 +5,25 @@
 :root {
   --font: system-ui, -apple-system, "MiSans", "MiSans VF", "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
 
-  --accent: #3482FF;
-  --accent-press: #2a6fe0;
-  --accent-soft: rgba(52, 130, 255, .12);
+  /* ===== 设计令牌（对齐新 UI 规范：0A7CFF 主色 / 26px 承载卡 / 三层阴影 / 弹性曲线）=====
+     这些值只在这里定义一次：页面与卡片的圆角、阴影、缓动都取这里，
+     组件里不再散写数字，换皮时改一处即可。 */
+  --accent: #0A7CFF;
+  --accent-press: #0069e0;
+  --accent-soft: rgba(10, 124, 255, .12);
   --green: #30CF8B;
   --green-soft: rgba(48, 207, 139, .14);
   --red: #FF5B54;
   --red-soft: rgba(255, 91, 84, .12);
-  --orange: #FF9F2E;
-  --orange-soft: rgba(255, 159, 46, .15);
+  --orange: #F5A12D;
+  --orange-soft: rgba(245, 161, 45, .15);
   --purple: #8C5CFF;
   --purple-soft: rgba(140, 92, 255, .14);
 
-  --bg: #F5F6FA;
-  --card: #FFFFFF;
+  --bg: #EEEFF3;
+  --card: #FBFAFC;
   --card-2: #FFFFFF;
-  --fill: rgba(118, 118, 128, .12);
+  --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
   --fill-3: rgba(118, 118, 128, .14);
   --text: #1A1A1C;
@@ -28,11 +31,27 @@
   --text-3: #9A9AA0;
   --sep: rgba(0, 0, 0, .07);
   --hairline: rgba(60, 60, 67, .08);
-  --nav-bg: rgba(250, 250, 252, .82);
+  /* 底栏/顶栏实色底（新 UI 的胶囊底栏是实心白，不再用毛玻璃） */
+  --nav: #FFFFFF;
+  --pill: #EAEFF5;
+  --ink: #374151;
+  --nav-bg: #FFFFFF;
   --bar-blur: 22px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 24px -8px rgba(0, 0, 0, .06);
-  --shadow-pop: 0 12px 40px -12px rgba(0, 0, 0, .22);
-  --radius: 22px;
+  /* 三层阴影：0.5px 描边 + 贴地投影 + 远投影（新 UI 的卡片浮起感靠这三层叠出来） */
+  --shadow: 0 0 0 .5px rgba(30, 30, 60, .05), 0 1px 2px rgba(30, 30, 60, .04), 0 5px 16px -7px rgba(30, 30, 60, .16);
+  /* 主页承载卡：内高光 + 内压暗 + 双层外投影（比其它页更「厚」一档） */
+  --shadow-hero: 0 0 0 .5px rgba(25, 32, 56, .065),
+    inset 0 .5px 0 rgba(255, 255, 255, .88),
+    inset 0 -.5px 1.5px rgba(25, 32, 56, .035),
+    0 2px 6px -1px rgba(25, 32, 56, .055),
+    0 8px 22px -8px rgba(25, 32, 56, .19);
+  --shadow-card: var(--shadow);
+  --shadow-pop: 0 12px 40px -12px rgba(15, 23, 42, .22), 0 1px 3px rgba(15, 23, 42, .05);
+  --spring: cubic-bezier(.34, 1.45, .64, 1);   /* 回弹：按钮/滑块落位 */
+  --press: cubic-bezier(.22, 1, .36, 1);       /* 按压/进场：起步快收尖 */
+  --liquid: cubic-bezier(.22, 1, .32, 1);      /* 底栏滑块流体位移 */
+  --radius: 26px;
+  --radius-m: 22px;
   --radius-s: 14px;
   --radius-xs: 10px;
   /* 节点卡（zashboard 版式）：卡底 / 悬停底 / 延迟胶囊底 */
@@ -52,7 +71,7 @@ html[data-theme="dark"] {
   --bg: #0C0C0F;
   --card: #1A1A1F;
   --card-2: #232329;
-  --fill: rgba(120, 120, 128, .22);
+  --fill: #26262C;
   --fill-2: rgba(120, 120, 128, .3);
   /* 锚点卡内层（引用清单/行号角标）：深色模式用黑压暗而非灰提亮，避免「偏白」 */
   --fill-3: rgba(0, 0, 0, .28);
@@ -61,12 +80,22 @@ html[data-theme="dark"] {
   --text-3: #6A6A72;
   --sep: rgba(255, 255, 255, .08);
   --hairline: rgba(255, 255, 255, .08);
-  --nav-bg: rgba(18, 18, 22, .78);
+  --nav: #1C1C22;
+  --pill: #2B2D38;
+  --ink: #B4B6C0;
+  --nav-bg: #1C1C22;
+  --accent-soft: rgba(10, 124, 255, .22);
   --node-bg: #26262C;
   --node-bg-hover: #303038;
   --card-hover: #21212A;
   --nav-solid: #111114;
   --node-tag-bg: #16161A;
+  --shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 5px 16px -7px rgba(0, 0, 0, .6);
+  --shadow-hero: 0 0 0 .5px rgba(255, 255, 255, .075),
+    inset 0 .5px 0 rgba(255, 255, 255, .06),
+    inset 0 -.5px 1.5px rgba(0, 0, 0, .38),
+    0 3px 10px -2px rgba(0, 0, 0, .48),
+    0 10px 26px -8px rgba(0, 0, 0, .74);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 28px -10px rgba(0, 0, 0, .5);
   --shadow-pop: 0 12px 40px -8px rgba(0, 0, 0, .6);
   color-scheme: dark;
@@ -89,46 +118,63 @@ body {
   user-select: none;
 }
 
-#app { max-width: 720px; margin: 0 auto; min-height: 100dvh; }
+#app { max-width: 560px; margin: 0 auto; min-height: 100dvh; }
 
 /* ---------- 顶部标题栏 ----------
-   两行结构：第一行 = 返回键 + 页标题 + 各按钮；第二行 = 副标题横贯整条栏
-   （延伸到右侧按钮下面），长文案不在标题窄列里折行。 */
+   新 UI 版式：大标题（30px/800）压在左，右侧一排圆形悬浮按钮（38px，独立白卡阴影）；
+   副标题作为标题下的一行小字（13px），不再单独占一行横条；返回键在最左侧同规格圆形。
+   整条栏是滚动内容的底层（不做毛玻璃），滚动时内容从它下面过——与示范站一致。 */
 .appbar {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
-  padding: calc(env(safe-area-inset-top, 0px) + 11px) 20px 11px;
-  background: var(--nav-bg);
-  backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  border-bottom: .5px solid var(--hairline);
+  padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
+  background: var(--bg);
 }
-/* 第一行：顶对齐 + h1 行高与按钮同高（38px），标题与右侧按钮同一条中线 */
-.appbar-row { display: flex; align-items: flex-start; gap: 10px; }
+.appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
-/* line-height 38px = .icon-btn 高度：标题文字与右侧圆形按钮垂直居中对齐 */
-.appbar h1 { font-size: 26px; font-weight: 800; letter-spacing: .2px; line-height: 38px; }
-/* 第二行：副标题 + 代理页专用按钮（靠右，正对第一行全局按钮下方）。
-   min-height 30px 让这一行在各页恒定（代理页放 30px 按钮不撑高、其它页不塌），
-   切页时导航栏高度不跳。 */
-.appbar-sub { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-height: 30px; }
-.appbar .subtitle { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--text-3); }
+.appbar h1 {
+  font-size: 30px; font-weight: 800; letter-spacing: .2px; line-height: 1.15;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 副标题：紧贴标题下方的小字，读作同一块标题区（示范站的 <h1><small> 结构） */
+.appbar-sub { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-height: 0; }
+/* 代理页三键已挪进第一行，第二行现在只有副标题：副标题为空就整行收起，
+   所有页面的导航栏因此都是「一行大标题（+副标题）」的同一种高度。
+   （:has 的旧条件里那个 .appbar-slot 已不在这一层，去掉以免误导。） */
+.appbar-sub:has(> .subtitle:empty) { display: none; }
+.appbar .subtitle { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
 .appbar .subtitle:empty { display: none; }
+/* 圆形悬浮按钮：白卡底 + 独立阴影（示范站 .ib）。按压缩到 86% 回弹，比原来的透明度变化更有触感。 */
 .icon-btn, .back-btn {
   width: 38px; height: 38px; flex: none;
   display: grid; place-items: center;
   border: none; border-radius: 50%;
-  background: var(--fill); color: var(--text);
-  transition: transform .12s, opacity .12s;
+  background: var(--card); color: var(--text);
+  box-shadow: var(--shadow);
+  transition: transform .3s var(--spring), background .2s;
 }
-.icon-btn:active, .back-btn:active { opacity: .6; transform: scale(.94); }
-.icon-btn svg, .back-btn svg { width: 21px; height: 21px; }
-/* 页面专用操作区（当前只有代理页的 ⚡测速所有 / 〰诊断 / ⋯显示选项三枚按钮）：
-   按钮由 page-proxies.js 挂载，showPage 按当前页控制 hidden。30px 紧凑圆钮
-   （与页面内原样式一致）。现在排在第二行副标题右侧（第一行全局按钮正下方），
-   在 .appbar-sub 里垂直居中，与副标题文字同一行对齐。 */
-.appbar-slot { display: flex; align-items: center; gap: 6px; flex: none; }
-.appbar-slot .btn.circle, .appbar-slot .proxy-menu-btn { flex: none; }
+.icon-btn:active, .back-btn:active { transform: scale(.86); }
+.icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
+/* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
+   由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
+#themeBtn { position: relative; }
+#themeBtn svg { position: absolute; transition: opacity .3s ease, transform .45s var(--spring); }
+#modSettingsBtn.gear-spin svg { animation: settings-gear-spin .65s var(--spring) both; }
+@keyframes settings-gear-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion:reduce){#modSettingsBtn.gear-spin svg{animation:none}}
+#themeBtn .i-sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
+html[data-theme="dark"] #themeBtn .i-sun { opacity: 1; transform: rotate(0deg) scale(1); }
+html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+
+/* 页面专用操作区（代理页的 ⚡测速所有 / 〰诊断 / ⋯显示选项三枚按钮）：
+   按钮由 page-proxies.js 挂载，showPage 按当前页控制 hidden；排在副标题右侧。 */
+/* 代理页三键（⚡测速 / 〰诊断 / ⋯选项）现在排在全局三键左侧、同一行，
+   统一用 .icon-btn（38px 白卡 + 阴影），尺寸与外观与旁边三枚完全一致。
+   原先这里是 30px 的 .btn.circle（灰底 --fill），比全局键小一圈、也没有阴影，
+   在导航栏里看着像「缩略版」，而且它们单独占第二行把导航栏撑高了。 */
+.appbar-slot { display: flex; align-items: center; gap: 8px; flex: none; }
+.appbar-slot > * { flex: none; }
+.appbar-slot:empty { display: none; }
 
 /* ---------- 页面 ---------- */
 /* 切页时不让「文档宽度」变宽：在 #pages 上横向裁剪。
@@ -145,7 +191,7 @@ body {
 /* contain 只留 style：layout containment 会把 .page 变成 fixed 后代的包含块，
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
-.page { padding: 10px 16px calc(env(safe-area-inset-bottom, 0px) + 96px); contain: style; }
+.page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -159,52 +205,89 @@ body {
 }
 @keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* ---------- 底部导航 ---------- */
+/* ---------- 底部导航：胶囊 + 流体滑块 ----------
+   一颗离屏滑块（#ind）垫在四个 tab 之下：换页时用 --liquid 曲线滑到新格（比 CSS 过渡更「跟手」），
+   按下时先「充气」再回弹（app.js 的 tickInflate），松手落位时带一点过冲。底栏本身在按压期间
+   会整体放大 2.4%/3.6%——这是示范站最明显的触感来源。 */
 .tabbar {
-  position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  transform: translateX(-50%) scale(1);
   z-index: 90;
-  display: flex; gap: 2px;
-  width: min(100% - 24px, 560px);
+  display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
+  width: min(100% - 24px, 540px); height: 68px;
   padding: 6px;
-  border-radius: 26px;
-  background: var(--nav-bg);
-  backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
-  box-shadow: var(--shadow-pop);
-  border: .5px solid var(--hairline);
+  border-radius: 9999px;
+  background: var(--nav);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
+  transition: transform .48s var(--spring), box-shadow .4s ease;
+  will-change: transform;
+}
+.tabbar.dock-press {
+  transform: translateX(-50%) scale(1.024, 1.036);
+  box-shadow: 0 12px 34px rgba(15, 23, 42, .15), 0 2px 6px rgba(15, 23, 42, .07);
+}
+html[data-theme="dark"] .tabbar {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .07);
+}
+html[data-theme="dark"] .tabbar.dock-press {
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .65), 0 0 0 .5px rgba(255, 255, 255, .08);
+}
+/* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
+.ind {
+  /* Selection background now belongs to the active tab itself; retain the legacy
+     node harmlessly so older markup/scripts cannot create a second, drifting pill. */
+  display: none;
 }
 .tab {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 7px 0 6px;
-  border: none; background: transparent; color: var(--text-3);
-  font-size: 10.5px; font-weight: 600; border-radius: 20px;
-  transition: color .12s;
-  font-family: var(--font);
+  position: relative; z-index: 2; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: none; border-radius: 9999px;
+  color: var(--ink); font-family: var(--font);
+  transition: color .34s ease;
   touch-action: manipulation;
 }
-.tab svg { width: 23px; height: 23px; }
-.tab span { display: block; line-height: 1.35; font-size: 10.5px; }
-.tab.active { color: var(--accent); background: var(--accent-soft); }
-/* 按压态仅未选中项生效，避免选中项在切换时先闪灰再回蓝 */
-.tab:not(.active):active { background: var(--fill); }
+.tab .ct {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: transform .45s var(--spring); will-change: transform;
+}
+.tab.press .ct { transition: none; }
+.tab svg { width: 24px; height: 24px; }
+.tab span { display: block; font-size: 11.5px; line-height: 1.15; font-weight: 500; }
+.tab.active, .tab.on {
+  color: var(--accent);
+  background: var(--pill);
+  transition: color .34s ease, background-color .34s ease;
+}
+.tab.active span, .tab.on span { font-weight: 700; }
 
-/* ---------- 卡片 ---------- */
+/* ---------- 全站统一卡片 ----------
+   所有页面共用主页承载卡的圆角、底色与三层阴影，保证视觉质感一致。 */
 .card {
   background: var(--card);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
-  padding: 16px;
-  margin-bottom: 14px;
+  box-shadow: var(--shadow-hero);
+  padding: 14px 16px;
+  margin-bottom: 11px;
   overflow: hidden;
 }
 .card.tight { padding: 0; }
+/* Resource cards keep their containers, using the pre-hero standard card depth. */
+.core-management-section {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--sep);
+  border-radius: var(--radius);
+  background: transparent;
+}
+.core-management-section:last-child { margin-bottom: 0; }
+/* 高度标准化的「承载卡」：内容垂直居中，整行卡片高度一致（示范站 .std-h） */
+.card.std-h { min-height: 110px; display: flex; flex-direction: column; justify-content: center; }
 
 .group-title {
   font-size: 13px; font-weight: 700; color: var(--text-3);
-  margin: 18px 6px 8px; letter-spacing: .3px;
+  margin: 16px 8px 8px; letter-spacing: .2px;
 }
-.group-title:first-child { margin-top: 6px; }
+.group-title:first-child { margin-top: 2px; }
 
 /* 卡片内列表行 */
 .rows { list-style: none; }
@@ -226,50 +309,6 @@ body {
 .rows .chev { color: var(--text-3); flex: none; }
 .rows .chev svg { width: 18px; height: 18px; display: block; }
 
-/* ---------- 配置中心：入口栅格 ----------
-   6 列基准栅格：两列并排的格子各占 3 列，三列并排的各占 2 列，整行占 6 列。
-   这样一个栅格就能同时排 2 格 / 3 格 / 1 格的行，列与列之间始终对得齐。
-   外观与代理页的代理组卡片同款：一格一张卡片（卡片底 + 22px 圆角 + 卡片阴影），
-   格子之间露出页面底色（间距与 .proxy-groups 的 12px 一致）；
-   格子里是标题 + 副标题，不放右侧箭头（整格可点）。 */
-.rows.config-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-.rows.config-grid > li {
-  border-bottom: none;                 /* 栅格里没有分隔线，靠间距分格 */
-  background: var(--card);
-  border-radius: var(--radius);        /* 与 .card / 代理组卡片一致 */
-  box-shadow: var(--shadow-card);
-  /* 左右内边距一致：卡片里只有文字，右边不再为箭头留位置。
-     数值对齐 .proxy-group-head（代理组卡片的头部内边距）。 */
-  padding: 14px 16px;
-  min-width: 0;
-}
-/* 按压反馈与代理页节点卡一致：缩放而不是换底色 */
-.rows.config-grid > li:active { transform: scale(.985); }
-.rows.config-grid > li.span-3 { grid-column: span 3; }
-.rows.config-grid > li.span-2 { grid-column: span 2; padding: 12px 13px; }
-.rows.config-grid > li.span-6 { grid-column: span 6; }
-/* 字号对齐代理页卡片：标题 16px/750（同 .proxy-group-name），
-   副标题 12.5px、--text-2（同 .proxy-group-now） */
-.rows.config-grid .li-title { font-size: 16px; font-weight: 750; }
-.rows.config-grid .li-sub { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
-/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
-.rows.config-grid > li.span-2 .li-title { font-size: 14.5px; }
-.rows.config-grid > li.span-2 .li-sub { font-size: 11.5px; }
-.rows.config-grid > li.span-3 .li-title { font-size: 15px; }
-/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（样式见下面的
-   长文本横向滚动一节），没溢出则保持省略号，格子不会因为换行而变高。 */
-/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
-@media (max-width: 340px) {
-  .rows.config-grid { grid-template-columns: minmax(0, 1fr); }
-  .rows.config-grid > li.span-3,
-  .rows.config-grid > li.span-2,
-  .rows.config-grid > li.span-6 { grid-column: auto; }
-}
-
 /* ---------- 长文本横向滚动（.marquee + 内层 .marquee-text） ----------
    用于列表里放不下的标题 / 副标题：默认仍是省略号，只有 JS 量出真的溢出
    （挂上 is-overflow 并给出 --marquee-shift / --marquee-dur）才开始来回滚。
@@ -286,7 +325,7 @@ body {
 .marquee.is-overflow .marquee-text {
   /* 末尾留白由 JS 算进 --marquee-shift（溢出宽度 + 10px），这里不再补 padding：
      补了会进 scrollWidth，又反过来影响下一轮的位移量，两边算的就不是同一个数了。 */
-  animation: marquee-shift var(--marquee-dur, 6s) ease-in-out .6s infinite alternate;
+  animation: marquee-shift var(--marquee-dur, 6s) ease-in-out var(--marquee-delay, .6s) infinite alternate;
   will-change: transform;
 }
 @keyframes marquee-shift {
@@ -308,6 +347,7 @@ body {
 .f-row:last-child { border-bottom: none; }
 .f-row .f-label { flex: 1 1 40%; min-width: 0; font-weight: 550; }
 .f-row .f-desc { font-size: 12px; color: var(--text-3); margin-top: 2px; font-weight: 400; }
+.mod-settings-apn-status { min-height: 2.8em; }
 .f-row .f-ctl { flex: 1 1 auto; min-width: 0; max-width: 58%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .f-row .f-ctl > * { min-width: 0; max-width: 100%; }
 .chips { max-width: 100%; }
@@ -320,7 +360,7 @@ body {
 .f-row:has(.switch) { align-items: center; }
 .f-row:has(.switch) > .f-label { padding-top: 0; }
 
-input[type="text"], input[type="number"], input[type="password"], textarea, select {
+input[type="text"], input[type="url"], input[type="number"], input[type="password"], textarea, select {
   font-family: var(--font); font-size: 14.5px; color: var(--text);
   background: var(--fill); border: none; outline: none;
   border-radius: var(--radius-xs);
@@ -367,20 +407,50 @@ select { padding-right: 26px; appearance: none;
 .switch input:checked + .tr { background: var(--accent); }
 .switch input:checked + .tr + .th { transform: translateX(19px); }
 
-/* Segmented — MIUI 风格 */
+/* ---------- 分段控件：弹性滑块 ----------
+   每个按钮是等宽的透明药丸，选中态由底下那枚 <i> 滑过去表示——按钮本身不改底色，
+   所以滑块移动期间文字不会被自己的背景截断。滑块几何由 JS（segSync）按 offsetWidth /
+   offsetLeft 写入：宽度自适应不同文案（「规则 / 全局 / 直连」与「TUN / eBPF / Tproxy」宽度不同），
+   首次量不到宽度时保持隐藏，量到后才 .ready 淡入（避免从左端滑到位的假动画）。 */
 .seg {
-  display: inline-flex; gap: 2px; background: var(--fill);
-  border-radius: 999px; padding: 3px;
+  position: relative; display: inline-flex; gap: 6px; flex: 1;
+  min-width: 0; border-radius: 999px;
 }
+/* 控件内部自带 <i> 时（新规格）由它当滑块；老调用点没有 <i> 则退回旧观感 */
+.seg > i {
+  position: absolute; top: 0; bottom: 0; left: 0;
+  border-radius: 999px; background: var(--accent);
+  opacity: 0; transform: translateX(0);
+  transition: transform .5s var(--spring), width .3s, opacity .2s;
+  pointer-events: none;
+}
+.seg.ready > i { opacity: 1; }
 .seg button {
-  border: none; background: transparent; font-family: var(--font);
-  font-size: 13.5px; font-weight: 600; color: var(--text-2);
-  padding: 6px 14px; border-radius: 999px; transition: all .2s;
-  white-space: nowrap;
+  position: relative; z-index: 1; flex: 1; min-width: 0;
+  border: none; background: var(--fill); font-family: var(--font);
+  font-size: 14px; font-weight: 650; color: var(--text);
+  padding: 8px 12px; border-radius: 999px;
+  transition: color .25s, background .25s;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  touch-action: manipulation;
 }
-.seg button.on { background: var(--card-2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+/* 有滑块的控件：按钮底色全程保持 --fill，选中只改文字色（滑块走到它底下） */
+.seg.has-ind button { background: var(--fill); }
+.seg.has-ind button.on { background: transparent; color: #fff; }
+/* 无滑块（老调用点 / 只读展示）：选中按钮自己染色。
+   ★ 必须用 accent 蓝，不能用 --card-2：深色主题下 --card-2(#232329) 比未选中的
+   --fill(#26262C) 还深一档，选中反而更「凹」，肉眼等于没有选中态 —— 主页
+   「接管方式」那一行就是这么变成三个灰块的。改用与滑块同源的 accent 底色 +
+   白字，和右边「运行模式」的选中样式保持同一套语言。 */
+.seg:not(.has-ind) button.on {
+  background: var(--accent); color: #fff; font-weight: 700;
+  box-shadow: 0 2px 8px rgba(10, 124, 255, .32);
+}
 /* 未运行 / 本卡切换在途：真正禁用（点不动）时必须看得出来，否则就是「点了没反应」 */
 .seg button:disabled { opacity: .45; }
+/* 锚点编辑弹层的「可视化 / 文本」文案不能被通用分段控件省略。 */
+.seg.anchor-mode-seg { flex: 0 0 auto; width: max-content; }
+.seg.anchor-mode-seg button { flex: 0 0 auto; min-width: 78px; overflow: visible; text-overflow: clip; }
 /* 其它操作在途（保存/重启）：只弱化，不禁用——点击会弹出具体原因 */
 .seg button.busy-blocked { opacity: .6; }
 
@@ -443,75 +513,489 @@ select { padding-right: 26px; appearance: none;
 }
 .dot.off { background: var(--red); box-shadow: 0 0 0 4px var(--red-soft); }
 
-/* ---------- 仪表盘专用 ---------- */
-.hero { text-align: left; }
-.hero .ht { display: flex; align-items: center; gap: 10px; }
-.hero h2 { font-size: 21px; font-weight: 800; }
-.hero .hsub { font-size: 12.5px; color: var(--text-3); margin-top: 4px; font-family: ui-monospace, monospace; }
-.hero-heading { min-width: 0; }
-.hero-status-line { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; min-width: 0; }
-.hero-status-label { font-size: 20px; font-weight: 800; line-height: 1.4; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
-.hero-status-line .dot { flex: none; }
-/* 徽标宽度随内容自适应并可收缩：系统字体调大时 PID / CPU / MEM 仍保持同一行，内存占用不再被挤到下一行 */
-.hero-status-line .badge {
-  flex: 0 1 auto; min-width: 0; max-width: max-content;
-  justify-content: center; padding-left: 6px; padding-right: 6px;
+/* ============================================================
+ * 主页（新 UI 版式）
+ * ------------------------------------------------------------
+ * 结构：#hero 状态卡（波浪流背景 + 状态胶囊 + 圆形总开关 + 三枚 chips）
+ *       → 出口 IP 卡（.lead 版式）
+ *       → 实时流量卡（.lead 版式 + sparkline）
+ *       → 模式卡（两行 .mr：运行模式 / 接管方式）
+ *       → 快捷操作卡（.qa 四键）
+ *       → 日志卡
+ * 这里只定义版式；颜色全部取令牌，深浅色自动跟随。
+ * ============================================================ */
+
+/* ---------- #hero：状态卡 ---------- */
+#hero { position: relative; overflow: hidden; }
+/* 波浪流：贴右侧 34% 宽的一条竖向渐变带，左侧用遮罩淡出，读作「背景纹理」而非图形。
+   内层 <g> 做水平循环平移（diagFlow），两条 track 速度不同 → 交错的水流感。
+   纯 SVG transform 动画走合成层，不触发重排；内核停止时整条降到 .45 透明度。 */
+.hero-stream {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 34%;
+  pointer-events: none; z-index: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.42) 34%, #000 78%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.42) 34%, #000 78%);
+  transition: opacity .5s ease;
+}
+#hero.off .hero-stream { opacity: .45; }
+#hero.stopped .hero-stream { opacity: .35; }
+.hero-stream svg { position: absolute; inset: -25%; width: 150%; height: 150%; transform: rotate(-28deg); }
+.stream-track { animation: diagFlow 7.5s linear infinite; }
+.stream-track.slow { animation: diagFlow 11.5s linear infinite; }
+@keyframes diagFlow { from { transform: translateX(0); } to { transform: translateX(-120px); } }
+@media (prefers-reduced-motion: reduce) {
+  .stream-track, .stream-track.slow { animation: none; }
+}
+/* 内容层必须压在波浪之上 */
+#hero .hero-top, #hero .chips { position: relative; z-index: 1; }
+
+.hero-top { display: flex; align-items: center; gap: 12px; }
+.hero-info { flex: 1; min-width: 0; }
+
+.appbar .subtitle-core-version {
+  display: inline; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: inherit; font: inherit; line-height: inherit;
+  vertical-align: baseline; cursor: pointer; -webkit-appearance: none; appearance: none;
+}
+.appbar .subtitle-core-version:active { background: transparent; color: inherit; }
+
+/* 状态胶囊：运行中=绿底，已停止/启动中=灰底（由 .off 切换）。
+   小圆点 + 文字，比原来「20px 粗体状态字」轻一档，把视觉重心让给圆形总开关。 */
+.st-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 8px; border-radius: 999px;
+  background: rgba(48, 207, 139, .15); color: #0f8a48;
+  transition: background .35s, color .35s;
+}
+html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6ee09a; }
+.st-pill.off { background: var(--fill); color: var(--text-3); }
+.st-pill b { font-size: 13.5px; font-weight: 750; line-height: 1.2; }
+.st-pill .dot { width: 7px; height: 7px; }
+.st-pill.off .dot { background: var(--text-3); }
+
+/* 资源徽章行（PID / CPU / MEM）：与状态胶囊同一行，小号浅蓝胶囊 */
+.bds { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-top: 8px; }
+.bd {
+  display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 100%;
+  box-sizing: border-box; height: 22px; overflow: hidden;
+  font-size: 11.5px; font-weight: 700; line-height: 1; padding: 0 9px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.bd-text { display: inline-block; width: max-content; white-space: nowrap; }
+.bd.is-overflow .bd-text {
+  padding-right: 10px;
+  animation: resource-badge-marquee 5s ease-in-out var(--badge-delay, 700ms) infinite alternate;
+  will-change: transform;
+}
+@keyframes resource-badge-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(var(--badge-shift) * -1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bd.is-overflow .bd-text { animation: none; }
+}
+
+/* 圆形总开关（液体波）：静止=实心圆，开启=波浪形并持续旋转；按压回弹到 88% */
+.blob-sw {
+  position: relative; width: 54px; height: 54px; flex: none;
+  display: grid; place-items: center; cursor: pointer;
+  border: none; background: none; padding: 0;
+  transition: transform .45s var(--spring);
+}
+.blob-sw:active { transform: scale(.88); }
+.blob-sw .shape-box { position: absolute; inset: 0; display: grid; place-items: center; }
+.blob-sw svg.bg-svg {
+  width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 3px 8px rgba(10, 124, 255, .22));
+  transition: filter .35s;
+}
+.blob-sw.on svg.bg-svg { filter: drop-shadow(0 4px 10px rgba(10, 124, 255, .28)); }
+.blob-sw .wave-path, .blob-sw .circle-path {
+  fill: var(--accent); transform-origin: 50px 50px;
+}
+.blob-sw .wave-path { opacity: 0; transform: scale(.82); transition: opacity .35s ease, transform .5s var(--spring); }
+.blob-sw .circle-path { opacity: 1; transform: scale(1); transition: opacity .35s ease, transform .45s var(--spring), fill .3s; }
+.blob-sw.on .wave-path { opacity: 1; transform: scale(1); animation: liquidSpin 14s linear infinite; }
+.blob-sw.on .circle-path { opacity: 0; transform: scale(.85); }
+@keyframes liquidSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .blob-sw.on .wave-path { animation: none; }
+}
+/* 内核停止态：圆变灰（保留同样的按压回弹，让人知道还能按） */
+.blob-sw.off .wave-path, .blob-sw.off .circle-path { fill: var(--text-3); }
+.blob-sw .ic {
+  position: relative; z-index: 2; width: 20px; height: 20px;
+  display: grid; place-items: center; color: #fff;
+  transition: color .3s, transform .35s var(--spring);
+  pointer-events: none;
+}
+.blob-sw .ic svg { width: 18px; height: 18px; fill: currentColor; }
+
+/* 主页状态卡的统计行：三格等分，每格「小号标签 + 大号数值」。
+   两个踩过的坑：
+     ① .chips / .chip 这两个类名同时被「列表编辑器」（配置页 DNS 服务器、
+        规则项）使用，语义完全不同（自动换行胶囊 vs 等分栅格）。那套规则定义在
+        后面，不加作用域就会整个盖掉这里 —— 所以下面全部带 #hero 前缀；
+     ② 早期用 flex:1 1 0 + 固定 padding，三格平分后内宽只剩 ~69px：
+        「运行时长」折成两行、00:00:00 / 7890 被截成 00:00:… / 78…。
+        现在等分栅格 + 紧凑内边距（内宽 75px），字号 15px / 字距 -.2px，
+        00:00:00 实测约 72px，余量稳当；仍保留 ellipsis 作极端窄屏兜底。 */
+#hero .chips {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin-top: 11px; padding: 0;
+}
+#hero .chip {
+  min-width: 0; overflow: hidden;
+  background: var(--fill); border-radius: 17px; padding: 7px 9px;
+  display: block; font-weight: inherit; font-size: inherit; text-align: center;
   white-space: nowrap;
 }
-.hero .hsub.hero-version {
-  display: block; width: fit-content; max-width: 100%; min-width: 0;
-  padding: 0; border: 0; background: none; text-align: left; line-height: 1.6;
-  /* 内核版本按可用宽度自适应：始终单行，窄屏略缩小字号，过长时省略，点按仍看完整版本 */
-  font-size: clamp(11px, 3.3vw, 12.5px);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
-  cursor: pointer;
+#hero .chip .k {
+  font-size: 11px; color: var(--text-3); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.hero .hero-version:disabled { opacity: 1; cursor: default; }
-.hero .hero-version:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-
-.stats { display: flex; gap: 8px; margin-top: 14px; }
-.stat {
-  flex: 1; background: var(--fill); border-radius: var(--radius-s);
-  padding: 10px 12px;
+#hero .chip .v {
+  font-size: 15px; font-weight: 750; letter-spacing: -.2px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* 总开关卡片：三项统计的名称与数值水平居中。 */
-.hero .stats .stat { text-align: center; }
-/* 运行时长格自适应：三格保持单行，运行时长按内容多分宽度，数值字号随窄屏略收紧，
-   系统字体调大时 01:16:06 不再从中间断成两行。 */
-.hero .stats { flex-wrap: nowrap; }
-.hero .stats .stat { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
-.hero .stats .stat-uptime { flex-grow: 1.45; }
-.hero .stats .k, .hero .stats .v { white-space: nowrap; word-break: normal; overflow-wrap: normal; }
-.hero .stats .stat-uptime .v {
-  font-size: clamp(13px, 3.9vw, 15px);
-  letter-spacing: -.2px; font-variant-numeric: tabular-nums;
+#hero .chip .v:empty::after { content: '—'; color: var(--text-3); }
+/* 表单里的 .chip 把内层 span 设成可换行（DNS 长地址要完整显示），
+   主页统计格里没有 span、也不该受这条影响——这里显式收回，只作用在 #hero 内。 */
+#hero .chip span { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+/* 极窄屏（小屏手机横屏/分屏）：三格挤在一行必然截断，改成两行排布，
+   每格仍有 ~140px 内宽，数值完整可读。 */
+@media (max-width: 320px) {
+  #hero .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.stat .k { font-size: 11px; color: var(--text-3); font-weight: 600; }
-.stat .v { font-size: 15px; font-weight: 750; margin-top: 2px; word-break: break-all; }
 
-.big-toggle {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-top: 16px;
+/* ---------- .lead：出口 IP / 实时流量卡的内容布局 ---------- */
+.lead { display: flex; gap: 13px; align-items: center; width: 100%; }
+.li {
+  width: 44px; height: 44px; border-radius: 15px;
+  display: grid; place-items: center; color: #fff; flex: none;
 }
-.big-toggle .lbl { font-size: 16.5px; font-weight: 700; }
+.li.red { background: var(--red); }
+.li.orange { background: var(--orange); }
+.li.blue { background: var(--accent); }
+.li.green { background: var(--green); }
+.li.gray { background: var(--text-3); }
+.li svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lead .m { flex: 1; min-width: 0; }
+.lead .k { font-size: 12.5px; color: var(--text-2); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lead .ip {
+  font-size: 22px; font-weight: 800; letter-spacing: .2px; line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lead .ip.pending { color: var(--text-3); font-size: 17px; }
+.tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.traffic-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.traffic-title-row > .k { min-width: 0; margin: 0; }
+.traffic-connections { flex: none; margin: 0; border: 0; cursor: pointer; font: inherit; }
+.traffic-connections:active { color: var(--accent); }
+.dashboard-connection-list { display:flex; flex-direction:column; min-height:0; }
+.dashboard-connections-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.dashboard-connection-search-btn { flex:none; }
+.zconn-controls { display:flex; flex-direction:column; gap:8px; margin:0 0 10px; padding:0 0 10px; border-bottom:1px solid var(--sep); }
+.zconn-tabs { position:relative; display:inline-flex; align-self:flex-start; gap:3px; padding:3px; border-radius:12px; background:var(--fill); }
+.zconn-tab { min-width:76px; padding:6px 12px; border:0; border-radius:9px; background:transparent; color:var(--text-2); font:inherit; font-size:13px; }
+.zconn-tab.active { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.14); }
+.zconn-tab-menu { position:absolute; z-index:8; margin-top:42px; min-width:150px; padding:4px; border:1px solid var(--sep); border-radius:12px; background:var(--card); box-shadow:var(--shadow-pop); }
+.zconn-tab-menu[hidden] { display:none; }
+.zconn-tab-menu button { display:block; width:100%; padding:9px 12px; border:0; border-radius:8px; background:transparent; color:var(--text); text-align:left; font:inherit; }
+.zconn-tab-menu button:active { background:var(--fill); }
+.zconn-control-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.zconn-select { height:38px; min-width:0; padding:0 10px 0 13px; border:0; border-radius:12px; background:var(--fill); color:var(--text); font:600 13.5px var(--font); }
+.zconn-select .sv { flex:1; min-width:0; text-align:left; }
+.zconn-control-row > .zconn-select:first-child { flex:1; }
+.zconn-select.zconn-inbound { flex:0 0 34%; }
+/* 来源筛选与搜索：筛选框占用与上一行排序字段相同的宽度；搜索框使用剩余空间。 */
+.zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex:0 0 calc(100% - 220px); }
+.zconn-icon-btn { width:38px; height:38px; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:var(--fill); color:var(--text); }
+.zconn-icon-btn:active, .zconn-icon-btn.selected { color:var(--accent); background:var(--accent-soft); }
+.zconn-icon-btn.danger:active { color:var(--red); }
+.zconn-search-box { position:relative; flex:1; min-width:0; display:flex; align-items:center; height:38px; border:1px solid var(--sep); border-radius:10px; background:var(--fill); }
+.zconn-search { width:100%; min-width:0; height:100%; padding:0 30px 0 34px; border:0!important; outline:0!important; background:transparent!important; color:var(--text); font:inherit; font-size:13px; box-shadow:none!important; }
+.zconn-search.invalid { box-shadow:inset 0 0 0 1px var(--red)!important; }
+.zconn-search-icon { position:absolute; left:9px; top:50%; display:flex; transform:translateY(-50%); opacity:.55; pointer-events:none; }
+.zconn-search-icon svg { width:15px; height:15px; }
+.zconn-clear { position:absolute; right:5px; top:50%; width:25px; height:25px; transform:translateY(-50%); border:0; border-radius:50%; background:transparent; color:var(--text-3); font-size:19px; }
+.zconn-rows { display:flex; flex-direction:column; gap:8px; }
+.zconn-count { padding:0 2px 2px; color:var(--text-3); font-size:12px; }
+.zconn-card { min-width:0; display:flex; flex-direction:column; gap:5px; padding:12px; border-radius:16px; background:var(--fill); color:var(--text-2); font-size:13px; }
+.zconn-card[hidden] { display:none; }
+.zconn-card.is-closed { opacity:.58; }
+.zconn-hide-details .zconn-card-meta { display:none; }
+.zconn-group { display:flex; align-items:center; justify-content:space-between; width:100%; margin:2px 0; padding:8px 10px; border:0; border-radius:9px; background:var(--fill); color:var(--text-2); text-align:left; font-size:12px; }
+.zconn-group strong { display:block; color:var(--text); font-size:13px; font-weight:600; }
+.zconn-group-count { padding:2px 8px; border-radius:999px; background:var(--card); color:var(--text-2); }
+.zconn-settings-select { width:100%; justify-content:space-between; }
+.zconn-settings .f-row { align-items:center; }
+.zconn-settings .zconn-hide-regex { width:100%; }
+.zconn-detail-tabs { display:flex; gap:8px; padding:0 0 10px; }
+.zconn-detail-tabs button { flex:1; padding:8px; border:0; border-radius:9px; background:var(--fill); color:var(--text-2); }
+.zconn-detail-tabs button.active { background:var(--accent-soft); color:var(--accent); }
+.zconn-detail-grid { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 12px; }
+.zconn-detail-row { display:contents; }
+.zconn-detail-row > span { color:var(--text-3); }
+.zconn-detail-row > strong { min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:500; }
+.zconn-raw { max-height:55vh; overflow:auto; padding:12px; border-radius:10px; background:var(--fill); color:var(--text); font:12px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.zconn-detail-flow { display:grid; gap:8px; padding:12px; border-radius:10px; background:var(--fill); color:var(--text-2); font-size:13px; }
+.zconn-detail-proxies { display:flex; flex-direction:column; gap:8px; }
+.zconn-detail-proxy { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; background:var(--fill); color:var(--text); }
+.zconn-detail-proxy > span { width:22px; height:22px; display:grid; place-items:center; border-radius:50%; background:var(--accent-soft); color:var(--accent); font-size:12px; }
+.zconn-detail-proxy > strong { font-size:13px; font-weight:600; }
+.zconn-card-head, .zconn-card-sub, .zconn-route-line { min-width:0; display:flex; align-items:center; gap:8px; }
+.zconn-card-head { justify-content:space-between; color:var(--text); font-size:14px; }
+.zconn-card-head strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
+.zconn-card-head time { flex:none; color:var(--text-3); font-size:12px; white-space:nowrap; }
+.zconn-card-sub { justify-content:space-between; color:var(--text-2); font-size:13px; }
+.zconn-bytes { display:flex; gap:10px; flex:none; color:var(--text-2); font-size:12px; white-space:nowrap; }
+.zconn-bytes > span { display:inline-flex; align-items:center; gap:3px; }
+.zconn-bytes svg { width:14px; height:14px; }
+.zconn-bytes .down svg { color:var(--green); }
+.zconn-bytes .up svg { color:var(--accent); }
+.zconn-route-line { min-height:28px; }
+.zconn-chain { flex:1; min-width:0; overflow:hidden; color:var(--text-2); text-overflow:ellipsis; white-space:nowrap; }
+.zconn-speed { flex:none; color:var(--green); font-size:11px; white-space:nowrap; }
+.zconn-close { width:30px; height:30px; flex:none; display:grid; place-items:center; border:0; border-radius:50%; background:var(--bg); color:var(--text); }
+.zconn-close svg { width:18px; height:18px; }
+.zconn-close:active { color:var(--red); }
+.zconn-card-meta { min-width:0; overflow:hidden; color:var(--text-2); text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+.zconn-hide-details .zconn-card-meta { display:none; }
+@media (max-width:430px) {
+  .zconn-control-row { gap:5px; }
+  .zconn-icon-btn { width:34px; height:34px; }
+  .zconn-select { height:36px; }
+  .zconn-select.zconn-inbound { flex-basis:31%; }
+  .zconn-controls > .zconn-control-row:last-child > .zconn-select.zconn-inbound { flex-basis:calc(100% - 195px); }
+  .zconn-search-box { height:36px; }
+  .zconn-card { padding:10px; }
+  .zconn-bytes { gap:6px; font-size:11px; }
+}
 
-.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7.5px 0; border-bottom: .5px solid var(--sep); font-size: 13.5px; }
-.kv:last-child { border-bottom: none; }
-.kv .k { color: var(--text-3); flex: none; }
-.kv .v { text-align: right; word-break: break-all; font-family: ui-monospace, monospace; font-size: 12.5px; }
-
-.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
-/* 强制保持两列：窄屏下 .btn-grid 会被媒体查询降级为单列，
-   但「快捷操作」这种按钮文案短、成对使用的场景，2×2 更符合预期。 */
-.btn-grid.keep2 { grid-template-columns: 1fr 1fr; }
-/* 快捷操作卡仅有按钮网格，无需预留标题间距。 */
-#page-dashboard .card > .btn-grid.keep2 { margin-top: 0; }
-.btn-grid.keep2 .btn {
-  padding-left: 6px; padding-right: 6px;   /* 两列时收窄内边距，避免长文案换行 */
-  font-size: 13px;
+.tag {
+  font-size: 11.5px; font-weight: 650; color: var(--text-2);
+  background: var(--fill); padding: 3px 10px; border-radius: 999px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+/* 绿色小徽标（出口 IP 的实测延迟） */
+.ms {
+  font-size: 11.5px; font-weight: 700; color: #0a6b2d; background: #d6f0dd;
+  padding: 1.5px 8px; border-radius: 999px; line-height: 1.3;
+}
+html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2); }
+/* 右侧圆形动作钮（刷新出口 IP 等）：转一圈表示已刷新 */
+.rf {
+  width: 30px; height: 30px; flex: none;
+  display: grid; place-items: center;
+  border: none; background: none; padding: 0;
+  color: var(--text-3);
+}
+.rf.spin svg { animation: egress-refresh-spin .75s linear infinite; }
+@keyframes egress-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rf.spin svg { animation-duration: 1.5s; } }
+.rf svg { width: 100%; height: 100%; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rf:active { color: var(--accent); }
+
+/* 出口 IP：国内/国外各两行，操作按钮与国内出口标题同行。 */
+.egress-ip-card .egress-layout { position:relative; display:block; min-height:0; }
+.egress-ip-card .egress-rows { width:100%; min-width:0; display:grid; gap:8px; }
+.egress-ip-card .egress-row { min-width:0; display:grid; gap:2px; }
+.egress-ip-card .egress-ip-line,
+.egress-ip-card .egress-detail-line { min-width:0; display:flex; align-items:baseline; gap:8px; }
+.egress-ip-card .egress-label { flex:none; color:var(--text-2); font-size:15px; font-weight:650; white-space:nowrap; }
+.egress-ip-card .egress-detail { min-width:0; max-width:100%; color:var(--text-2); font-size:13px; font-weight:500; line-height:1.4; overflow-wrap:anywhere; }
+.egress-ip-card .egress-detail.pending { color:var(--text-3); }
+.egress-ip-card .egress-actions { position:absolute; top:0; right:0; display:flex; align-items:center; justify-content:flex-end; gap:10px; min-height:21px; }
+.egress-ip-card .egress-action { width:21px; height:21px; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:6px; background:transparent; color:var(--text-2); cursor:pointer; }
+.egress-ip-card .egress-action svg { width:100%; height:100%; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.egress-ip-card .egress-action:active { color:var(--accent); }
+/* 隐藏 IP 是状态切换而非强调操作：按下期间也保持中性色，不闪蓝。 */
+.egress-ip-card .egress-hide-ip:active { color:var(--text-2); }
+.egress-ip-card .egress-action.rf { width:21px; height:21px; color:var(--text-2); }
+.egress-ip-card .egress-action.rf:active { color:var(--accent); }
+
+/* 实时流量：下载/上传两个数字 + 右侧 sparkline */
+.spd {
+  display: flex; align-items: flex-end; gap: 12px;
+  font-size: 12px; font-weight: 700;
+}
+.spd b { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.spd .dn { color: var(--accent); }
+.spd .sv { flex: 1; height: 36px; min-width: 0; }
+.spd .sv svg { width: 100%; height: 100%; display: block; }
+
+/* ---------- 模式卡：.mr 行（标签 + 分段控件） ---------- */
+.mr { display: flex; align-items: center; gap: 10px; width: 100%; }
+.mr + .mr { margin-top: 9px; }
+.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; }
+
+/* ---------- 快捷操作：四键等分 ---------- */
+.qa { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.qa button {
+  padding: 8px 4px; border-radius: 999px; background: var(--fill);
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  font-family: var(--font); font-size: 14px; font-weight: 650; line-height: 1; color: var(--text);
+  border: none; white-space: nowrap; min-width: 0;
+  transition: transform .3s var(--spring);
+}
+.qa button:active { transform: scale(.93); }
+.qa button[disabled] { opacity: .45; pointer-events: none; }
+.qa button > span { display: inline-flex; align-items: center; line-height: 1; }
+.qa button > .lbl { line-height: 1; }
+.qa svg {
+  display: block; width: 17px; height: 17px; flex: none;
+  stroke: var(--accent); fill: none; stroke-width: 2.1;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.qa button.spin svg { animation: qaSpin .7s ease-in-out; }
+@keyframes qaSpin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+ * 代理页：延迟分布概览卡（#proxies-overview）
+ * ------------------------------------------------------------
+ * 标题行（组名 + 节点数）→ 8px 分段横条 → 图例。四档颜色与节点延迟标签同色，
+ * 一眼看出「这堆节点里好的占多少」。横条按已测速节点为分母，未测速的只列在图例末尾。
+ * ============================================================ */
+#proxies-overview {
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow-hero); padding: 16px 18px; margin-bottom: 11px;
+}
+.po-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.po-title { font-size: 16px; font-weight: 750; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-count { font-size: 12.5px; color: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.po-bar {
+  position: relative; height: 8px; border-radius: 999px;
+  background: var(--fill); overflow: hidden; display: flex; gap: 0;
+}
+.po-bar-seg { height: 100%; border-radius: 999px; transition: width .4s var(--press); }
+.po-bar-seg.g { background: var(--green); }
+.po-bar-seg.o { background: var(--orange); }
+.po-bar-seg.r { background: var(--red); }
+.po-bar-seg.t { background: var(--text-3); }
+.po-legend { display: flex; gap: 12px; margin-top: 9px; flex-wrap: wrap; }
+.po-legend span { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); font-weight: 600; }
+.po-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.po-dot.g { background: var(--green); }
+.po-dot.o { background: var(--orange); }
+.po-dot.r { background: var(--red); }
+.po-dot.t { background: var(--text-3); }
+
+/* ---------- 信息行（.kv）：键左值右，值用等宽字体 ----------
+   工具页折叠卡、面板服务监听地址、关于页链接清单都用它。 */
+.kv {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 7px 0; border-bottom: .5px solid var(--sep); font-size: 13px;
+}
+.kv:last-of-type { border-bottom: 0; }
+.kv .k, .kv > span:first-child { color: var(--text-3); flex: none; }
+.kv .v, .kv > span:last-child {
+  text-align: right; word-break: break-all; min-width: 0;
+  font-family: ui-monospace, Menlo, monospace; font-size: 12.5px;
+}
+
+/* ---------- 折叠卡（.xp）：标题行常驻，展开区高度动画 ----------
+   展开用 grid-template-rows: 0fr → 1fr 驱动（对内容高度无要求，比 max-height 猜值稳），
+   内层必须 overflow:hidden 才裁得干净。箭头 90° 旋转与卡片展开同一节奏。 */
+.xp { cursor: pointer; }
+/* 折叠卡/入口卡也可能是 <button>（键盘可达）：清掉浏览器默认的按钮外观，
+   只保留 .card 提供的底色/圆角/阴影与 .top 的排版。 */
+button.xp, button.card {
+  border: none; background: var(--card); color: var(--text);
+  font-family: var(--font); font-size: inherit; font-weight: inherit;
+  width: 100%; text-align: left;
+  transition: transform .25s var(--press);
+}
+button.xp:active, button.card:active { transform: scale(.985); }
+.xp .top { display: flex; align-items: center; gap: 8px; }
+.xp .top > div { flex: 1; min-width: 0; }
+.xp .tt { font-size: 15.5px; font-weight: 750; }
+.xp .ss { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+
+/* 入口卡（工具页的「内核」）：整张卡是一行「标题 + 摘要 + 右箭头」。
+   卡本身不带 .xp 的折叠体，所以 .top 的 flex 布局要单独给一份，
+   否则标题块与箭头会各占一行、箭头被挤到下面（真机上箭头一度还撑满整卡）。 */
+.card.xp.top {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px;
+}
+.card.xp.top > div { flex: 1; min-width: 0; }
+.card.xp.top .tt { font-size: 16px; font-weight: 750; }
+.card.xp.top .ss {
+  font-size: 12.5px; font-weight: 500; color: var(--text-2);
+  margin-top: 3px; line-height: 1.4;
+  /* 摘要里含内核名 + 版本 + 已安装数，长版本号允许换行，不撑破卡片 */
+  white-space: normal; overflow-wrap: anywhere;
+}
+/* 卡片右下角/右侧的「进入」箭头。必须给出确定尺寸并管住内嵌 svg：
+   早先只有 .rows .chev 与 .xp .chev 两处局部定义，别的卡片（工具页的内核入口卡）
+   里 <span class="chev"> 等于毫无样式，里面的 svg 直接按 viewBox 撑满整张卡 ——
+   真机上就是一张卡里出现一个占满宽高的巨型箭头。 */
+.chev {
+  width: 18px; height: 18px; flex: none;
+  display: grid; place-items: center;
+  color: var(--text-3);
+}
+.chev svg {
+  width: 100%; height: 100%; display: block;
+  fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+/* 折叠卡的箭头只额外负责「展开时转 90°」的过渡；尺寸/描边一律由上面的
+   .chev / .chev svg 提供，免得两处各写一份几何、改一处漏一处。 */
+.xp .chev { transition: transform .45s var(--spring); }
+.xp.open .chev { transform: rotate(90deg); }
+.xb { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s cubic-bezier(.3, 1.1, .5, 1); }
+.xp.open .xb { grid-template-rows: 1fr; }
+.xb > div { overflow: hidden; }
+.xin { padding-top: 8px; }
+/* 折叠卡里的动作按钮：两列等分，主按钮染蓝 */
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.btns .btn { padding: 10px 0; border-radius: 999px; font-size: 13.5px; font-weight: 650; }
+.btns .btn.block { grid-column: span 2; }
+
+/* ---------- 入口栅格（6 列基准）----------
+   配置页 / 工具页共用：整行 6 列、两列并排各 3 列、三列并排各 2 列。
+   新 UI 里这些格子是独立卡片（.cg > .c），间距 12px，按下微缩 98.5%。 */
+.cg { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.cg > .c {
+  grid-column: span 3;
+  width: 100%; cursor: pointer;
+  background: var(--card); border-radius: var(--radius);
+  box-shadow: var(--shadow-hero); padding: 14px 16px; min-width: 0;
+  transition: transform .25s var(--press);
+  border: none; text-align: left; font-family: var(--font); color: var(--text);
+}
+.cg > .c.s2 { grid-column: span 2; padding: 12px 13px; }
+.cg > .c.s6 { grid-column: span 6; }
+.cg > .c:active { transform: scale(.985); }
+.cg > .c .tt { font-size: 16px; font-weight: 750; }
+.cg > .c.s2 .tt { font-size: 14.5px; }
+.cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+.cg > .c.s2 .ss { font-size: 11.5px; }
+/* 折叠卡在栅格里：收起时压到 70px 保持整齐，展开时独占整行 */
+.cg > .c.xp:not(.open) { min-height: 70px; display: flex; flex-direction: column; justify-content: center; }
+.cg > .c.xp.open { grid-column: span 6; }
+
+/* ---------- 配置中心：入口栅格 ----------
+   与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
+   三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
+   格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+.cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
+.cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
+/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
+.cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
+.cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
+/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（见下面的长文本横向滚动一节），
+   没溢出则保持省略号，格子不会因为换行而变高。 */
+/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
+@media (max-width: 340px) {
+  .cg.config-grid { grid-template-columns: minmax(0, 1fr); }
+  .cg.config-grid > .c.s2,
+  .cg.config-grid > .c.s6 { grid-column: auto; }
 }
 
 /* 日志 */
@@ -525,6 +1009,11 @@ select { padding-right: 26px; appearance: none;
   box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1 / 1;
   min-height: 0; max-height: none; overflow: auto;
 }
+.backup-list { display: flex; flex-direction: column; gap: 8px; white-space: normal; word-break: normal; }
+.backup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.backup-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.backup-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.backup-row .btn { flex: none; }
 /* 每行日志独立成卡，仅作用于主页，不影响配置/诊断文本框。 */
 .dashboard-logbox > div {
   box-sizing: border-box; min-width: 0;
@@ -657,6 +1146,28 @@ select { padding-right: 26px; appearance: none;
   display: flex; flex-direction: column;
 }
 @keyframes sheetUp { from { transform: translateY(24px); opacity: .6; } }
+/* Connection list data arrives asynchronously; reserve the final panel height before the
+   first snapshot so the loading placeholder cannot open as a short sheet and then jump tall. */
+.sheet:has(.dashboard-connection-list) {
+  /* Keep the sheet top below the system status/navigation bars while matching the
+     available viewport height. The close footer remains fixed at the bottom. */
+  height: min(96dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
+}
+/* The connection list scrolls inside the sheet; hide only its scrollbar chrome. */
+.sheet:has(.dashboard-connection-list) .sheet-content,
+.sheet:has(.dashboard-connection-list) .dashboard-connection-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sheet:has(.dashboard-connection-list) .sheet-content::-webkit-scrollbar,
+.sheet:has(.dashboard-connection-list) .dashboard-connection-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+/* Child sheets reuse the same fixed panel; only swap content and keep the parent box still.
+   Replaying the whole-sheet entrance animation here causes a visible mid-transition hitch. */
+.sheet.sheet-child-view { animation: none !important; }
 /* 抓条拖动进行时：#sheet / #selPop 的入场动画必须让位，否则动画中的 transform 会盖掉
    内联位移（CSS 动画优先级高于内联样式），表现为「按住了但不动」。
    .grab-intro-off 是它的持久版：手势收尾后仍留着，直到下一次打开才摘 —— 只摘 .grab-drag
@@ -677,7 +1188,17 @@ select { padding-right: 26px; appearance: none;
   user-select: none; -webkit-user-select: none;
   cursor: grab;
 }
-.sheet-grabber::before { content: ''; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); }
+.sheet-grabber::before {
+  content: ''; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2);
+  transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease;
+}
+/* 手指按住抓条时给即时视觉回馈；松开即恢复，不做常驻呼吸动画。 */
+.sheet-grabber:active::before,
+.sheet-grabber.grab-pressed::before {
+  transform: scaleX(1.22) scaleY(1.25);
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+}
 .sheet-grabber:active { cursor: grabbing; }
 .sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
 .sheet h3 { font-size: 18px; font-weight: 800; margin: 10px 0 12px; }
@@ -801,22 +1322,22 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
 
 /* ---------- Toast（移到顶部，避开底部导航与操作区） ---------- */
 .toast {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px);
   transform: translateX(-50%);
   z-index: 200;
-  background: var(--card-2); color: var(--text);
+  /* 深色药丸 + 白字（新 UI 规格）：在任何页面底色上都同一条，不再随主题换底 */
+  background: #1E242B; color: #fff;
   font-size: 13.5px; font-weight: 600; line-height: 1.45;
-  padding: 10px 18px; border-radius: var(--radius-s);
-  box-shadow: var(--shadow-pop);
-  border: .5px solid var(--hairline);
+  padding: 9px 18px; border-radius: 999px;
+  box-shadow: 0 12px 32px -10px rgba(15, 23, 42, .45), 0 2px 6px rgba(15, 23, 42, .14);
   max-width: min(86%, 480px); text-align: center;
   word-break: break-word; overflow-wrap: anywhere;
   /* 纯提示、没有可点内容：不接收触摸。它压在最上层（z-index 200）且停留 2 秒多，
      弹层高到顶（键盘弹出、解析结果撑高）时正好盖住抓条——按下去按的是 toast，拖不动弹层。 */
   pointer-events: none;
-  animation: toastIn .22s cubic-bezier(.32,.72,.35,1);
+  animation: toastIn .42s var(--spring);
 }
-@keyframes toastIn { from { opacity: 0; transform: translate(-50%, -10px); } }
+@keyframes toastIn { from { opacity: 0; transform: translate(-50%, -18px) scale(.94); } }
 
 /* ---------- 说明/提示块 ---------- */
 .note {
@@ -1399,7 +1920,15 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 .proxy-col .proxy-group-now { font-size: 12px; margin-top: 0; }
 /* 窄列里标题行的徽章/胶囊让位给组名；类型改由第二行 meta 显示，延迟改由第三行 rowDelay 显示 */
 .proxy-col .proxy-group-title .badge,
+.proxy-col .proxy-group-title .proxy-group-node-count,
 .proxy-col .proxy-group-title .proxy-group-delaytag { display: none; }
+.proxy-group-node-count { flex:1 1 auto; min-width:0; max-width:100%; color:var(--text-2); font-size:11px; font-weight:500; white-space:nowrap; }
+.proxy-group-count-clip { overflow:hidden; text-overflow:ellipsis; }
+.proxy-group-count-text { display:inline-block; min-width:100%; white-space:nowrap; }
+.proxy-group-count-clip.is-overflow { text-overflow:clip; }
+.proxy-group-count-clip.is-overflow .proxy-group-count-text { padding-right:10px; animation:proxy-node-marquee 6s ease-in-out .9s infinite alternate; will-change:transform; }
+@media (prefers-reduced-motion:reduce) { .proxy-group-count-clip.is-overflow { text-overflow:ellipsis; } .proxy-group-count-clip.is-overflow .proxy-group-count-text { animation:none; } }
+.proxy-col .proxy-group-meta .proxy-group-node-count { font-size:10.5px; }
 .proxy-col .proxy-group-meta {
   display: flex; grid-area: meta; align-items: center; gap: 4px;
   min-width: 0; overflow: hidden;
@@ -1456,6 +1985,19 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   .proxy-groups.dual .proxy-col { gap: 8px; }
 }
 .proxy-group-card.card { padding: 0; margin-bottom: 0; }
+/* Single-column group cards follow the provider card's 14px shell padding and compact
+   30px action controls; 102px closed height matches the standard provider card row. */
+.proxy-group-card.single-column.card { min-height:102px; padding:14px; }
+.proxy-group-card.single-column .proxy-group-head { min-height:50px; padding:0; }
+.proxy-group-card.single-column .proxy-group-collapse-body { margin-top:10px; }
+.proxy-group-card.single-column .proxy-group-collapse-preview { height:14px; padding:0; flex-wrap:nowrap; overflow:hidden; align-items:center; }
+.proxy-group-card.single-column .proxy-provider-dot { flex:none; }
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-batch-btn,
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-group-toggle {
+  width:30px; height:30px; min-width:30px; min-height:30px; max-width:30px;
+}
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-batch-btn svg,
+.proxy-group-card.single-column .proxy-group-head-actions > .proxy-group-toggle svg { width:16px; height:16px; }
 /* 浮层里的组卡：组头固定不滚，节点列表单独在卡片内部滚动（zashboard 同款）。
    .card 本身自带 overflow:hidden + border-radius，卡片外缘圆角全程保持原样，
    纵向超高的部分只会让里面的节点列表区域出现滚动条。 */
@@ -1465,7 +2007,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 .proxy-modal .proxy-group-head { flex: none; }
 .proxy-modal .proxy-node-body {
-  flex: 1 1 auto; min-height: 0;
+  flex: 1 1 auto; min-height: 0; padding: 0;
+  overscroll-behavior: contain;
+}
+.proxy-modal .proxy-node-body > .collapse-body-inner {
   overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -1492,7 +2037,12 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-group-title { grid-area: title; display: flex; align-items: center; gap: 7px; min-width: 0; }
 /* 组名后的类型徽章与延迟胶囊文字大小统一（之前徽章 10.5px、胶囊继承 11.5px，粗看不一致） */
 .proxy-group-title .badge { font-size: 11.5px; }
-.proxy-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; font-size: 16px; }
+.proxy-group-preparing { flex:none; color:var(--text-3); font-size:11px; font-weight:500; }
+.proxy-group-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 750; font-size: 16px; }
+.proxy-group-name-text { display:inline-block; min-width:100%; white-space:nowrap; }
+.proxy-group-name.is-overflow { text-overflow:clip; }
+.proxy-group-name.is-overflow .proxy-group-name-text { padding-right:10px; animation:proxy-node-marquee 6s ease-in-out .9s infinite alternate; will-change:transform; }
+@media(prefers-reduced-motion:reduce){.proxy-group-name.is-overflow .proxy-group-name-text{animation:none}}
 .proxy-group-now {
   grid-area: now; margin-top: 4px; color: var(--text-2); font-size: 12.5px;
   min-width: 0; display: flex; align-items: baseline;
@@ -1521,7 +2071,12 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 .proxy-group-now-arrow svg { display: block; }
 .proxy-group-toggle { flex: none; white-space: nowrap; }
-.proxy-node-body { padding: 0 12px 12px; border-top: .5px solid var(--sep); }
+.proxy-node-body { padding: 0 12px 12px; }
+.proxy-node-body > .collapse-body-inner > .proxy-node-grid {
+  margin: 0 12px;
+  padding-bottom: 12px;
+  border-top: .5px solid var(--sep);
+}
 /* ---------- 节点卡（zashboard 版式：名称一行 + 类型/延迟一行） ---------- */
 .proxy-node-grid {
   display: grid;
@@ -1564,9 +2119,14 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   font-size: 13.5px; font-weight: 650; line-height: 1.3;
 }
 .proxy-node-name-text { display: inline-block; min-width: 100%; white-space: nowrap; }
+.proxy-node-name.has-server-address { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; }
+.proxy-node-server-address { max-width: 100%; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 10.5px; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.proxy-node-server-address.is-loading { visibility: hidden; }
+.proxy-node-server-address-text { display: inline-block; min-width: 100%; white-space: nowrap; }
 /* 名字超宽时改成左右滚动；末尾留一点空隙，滚到底不会贴边 */
 .proxy-node-name.is-overflow { text-overflow: clip; }
-.proxy-node-name.is-overflow .proxy-node-name-text {
+.proxy-node-name.is-overflow .proxy-node-name-text,
+.proxy-node-server-address.is-overflow .proxy-node-server-address-text {
   padding-right: 10px;   /* 计入 --node-shift，无需额外补偿 */
   animation: proxy-node-marquee 6s ease-in-out .9s infinite alternate;
   will-change: transform;
@@ -1618,7 +2178,8 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   background: var(--accent); color: #fff;
   box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.proxy-node.selected .proxy-node-type { color: rgba(255, 255, 255, .78); }
+.proxy-node.selected .proxy-node-type,
+.proxy-node.selected .proxy-node-server-address { color: rgba(255, 255, 255, .78); }
 .proxy-node.selected .proxy-latency-tag { background: rgba(255, 255, 255, .92); color: var(--text-2); }
 .proxy-node.dead { opacity: .55; }
 .proxy-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1641,9 +2202,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .proxy-node-delay.is-loading::after { animation: none; }
   .proxy-node { transition: none; }
-  .proxy-node-name.is-overflow .proxy-node-name-text { animation: none; }
+  .proxy-node-name.is-overflow .proxy-node-name-text,
+  .proxy-node-server-address.is-overflow .proxy-node-server-address-text { animation: none; }
   .proxy-group-now-clip.is-overflow .proxy-group-now-text { animation: none; }
-  .proxy-modal { animation: none; }
+  .proxy-modal, .proxy-menu { animation: none !important; }
 }
 
 /* ---------- 代理页骨架屏（首次读取 /proxies 期间） ---------- */
@@ -1693,27 +2255,28 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 }
 
 /* ---------- 代理页「显示选项」菜单：⋯ 按钮弹出可勾选列表（参考移动端面板样式） ---------- */
+/* ⋯ 菜单按钮本身用 .icon-btn（尺寸/底色/阴影都交给它），这里只管弹层定位。
+   早先 .proxy-menu-btn 自己写死了 30px 与灰底，会盖住 .icon-btn 的 38px 白卡，
+   于是这枚按钮与旁边的测速/诊断高矮不一 —— 三枚都在导航栏里并排，必须一致。 */
 .proxy-menu-wrap { position: relative; display: inline-flex; }
-.proxy-menu-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  /* 与旁边的圆形诊断按钮同尺寸（.btn.circle 为 30px） */
-  width: 30px; height: 30px; min-width: 30px; min-height: 30px;
-  max-width: 30px; max-height: 30px; padding: 0; border: 0; border-radius: 50%;
-  /* 与旁边的诊断等圆形按钮一致：普通填充底 + 主文字色，不因菜单选项开启而变蓝 */
-  background: var(--fill); color: var(--text); cursor: pointer;
-  transition: background .12s, color .12s, transform .12s, opacity .12s;
-}
-.proxy-menu-btn:hover { color: var(--text); }
-/* 按压反馈（与 .icon-btn 等圆形按钮一致）：以前只有 :hover，触屏点按毫无反应 */
-.proxy-menu-btn:active { transform: scale(.9); opacity: .85; color: var(--text); }
 .proxy-menu-btn:focus-visible { outline: 1px dashed var(--text-3); outline-offset: 2px; }
 .proxy-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 70;
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70;
   display: flex; flex-direction: column; min-width: 214px; padding: 6px;
   border-radius: 14px; background: var(--card);
   box-shadow: var(--shadow-pop), 0 0 0 .5px var(--sep);
 }
 .proxy-menu[hidden] { display: none; }
+.proxy-menu.is-opening { animation: proxy-menu-in .26s cubic-bezier(.2,.8,.2,1) both; }
+.proxy-menu.is-closing { animation: proxy-menu-out .22s ease-in both; }
+@keyframes proxy-menu-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes proxy-menu-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.97); }
+}
 .proxy-menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px;
   padding: 8px 10px; border: 0; border-radius: 10px; background: transparent;
@@ -1759,7 +2322,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-group-row-delay { display: none; }
 
 /* ---------- 代理组批量测速按钮 ---------- */
-.proxy-group-head-actions { grid-area: actions; display: flex; align-items: center; gap: 7px; }
+.proxy-group-head-actions { grid-area: actions; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 7px; }
 /* 骨架组头：占位块横贯整个网格（没有图标/按钮列） */
 .proxy-group-head-sk { grid-column: 1 / -1; grid-row: 1 / -1; }
 /* 组/全部测速统一复用 .btn.circle 的圆形尺寸、背景、SVG 和按压样式。 */
@@ -1822,17 +2385,18 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 
   /* ---- 底部浮标 → 左侧竖向导航栏 ---- */
   .tabbar {
+    display: flex;                     /* 覆盖手机端四列 grid，使导航按钮真正纵向排列 */
     left: 0; right: auto; top: 0; bottom: auto;
     transform: none;                   /* 取消 translateX(-50%) 的水平居中 */
     height: 100dvh; width: 88px;
-    flex-direction: column; justify-content: flex-start; gap: 4px;
+    flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;
     padding: 18px 8px;
     border-radius: 0; border: none;
     border-right: .5px solid var(--hairline);
     box-shadow: none;                  /* 贴边整条，不再需要那层浮起阴影 */
   }
   .tab {
-    flex: none; width: 100%; position: relative;
+    flex: 0 0 68px; width: 100%; height: 68px; position: relative;
     padding: 11px 0 10px;
     border-radius: 14px;
   }
@@ -1923,8 +2487,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* ---- 鼠标悬停态 ----
    只在有真指针的设备上生效（触摸 WebView 点完会「粘住」:hover）。 */
 @media (hover: hover) and (pointer: fine) {
-  .rows.config-grid > li:hover { background: var(--card-hover); box-shadow: var(--shadow-pop); }
-  .rows:not(.config-grid) > li:hover { background: var(--fill); }
+  .cg > .c:hover { background: var(--card-hover); box-shadow: var(--shadow-pop); }
+  .rows > li:hover { background: var(--fill); }
   .icon-btn:hover, .back-btn:hover { background: var(--fill-2); }
   .tab:hover { color: var(--text-2); }
   .tab.active:hover { color: var(--accent); }
@@ -1941,6 +2505,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.dashboard-connection-search:focus-visible { outline: none; outline-offset: 0; box-shadow: none; border-color: var(--accent); }
 
 /* 文件末尾兜底：「减少动态效果」下，宽屏那套切页动画也必须关掉。
    桌面端那一节在文件靠后的位置，同特异度的规则会盖掉前面（第 119 行附近）的
@@ -1954,5 +2519,143 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* Fold controls share the latency buttons' 30px circle, including nested value editors. */
 .collapse-card-head { cursor: pointer; }
 .collapse-card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.collapse-motion-height { box-sizing: border-box; overflow: hidden !important; }
+.proxy-node-body.collapse-grid-body { padding:0; }
+.collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
+.collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
+.collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
+@media(prefers-reduced-motion:reduce){.collapse-grid-body{transition:none!important}}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
+
+/* Zashboard-inspired proxy controls */
+.proxy-controls{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.proxy-view-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.proxy-view-tabs button,.proxy-control-actions button{border:0;border-radius:9px;background:transparent;color:var(--muted);padding:8px 11px;font:inherit;cursor:pointer}
+.proxy-view-tabs button.is-active,.proxy-control-actions button.is-active{background:var(--accent);color:#fff}
+.proxy-control-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.proxy-mode-select,.proxy-search{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);padding:0 10px;font:inherit}
+.proxy-search{flex:1 1 150px;min-width:100px}
+.proxy-search-regex{font-weight:700!important}
+@media(max-width:560px){.proxy-controls{padding:8px;gap:7px}.proxy-view-tabs button{flex:1}.proxy-control-actions{gap:4px}.proxy-control-actions button{padding:8px;font-size:12px}.proxy-mode-select{flex:0 0 auto}.proxy-search{flex:1 1 115px}}
+/* Connection quick-hide matches Zashboard: icon state changes, button keeps neutral styling. */
+.zconn-icon-btn.link-toggle:active{color:var(--text);background:var(--fill)}
+/* Proxy page controls/cards follow Zashboard's segmented toolbar and provider view. */
+.proxy-controls{padding:8px 10px;gap:8px;border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow-hero)}
+.proxy-view-tabs{position:relative;isolation:isolate;display:flex;gap:4px;padding:3px;border:0;border-radius:11px;background:var(--fill)}
+.proxy-view-tabs::before{content:"";position:absolute;z-index:0;left:3px;top:3px;bottom:3px;width:calc((100% - 10px)/2);border-radius:9px;background:var(--card);box-shadow:0 1px 3px #0002;transform:translateX(0);transition:transform .28s cubic-bezier(.2,.75,.25,1)}
+.proxy-view-tabs[data-active-tab="providers"]::before{transform:translateX(calc(100% + 4px))}
+.proxy-view-tabs button{position:relative;z-index:0;flex:1;min-height:38px;border-radius:9px;background:transparent;color:var(--text-2);font-size:14px;transition:color .22s ease,transform .22s ease}
+.proxy-view-tabs button:active{transform:scale(.98)}
+.proxy-view-tabs button.is-active{background:transparent;color:var(--text)}
+@media(prefers-reduced-motion:reduce){.proxy-view-tabs::before,.proxy-view-tabs button{transition:none}}
+.proxy-tab-count{margin-left:4px;opacity:.72}
+.proxy-control-actions{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:nowrap}
+.proxy-mode-select{flex:0 0 110px;min-width:0;height:40px;border-radius:10px}
+.proxy-search-mode,.proxy-search-regex,.proxy-control-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border:0;border-radius:50%;background:var(--fill);color:var(--text);font-size:20px;cursor:pointer}
+.proxy-search-mode{width:34px;height:38px;border-radius:0;background:transparent;font-size:17px}
+.proxy-search{height:40px;min-width:40px;flex:1 1 100px;border-radius:10px}
+.proxy-control-actions .proxy-search-regex{width:30px;background:transparent;font-size:12px}
+.proxy-control-icon.is-loading{animation:proxy-provider-spin .8s linear infinite}
+@keyframes proxy-provider-spin{to{transform:rotate(360deg)}}
+.proxy-provider-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.proxy-provider-card{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border-radius:16px;background:var(--card)}
+.proxy-provider-card-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.proxy-provider-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:15px}
+.proxy-provider-meta,.proxy-provider-updated{color:var(--text-2);font-size:12px}
+.proxy-provider-refresh{background:var(--bg)}
+@media(max-width:700px){.proxy-controls{margin-bottom:10px}.proxy-control-actions{gap:3px}.proxy-mode-select{flex-basis:84px;padding:0 7px;font-size:12px}.proxy-search{font-size:12px;padding:0 7px}.proxy-provider-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.proxy-provider-card{padding:10px}.proxy-provider-refresh{width:34px;height:34px}}
+@media(max-width:370px){.proxy-control-icon{width:34px;height:34px}.proxy-mode-select{flex-basis:72px}.proxy-control-actions{gap:1px}.proxy-search-mode{width:26px}}
+@media(max-width:700px){.proxy-toggle-all{display:none}.proxy-control-actions .proxy-search-regex{display:none}.proxy-control-actions .proxy-search-mode{flex:0 0 26px}.proxy-control-actions .proxy-search{flex:1 1 90px}}
+/* Provider list mirrors Zashboard: one full-width collapse card per real subscription. */
+.proxy-provider-cards{display:flex;flex-direction:column;gap:10px}
+.proxy-provider-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:16px;border-radius:16px;background:var(--card)}
+.proxy-provider-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.proxy-provider-card-main{flex-direction:row;align-items:baseline;gap:10px;flex:1;min-width:0}
+.proxy-provider-title{font-size:16px;font-weight:500}
+.proxy-provider-meta{font-size:11px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.proxy-provider-actions{display:flex;align-items:center;gap:8px;flex:none}
+.proxy-provider-health,.proxy-provider-refresh{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--text-2);opacity:.75}
+.proxy-provider-health svg,.proxy-provider-refresh svg{width:16px;height:16px}
+.proxy-provider-usage{display:grid;gap:5px}
+.proxy-provider-usage-track{height:6px;overflow:hidden;border-radius:999px;background:var(--fill)}
+.proxy-provider-usage-track i{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.proxy-provider-usage-labels{display:flex;justify-content:space-between;gap:8px;color:var(--text-2);font-size:12px}
+.proxy-provider-updated{font-size:12px}
+.proxy-provider-preview{display:flex;gap:4px;flex-wrap:wrap;min-height:0}
+.proxy-provider-dot{width:10px;height:10px;border-radius:4px;background:var(--green)}
+.proxy-provider-dot.is-fail{background:var(--red)}
+.proxy-provider-dot.is-unknown{background:var(--text-3)}
+/* Mark the selected child only in group previews; compact inset ring stays inside
+   the lamp footprint so adjacent health dots never collide. */
+.proxy-group-card .proxy-provider-dot.is-selected{width:12px;height:12px;box-sizing:border-box;border:2px solid var(--accent);border-radius:50%;}
+.proxy-view-tabs .proxy-update-all{flex:none;width:40px;height:40px;margin-left:2px;border-radius:50%;background:var(--bg)}
+@media(max-width:700px){.proxy-provider-card{padding:14px}.proxy-provider-card-main{flex-direction:row}.proxy-view-tabs .proxy-update-all{width:38px;height:38px}}
+/* The moved proxy menu and all-latency controls now share the 30px group-test button size. */
+.proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,.proxy-control-actions .proxy-test-all-btn{width:30px;height:30px;min-height:30px;flex:none;padding:0;border:0;border-radius:50%;background:var(--fill);color:var(--text);box-shadow:none}
+.proxy-control-actions .proxy-menu-btn svg,.proxy-control-actions .proxy-test-all-btn svg{width:15px;height:15px;display:block}
+.proxy-control-actions .proxy-menu-wrap{flex:none}
+/* Connection pause / close-all buttons should keep neutral Zashboard styling after touch. */
+.zconn-icon-btn.no-highlight,.zconn-icon-btn.no-highlight:active,.zconn-icon-btn.no-highlight:focus,.zconn-icon-btn.no-highlight.selected{color:var(--text);background:var(--fill);-webkit-tap-highlight-color:transparent}
+/* Proxy mode/search controls reuse the module's selector and connection-filter search treatment. */
+.proxy-controls .proxy-mode-select{display:flex;align-items:center;justify-content:space-between;width:110px;min-width:110px;height:38px;padding:0 13px;border:0;border-radius:12px;background:var(--fill);color:var(--text);font:600 13.5px var(--font)}
+.proxy-controls .proxy-search-box{height:38px;min-width:0;flex:1 1 120px}
+.proxy-controls .proxy-search{height:100%;padding:0 30px 0 34px;border:0!important;background:transparent!important;box-shadow:none!important;font:inherit;font-size:13px}
+.proxy-controls .proxy-search-mode{z-index:2;left:9px;top:50%;width:18px;height:18px;padding:0;transform:translateY(-50%);border:0;background:transparent;color:var(--text-2);opacity:.7;pointer-events:auto}
+.proxy-controls .proxy-search-mode svg{width:15px;height:15px}
+.proxy-controls .proxy-search-clear{z-index:2}
+@media(max-width:700px){.proxy-controls .proxy-mode-select{width:84px;min-width:84px;height:38px;padding:0 10px}.proxy-controls .proxy-search-box{flex-basis:96px}.proxy-controls .proxy-control-actions{gap:7px}}
+.proxy-controls .proxy-search{padding-right:10px}
+.proxy-controls .proxy-mode-select:active{background:var(--fill-2)}
+.proxy-controls .proxy-search::-webkit-search-cancel-button,.proxy-controls .proxy-search::-webkit-search-decoration{-webkit-appearance:none;display:none}
+.proxy-control-actions .proxy-update-all{width:30px;height:30px;min-height:30px;flex:none;padding:0;border:0;border-radius:50%;background:var(--fill);color:var(--text);box-shadow:none}
+.proxy-control-actions .proxy-update-all svg{width:15px;height:15px;display:block}
+.proxy-provider-health,.proxy-provider-refresh{width:30px;height:30px;min-height:30px;opacity:1;background:var(--fill);color:var(--text-2);transition:transform .18s ease,background .18s ease,color .18s ease}
+.proxy-provider-health:active,.proxy-provider-refresh:active{transform:scale(.92);background:var(--fill-2)}
+.proxy-provider-refresh.is-loading{animation:proxy-provider-spin .8s linear infinite}
+.proxy-provider-collapse-body{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content;min-width:0;overflow:hidden}
+.proxy-provider-collapse-preview,.proxy-provider-collapse-content{grid-area:1/1;align-self:start;min-width:0;opacity:1}
+.proxy-provider-collapse-content{pointer-events:none;opacity:0}
+.proxy-provider-collapse-body.collapse-motion-open .proxy-provider-collapse-preview{pointer-events:none;opacity:0}
+.proxy-provider-collapse-body.collapse-motion-open .proxy-provider-collapse-content{pointer-events:auto;opacity:1}
+.proxy-provider-collapse-body-transitioning>.proxy-provider-collapse-preview,.proxy-provider-collapse-body-transitioning>.proxy-provider-collapse-content{position:absolute;inset:0 0 auto;width:100%}
+.proxy-provider-collapse-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 0 0;border-top:.5px solid var(--sep)}
+.proxy-provider-collapse-content[hidden]{display:none}
+/* Single-column proxy groups use the same preview/content swap and measured-height motion. */
+.proxy-group-collapse-body{position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content;min-width:0;overflow:hidden;padding:0}
+.proxy-group-collapse-preview,.proxy-group-collapse-content{grid-area:1/1;align-self:start;min-width:0;opacity:1}
+.proxy-group-collapse-preview{align-items:center;padding:12px}
+.proxy-group-collapse-content{pointer-events:none;opacity:0;margin:0 2px;padding:12px 0 0;border-top:.5px solid var(--sep)}
+.proxy-group-collapse-content>.proxy-node-grid{margin:0;padding:0}
+.proxy-group-collapse-body.collapse-motion-open .proxy-group-collapse-preview{pointer-events:none;opacity:0}
+.proxy-group-collapse-body.collapse-motion-open .proxy-group-collapse-content{pointer-events:auto;opacity:1}
+.proxy-group-collapse-body-transitioning>.proxy-group-collapse-preview,.proxy-group-collapse-body-transitioning>.proxy-group-collapse-content{position:absolute;inset:0 0 auto;width:100%}
+.proxy-group-collapse-content[hidden]{display:none}
+.proxy-provider-toggle{width:30px;height:30px;min-height:30px;flex:none;padding:0;border-radius:50%;background:var(--fill);color:var(--text-2)}
+/* Provider cards are standalone articles rather than .card, so opt them into the same home-card finish. */
+.proxy-provider-card{border-radius:var(--radius);box-shadow:var(--shadow-hero)}
+
+/* Long-press proxy actions (Bettbox-style node/action sheet). */
+.proxy-action-menu { display:grid; gap:8px; }
+.proxy-action-menu-item { width:100%; min-height:52px; padding:12px 14px; border:0; border-radius:14px; background:var(--fill); color:var(--text); text-align:left; font:inherit; font-weight:600; }
+.proxy-action-menu-item:disabled { opacity:.42; }
+.proxy-action-menu-actions { display:flex; gap:10px; margin-top:12px; }
+.sheet-mask.proxy-action-overlay { z-index:310; }
+.sheet.proxy-action-overlay { z-index:311; }
+.sel-pop-mask { z-index:320; }
+.sel-pop { z-index:321; }
+.proxy-speed-panel { display:grid; gap:12px; }
+.proxy-speed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.proxy-speed-heading h3 { margin:0; font-size:18px; font-weight:800; }
+.proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
+.proxy-speed-settings[hidden] { display:none; }
+.proxy-speed-setting-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:36px; color:var(--text-2); font-size:13px; }
+.proxy-speed-select { min-width:112px; width:auto; height:36px; padding:0 10px; }
+.proxy-speed-result { min-height:52px; display:flex; align-items:center; padding:12px 14px; border-radius:14px; background:var(--fill); color:var(--text-2); font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.proxy-purity-report { display:grid; gap:0; padding:10px 14px; border-radius:14px; background:var(--fill); }
+.proxy-purity-row { display:grid; grid-template-columns:minmax(88px, 30%) minmax(0, 1fr); align-items:start; gap:10px; padding:9px 0; border-bottom:1px solid var(--sep); font-size:13px; line-height:1.5; }
+.proxy-purity-row:last-child { border-bottom:0; }
+.proxy-purity-label { color:var(--text-2); font-weight:600; }
+.proxy-purity-value { min-width:0; color:var(--text); overflow-wrap:anywhere; word-break:break-word; }
+.proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1; margin:0 auto; padding:12px; display:grid; place-items:center; background:#fff; border-radius:16px; }
+.proxy-action-qr svg { display:block; width:100%; height:100%; max-width:100%; max-height:100%; }

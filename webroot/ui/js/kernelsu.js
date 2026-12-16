@@ -41,6 +41,37 @@ export function setToken(t) {
   } catch (e) { /* ignore */ }
 }
 
+// Raw binary upload for the native system file picker. Unlike command transport this
+// sends a large kernel file once, without base64 expansion or thousands of shell calls.
+export async function uploadKernelBinary(file, id) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 10 * 60 * 1000) : null;
+  try {
+    const res = await fetch('cgi-bin/exec.sh', {
+      method: 'POST',
+      headers: {
+        'X-Mihomo-Token': token,
+        'X-Mihomo-Upload': 'kernel',
+        'X-Mihomo-Upload-Id': String(id),
+        'Content-Type': 'application/octet-stream',
+      },
+      body: file,
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    if (res.status === 401 || res.status === 403) {
+      if (onUnauthorized) onUnauthorized();
+      return { errno: -1, stderr: 'NEED_TOKEN' };
+    }
+    const body = await res.text();
+    if (!res.ok) return { errno: -1, stderr: `上传失败：HTTP ${res.status} ${body.slice(0, 160)}` };
+    let result;
+    try { result = JSON.parse(body); } catch (_) { return { errno: -1, stderr: '上传响应无法解析' }; }
+    return result && result.ok ? { errno: 0 } : { errno: -1, stderr: '上传失败' };
+  } catch (e) {
+    return { errno: -1, stderr: e && e.name === 'AbortError' ? '上传超时，请重试' : String(e) };
+  } finally { if (timer) clearTimeout(timer); }
+}
+
 // 面板模式 = 页面由 http(s) 提供（管理器跳转进来也是 http://127.0.0.1）。
 // 本地文件预览（file://）时为 false，调用方据此进入只读演示模式。
 export const REMOTE = (typeof window !== "undefined")

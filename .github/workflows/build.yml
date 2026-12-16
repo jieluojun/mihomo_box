@@ -13,10 +13,13 @@
 # 一次性的检出副本），所以仓库里的 module.prop 不需要为发版手工改号。
 # ============================================================
 name: Build module
+run-name: "${{ inputs.changelog || format('{0} · 构建 #{1}', github.event.pull_request.title || github.event.head_commit.message || format('构建 {0}', github.ref_name), github.run_number) }}"
 
 on:
   push:
-    branches: ['**']
+    # Arena session branches are built by workflow_dispatch (and pull_request when applicable).
+    # Avoid a redundant push run that concurrency would cancel as soon as dispatch starts.
+    branches: ['**', '!arena/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -32,7 +35,7 @@ on:
       changelog:
         # 该输入框是单行的（回车即提交），多条说明用 \n 或 | 分隔，
         # 构建前由「转换更新说明换行标记」步骤还原成真正的多行。
-        description: '本版本更新说明，多条用 \n 或 | 分隔（会前插到 CHANGELOG.md，并作为 Release 说明）'
+        description: '本次修改内容将作为构建标题和更新说明，多条用 \n 或 | 分隔'
         required: false
         default: ''
       release:
@@ -73,6 +76,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      # 真渲染回归（bench/test-ui-render.mjs）需要 jsdom + esbuild；
+      # 用不到时脚本自己会 SKIP，所以这里即使用户没装也能出包。
+      - name: 安装 WebUI 回归依赖（jsdom + esbuild）
+        run: |
+          set -e
+          cd bench
+          npm install --no-audit --no-fund
 
       - name: 确保 zip 可用（打模块包必需）
         run: |
