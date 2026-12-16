@@ -2002,6 +2002,10 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   overflow-y: auto; overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+/* Keep modal node content inset even if a fast open races the collapse wrapper setup.
+   The wrapper-qualified base selector below is not guaranteed during that first frame. */
+.proxy-modal .proxy-node-grid { margin-left: 12px; margin-right: 12px; min-width: 0; }
+.proxy-modal .proxy-provider-head { margin-left: 12px; margin-right: 12px; }
 .proxy-group-head {
   /* 网格两行：第一行「图标 | 组名 | 按钮」——展开/测速按钮与组名同一行对齐；
      第二行「当前节点」——单列模式与组名同宽，双排模式横贯整卡（见下方 dual 覆盖）。

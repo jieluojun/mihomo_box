@@ -1950,37 +1950,36 @@ function groupCard(group, dict, pIndex) {
           // 收起中的浮层卡保留展开内容参与整卡 FLIP 回位，完成后立即重置折叠态。
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
-        } else if (dualMode) {
-          // The card is moved into the full-width modal immediately below. Avoid
-          // measuring an opening grid-row animation while it still has the narrow
-          // column width; early taps during page entry can otherwise leave stale
-          // inner widths/padding once the asynchronous node cards finish mounting.
-          resetCollapseBody(body, isThis);
-          if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
         } else {
-          const preview = body.querySelector('.proxy-group-collapse-preview');
-          const content = body.querySelector('.proxy-group-collapse-content');
-          if (!preview || !content) return;
-          if (!isThis) {
-            if (body._collapseOpen) animateCollapseContentSwap(body, preview, content, false);
+          if (dualMode) {
+            animateDynamicCollapseBody(body, isThis, () => {
+              if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+            });
           } else {
-            const grid = body.querySelector('.proxy-node-grid');
-            const preparing = groupCardEl.querySelector('.proxy-group-preparing');
-            if (grid?._nodesBuilt) {
-              if (preparing) preparing.hidden = true;
-              animateCollapseContentSwap(body, preview, content, true);
-            } else if (groupCardEl._prepareNodes) {
-              if (preparing) preparing.hidden = false;
-              const ready = groupCardEl._prepareNodes();
-              if (body._pendingNodePrepare !== ready) {
-                body._pendingNodePrepare = ready;
-                ready.then(() => {
-                  if (body._pendingNodePrepare === ready) body._pendingNodePrepare = null;
-                  if (preparing) preparing.hidden = true;
-                  if (groupCardEl.isConnected && openGroups.has(groupCardEl.dataset.proxyGroup)) {
-                    animateCollapseContentSwap(body, preview, content, true);
-                  }
-                });
+            const preview = body.querySelector('.proxy-group-collapse-preview');
+            const content = body.querySelector('.proxy-group-collapse-content');
+            if (!preview || !content) return;
+            if (!isThis) {
+              if (body._collapseOpen) animateCollapseContentSwap(body, preview, content, false);
+            } else {
+              const grid = body.querySelector('.proxy-node-grid');
+              const preparing = groupCardEl.querySelector('.proxy-group-preparing');
+              if (grid?._nodesBuilt) {
+                if (preparing) preparing.hidden = true;
+                animateCollapseContentSwap(body, preview, content, true);
+              } else if (groupCardEl._prepareNodes) {
+                if (preparing) preparing.hidden = false;
+                const ready = groupCardEl._prepareNodes();
+                if (body._pendingNodePrepare !== ready) {
+                  body._pendingNodePrepare = ready;
+                  ready.then(() => {
+                    if (body._pendingNodePrepare === ready) body._pendingNodePrepare = null;
+                    if (preparing) preparing.hidden = true;
+                    if (groupCardEl.isConnected && openGroups.has(groupCardEl.dataset.proxyGroup)) {
+                      animateCollapseContentSwap(body, preview, content, true);
+                    }
+                  });
+                }
               }
             }
           }
