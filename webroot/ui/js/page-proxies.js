@@ -2141,9 +2141,22 @@ function groupCard(group, dict, pIndex) {
   c.addEventListener('contextmenu', ev => {
     ev.preventDefault();
     ev.stopPropagation();
-    const config = (state.cfg?.['proxy-groups'] || []).find(item => item?.name === group.name) || null;
-    openProxyActionMenu({ name: group.name, config, canTest: !!group.live,
-      onSpeedTest: runProxySpeedTest, onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck });
+    const currentDict = liveData?.proxies || dict;
+    const selectedName = nowLeafName(group.name, currentDict, providerIndexCache) || group.name;
+    const selectedMeta = nodeMeta(selectedName, currentDict, providerIndexCache);
+    const selectedConfig = nodeConfigFor(selectedName, selectedMeta);
+    openProxyActionMenu({
+      name: selectedName,
+      config: selectedConfig,
+      resolveConfig: async () => {
+        await loadProviderServerAddresses();
+        const latestDict = liveData?.proxies || currentDict;
+        const latestName = nowLeafName(group.name, latestDict, providerIndexCache) || selectedName;
+        return nodeConfigFor(latestName, nodeMeta(latestName, latestDict, providerIndexCache)) || selectedConfig;
+      },
+      canTest: !!group.live,
+      onSpeedTest: runProxySpeedTest, onConnectivityTest: runProxyConnectivityTest, onPurityCheck: runProxyPurityCheck,
+    });
   });
   c._proxyGroup = group;
   c._toggleOpen = toggleGroupOpen;   // 浮层暗底点击复用同一条展开/收起路径
