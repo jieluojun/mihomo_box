@@ -2745,7 +2745,6 @@ function teardownExternalPanel() {
   clearInterval(s.closeTimer);
   if (s.resizeFrame) {
     window.removeEventListener('resize', s.resizeFrame);
-    window.visualViewport?.removeEventListener('resize', s.resizeFrame);
   }
   // 关闭时立即摘掉 iframe，停止面板脚本与在途导航，只让空壳完成退出动画。
   // 延后启动的加载也已取消，旧面板不能在退出后继续占用共享 WebView。
@@ -2824,8 +2823,10 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
     // 再整体缩放到屏幕宽度。只改变 iframe 视口，不伪造/修改 User-Agent。
     self.resizeFrame = () => {
       const width = 980;
-      const viewportWidth = window.visualViewport?.width || window.innerWidth || width;
-      const viewportHeight = window.visualViewport?.height || window.innerHeight || 720;
+      // 取 layout viewport 而非 visualViewport：后者会随缩放变化，移动端切主题/焦点调整
+      // 时可能只剩局部可视宽度，二次缩放后 iframe 会缩成左侧窄条。
+      const viewportWidth = document.documentElement.clientWidth || window.innerWidth || width;
+      const viewportHeight = window.innerHeight || 720;
       const scale = Math.min(1, viewportWidth / width);
       frame.style.width = `${width}px`;
       frame.style.height = `${viewportHeight / scale}px`;
@@ -2835,7 +2836,6 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
     };
     self.resizeFrame();
     window.addEventListener('resize', self.resizeFrame);
-    window.visualViewport?.addEventListener('resize', self.resizeFrame);
   }
   // 内核还在重启（控制器端口没起来）时，iframe 只会一直白着；以前没有任何人替用户
   // 重试，只能自己点刷新或退出重进 —— 「切到 Tproxy 后面板打开是空的」就是这么来的。
