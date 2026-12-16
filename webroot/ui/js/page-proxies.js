@@ -2874,15 +2874,20 @@ async function runProxySpeedTest() {
             overrides[id] = { ...current, ...updated };
             writeStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY, overrides);
           }
-          provider.setOptions(providerOptions(mode.value)); renderProviderList(); savePrefs();
+          const choices = providerOptions(mode.value);
+          provider.setOptions(choices);
+          if (!choices.some(([choiceId]) => choiceId === provider.value)) provider.value = choices[0]?.[0] || '';
+          renderProviderList(); savePrefs();
         });
       } });
       const actions = [edit];
       if (custom) actions.push(h('button', { type: 'button', class: 'proxy-speed-provider-action delete', text: '删除', onclick: () => {
         const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).filter(item => item.id !== id);
         writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
-        if (provider.value === id) provider.value = 'unicom-free';
-        provider.setOptions(providerOptions(mode.value)); savePrefs(); renderProviderList();
+        const choices = providerOptions(mode.value);
+        provider.setOptions(choices);
+        if (provider.value === id || !choices.some(([choiceId]) => choiceId === provider.value)) provider.value = choices[0]?.[0] || '';
+        savePrefs(); renderProviderList();
       } }));
       return h('div', { class: `proxy-speed-provider-item${selected ? ' selected' : ''}` }, choose, ...actions);
     }));
