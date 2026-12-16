@@ -939,8 +939,9 @@ function renderShell(el) {
     const nextMode = mode.value.toLowerCase();
     try {
       await patchMode(nextMode);
+      // Runtime mode changes are applied through the controller API only; do not mutate
+      // the saved YAML/config model, which represents the user's persistent config.
       if (state.status) state.status.mode = nextMode;
-      if (state.cfg) state.cfg.mode = nextMode;
       window.dispatchEvent(new Event('mihomo-mode-changed'));
       void refreshProxyDataSoft();
       uiToast(`代理模式已切换为${modeNames[nextMode] || nextMode}`);
