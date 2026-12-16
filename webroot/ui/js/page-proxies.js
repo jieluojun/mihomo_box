@@ -2760,10 +2760,11 @@ function readSpeedTestPrefs() {
     const saved = JSON.parse(localStorage.getItem(SPEED_TEST_PREF_KEY) || '{}');
     return {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
+      provider: saved.provider === 'tencent' ? 'tencent' : 'cloudflare',
       threads: Math.max(1, Math.min(16, Number(saved.threads) || 8)),
       limitMB: ['10', '25', '50', '100', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '25',
     };
-  } catch (_) { return { unit: 'Mbps', threads: 8, limitMB: '25' }; }
+  } catch (_) { return { unit: 'Mbps', provider: 'cloudflare', threads: 8, limitMB: '25' }; }
 }
 function saveSpeedTestPrefs(prefs) {
   try { localStorage.setItem(SPEED_TEST_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* storage may be disabled */ }
@@ -2774,20 +2775,23 @@ async function runProxySpeedTest() {
   const result = h('div', { class: 'proxy-speed-result', text: '就绪，点击开始测速' });
   const settings = h('div', { class: 'proxy-speed-settings', hidden: true });
   const unit = selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']], prefs.unit, { title: '测速单位' });
+  const provider = selectCtl([['cloudflare', 'Cloudflare（海外）'], ['tencent', '腾讯 CDN（国内）']], prefs.provider, { title: '测速地址' });
   const threads = selectCtl(Array.from({ length: 16 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
   const limit = selectCtl([['10', '10 MB'], ['25', '25 MB'], ['50', '50 MB'], ['100', '100 MB'], ['0', '无限制']], prefs.limitMB, { title: '下载量' });
-  for (const select of [unit, threads, limit]) {
+  for (const select of [unit, provider, threads, limit]) {
     select.classList.add('proxy-speed-select');
-    select.setAttribute('aria-label', select === unit ? '测速单位' : select === threads ? '并发线程数' : '下载量');
+    select.setAttribute('aria-label', select === unit ? '测速单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
   }
   const savePrefs = () => {
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
+    prefs.provider = provider.value === 'tencent' ? 'tencent' : 'cloudflare';
     prefs.threads = Math.max(1, Math.min(16, Number(threads.value) || 1));
     prefs.limitMB = limit.value;
     saveSpeedTestPrefs(prefs);
   };
-  for (const select of [unit, threads, limit]) select.addEventListener('change', savePrefs);
+  for (const select of [unit, provider, threads, limit]) select.addEventListener('change', savePrefs);
   settings.append(
+    h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速地址' }), provider),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '速度单位' }), unit),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '下载量' }), limit),
@@ -2808,7 +2812,10 @@ async function runProxySpeedTest() {
     controller = new AbortController();
     const currentController = controller;
     start.disabled = true; stop.disabled = false;
-    result.textContent = `连接 Cloudflare · ${prefs.threads} 线程…`;
+    const speedProvider = prefs.provider === 'tencent'
+      ? { name: '腾讯 CDN（国内）', url: 'https://dldir1.qq.com/qqfile/qq/PCQQ9.7.17/QQ9.7.17.29225.exe', sized: false }
+      : { name: 'Cloudflare（海外）', url: 'https://speed.cloudflare.com/__down', sized: true };
+    result.textContent = `连接 ${speedProvider.name} · ${prefs.threads} 线程…`;
     const started = performance.now(); let bytes = 0; let lastPaint = 0;
     const targetBytes = prefs.limitMB === '0' ? Infinity : Number(prefs.limitMB) * 1024 * 1024;
     const chunkBytes = 8 * 1024 * 1024;
@@ -2828,9 +2835,10 @@ async function runProxySpeedTest() {
         const abortFetch = () => controllerFetch.abort();
         currentController.signal.addEventListener('abort', abortFetch, { once: true });
         try {
-          const response = await fetch(`https://speed.cloudflare.com/__down?bytes=${remaining}&nonce=${Date.now()}-${index}-${Math.random()}`, {
-            cache: 'no-store', signal: controllerFetch.signal,
-          });
+          const testUrl = speedProvider.sized
+            ? `${speedProvider.url}?bytes=${remaining}&nonce=${Date.now()}-${index}-${Math.random()}`
+            : `${speedProvider.url}?nonce=${Date.now()}-${index}-${Math.random()}`;
+          const response = await fetch(testUrl, { cache: 'no-store', signal: controllerFetch.signal });
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
           const reader = response.body.getReader();
           while (!currentController.signal.aborted) {
