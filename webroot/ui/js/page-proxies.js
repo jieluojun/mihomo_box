@@ -2759,6 +2759,8 @@ function openProxyActionSheet(title, ...children) {
 }
 
 const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
+const SPEED_TEST_CUSTOM_KEY = 'proxy-speed-test-custom-providers';
+const SPEED_TEST_OVERRIDE_KEY = 'proxy-speed-test-provider-overrides';
 const SPEED_TEST_PROVIDERS = {
   'unicom-free': { name: '联通公免', downloadUrl: 'https://m1.ad.10010.com/small_video/uploadImg/1598021193891.jpg' },
   cachefly: { name: 'Cachefly', downloadUrl: 'https://web1.cachefly.net/speedtest/downloading' },
@@ -2771,13 +2773,51 @@ const SPEED_TEST_PROVIDERS = {
   'steam-cloudflare': { name: 'Steam Cloudflare', downloadUrl: 'https://cdn.cloudflare.steamstatic.com/steam/apps/1063730/extras/NW_Sword_Sorcery_2.gif' },
   'microsoft-akamai': { name: 'Microsoft Akamai', downloadUrl: 'https://img-prod-cms-rt-microsoft-com.akamaized.net/cms/api/am/imageFileData/RW16Ptm' },
 };
+function readStoredSpeedProviders(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || (key === SPEED_TEST_CUSTOM_KEY ? '[]' : '{}'));
+    if (key === SPEED_TEST_CUSTOM_KEY) return Array.isArray(value) ? value.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.downloadUrl === 'string') : [];
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch (_) { return key === SPEED_TEST_CUSTOM_KEY ? [] : {}; }
+}
+function allSpeedTestProviders() {
+  const custom = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY);
+  const overrides = readStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY);
+  return { ...SPEED_TEST_PROVIDERS, ...overrides, ...Object.fromEntries(custom.map(item => [item.id, item])) };
+}
+function writeStoredSpeedProviders(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* storage may be disabled */ }
+}
+function openSpeedProviderEditor(existing, onSave) {
+  const name = h('input', { type: 'text', value: existing?.name || '', placeholder: '测速地址名称', maxlength: '40' });
+  const download = h('input', { type: 'url', value: existing?.downloadUrl || '', placeholder: '下载测速 URL（https://…）', inputmode: 'url' });
+  const upload = h('input', { type: 'url', value: existing?.uploadUrl || '', placeholder: '可选：上传测速 URL（https://…）', inputmode: 'url' });
+  const close = openChildSheet(existing ? '编辑测速地址' : '添加自定义测速地址',
+    h('div', { class: 'proxy-speed-provider-form' },
+      h('label', { class: 'proxy-speed-provider-field' }, h('span', { text: '名称' }), name),
+      h('label', { class: 'proxy-speed-provider-field' }, h('span', { text: '下载 URL' }), download),
+      h('label', { class: 'proxy-speed-provider-field' }, h('span', { text: '上传 URL（选填）' }), upload)),
+    h('div', { class: 'proxy-action-menu-actions' },
+      h('button', { class: 'btn block', text: '取消', onclick: () => close() }),
+      h('button', { class: 'btn block pri', text: '保存', onclick: () => {
+        const cleanName = name.value.trim();
+        const cleanDownload = download.value.trim();
+        const cleanUpload = upload.value.trim();
+        const validHttp = (value) => { try { return ['http:', 'https:'].includes(new URL(value).protocol); } catch (_) { return false; } };
+        if (!cleanName || !validHttp(cleanDownload) || (cleanUpload && !validHttp(cleanUpload))) {
+          uiToast('请填写名称和有效的 HTTP(S) 下载地址，上传地址可选'); return;
+        }
+        onSave({ name: cleanName, downloadUrl: cleanDownload, uploadUrl: cleanUpload });
+        close();
+      } })));
+}
 function readSpeedTestPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(SPEED_TEST_PREF_KEY) || '{}');
     return {
       unit: saved.unit === 'MB/s' ? 'MB/s' : 'Mbps',
       mode: saved.mode === 'upload' ? 'upload' : 'download',
-      provider: Object.hasOwn(SPEED_TEST_PROVIDERS, saved.provider) ? saved.provider : 'unicom-free',
+      provider: Object.hasOwn(allSpeedTestProviders(), saved.provider) ? saved.provider : 'unicom-free',
       threads: Math.max(1, Math.min(32, Number(saved.threads) || 8)),
       limitMB: ['100', '300', '500', '1024', '0'].includes(String(saved.limitMB)) ? String(saved.limitMB) : '100',
     };
@@ -2793,7 +2833,7 @@ async function runProxySpeedTest() {
   const settings = h('div', { class: 'proxy-speed-settings' });
   const mode = selectCtl([['download', '下载测速'], ['upload', '上传测速']], prefs.mode, { title: '测速方向' });
   const unit = selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']], prefs.unit, { title: '测速单位' });
-  const providerOptions = (direction) => Object.entries(SPEED_TEST_PROVIDERS)
+  const providerOptions = (direction) => Object.entries(allSpeedTestProviders())
     .filter(([, item]) => direction !== 'upload' || item.uploadUrl)
     .map(([id, item]) => [id, item.name]);
   const provider = selectCtl(providerOptions(prefs.mode), prefs.provider, { title: '测速地址' });
@@ -2803,28 +2843,71 @@ async function runProxySpeedTest() {
   const limitLabel = h('span', { text: prefs.mode === 'upload' ? '上传量' : '下载量' });
   for (const select of [mode, unit, provider, threads, limit]) {
     select.classList.add('proxy-speed-select');
-    select.setAttribute('aria-label', select === mode ? '测速方向' : select === unit ? '测速单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
+    select.setAttribute('aria-label', select === mode ? '测速方向' : select === unit ? '速度单位' : select === provider ? '测速地址' : select === threads ? '并发线程数' : '下载量');
   }
   const savePrefs = () => {
     prefs.mode = mode.value === 'upload' ? 'upload' : 'download';
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
-    prefs.provider = provider.value in SPEED_TEST_PROVIDERS ? provider.value : Object.keys(SPEED_TEST_PROVIDERS)[0];
+    prefs.provider = Object.hasOwn(allSpeedTestProviders(), provider.value) ? provider.value : Object.keys(allSpeedTestProviders())[0];
     prefs.threads = Math.max(1, Math.min(32, Number(threads.value) || 1));
     prefs.limitMB = limit.value;
     saveSpeedTestPrefs(prefs);
   };
+  const providerList = h('div', { class: 'proxy-speed-provider-list' });
+  const addProvider = h('button', { type: 'button', class: 'proxy-speed-add-provider', text: '＋ 添加自定义测速地址' });
+  const providerHeader = h('div', { class: 'proxy-speed-provider-header' }, h('span', { text: '测速地址' }), addProvider);
+  const renderProviderList = () => {
+    const ids = providerOptions(mode.value);
+    providerList.replaceChildren(...ids.map(([id, label]) => {
+      const custom = id.startsWith('custom-');
+      const selected = id === provider.value;
+      const choose = h('button', { type: 'button', class: `proxy-speed-provider-name${selected ? ' selected' : ''}`, text: label, 'aria-pressed': selected,
+        onclick: () => { provider.value = id; savePrefs(); renderProviderList(); } });
+      const edit = h('button', { type: 'button', class: 'proxy-speed-provider-action', text: '编辑', onclick: () => {
+        const current = allSpeedTestProviders()[id];
+        openSpeedProviderEditor(current, (updated) => {
+          if (custom) {
+            const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).map(item => item.id === id ? { ...item, ...updated } : item);
+            writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+          } else {
+            const overrides = readStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY);
+            overrides[id] = { ...current, ...updated };
+            writeStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY, overrides);
+          }
+          provider.setOptions(providerOptions(mode.value)); renderProviderList(); savePrefs();
+        });
+      } });
+      const actions = [edit];
+      if (custom) actions.push(h('button', { type: 'button', class: 'proxy-speed-provider-action delete', text: '删除', onclick: () => {
+        const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).filter(item => item.id !== id);
+        writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+        if (provider.value === id) provider.value = 'unicom-free';
+        provider.setOptions(providerOptions(mode.value)); savePrefs(); renderProviderList();
+      } }));
+      return h('div', { class: `proxy-speed-provider-item${selected ? ' selected' : ''}` }, choose, ...actions);
+    }));
+  };
+  addProvider.addEventListener('click', () => openSpeedProviderEditor(null, (value) => {
+    const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY);
+    list.push({ id, ...value }); writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+    provider.setOptions(providerOptions(mode.value));
+    provider.value = id; savePrefs(); renderProviderList();
+  }));
+  renderProviderList();
   mode.addEventListener('change', () => {
     limitLabel.textContent = mode.value === 'upload' ? '上传量' : '下载量';
     const choices = providerOptions(mode.value);
     provider.setOptions(choices);
     if (!choices.some(([id]) => id === provider.value)) provider.value = choices[0]?.[0] || '';
     provider.disabled = choices.length === 0;
-    savePrefs();
+    savePrefs(); renderProviderList();
   });
-  for (const select of [unit, provider, threads, limit]) select.addEventListener('change', savePrefs);
+  for (const select of [unit, provider, threads, limit]) select.addEventListener('change', () => { savePrefs(); renderProviderList(); });
   settings.append(
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速方向' }), mode),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速地址' }), provider),
+    providerHeader, providerList,
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '速度单位' }), unit),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
     h('label', { class: 'proxy-speed-setting-row' }, limitLabel, limit),
@@ -2845,7 +2928,7 @@ async function runProxySpeedTest() {
     controller = new AbortController();
     const currentController = controller;
     start.disabled = true; stop.disabled = false;
-    const speedProvider = SPEED_TEST_PROVIDERS[prefs.provider];
+    const speedProvider = allSpeedTestProviders()[prefs.provider];
     const isUpload = prefs.mode === 'upload';
     if (!speedProvider || (isUpload && !speedProvider.uploadUrl)) {
       result.textContent = isUpload ? '当前测速地址不支持上传，请选择 Cloudflare Speed' : '请选择测速地址';
