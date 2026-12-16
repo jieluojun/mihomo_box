@@ -2757,7 +2757,6 @@ function openProxyActionSheet(title, ...children) {
 const SPEED_TEST_PREF_KEY = 'proxy-speed-test-settings';
 const SPEED_TEST_PROVIDERS = {
   mcloud: { name: '和彩云', downloadUrl: 'https://img.mcloud.139.com/material_prod/material_media/20221128/1669626861087.png' },
-  ctyun: { name: '天翼云桌面', downloadUrl: 'https://desk.ctyun.cn:8999/desktop-prod/software/windows_tob_client/15/64/202030001/CtyunClouddeskUniversal_2.3.0_202030001_x86_20240327104015_Setup.exe' },
   cachefly: { name: 'Cachefly', downloadUrl: 'https://web1.cachefly.net/speedtest/downloading' },
   cloudflare: {
     name: 'Cloudflare Speed',
@@ -2879,8 +2878,11 @@ async function runProxySpeedTest() {
           const query = speedProvider.downloadSizeParam
             ? `${speedProvider.downloadQuery ? `${speedProvider.downloadQuery}&` : ''}${speedProvider.downloadSizeParam}=${remaining}&`
             : '';
-          const separator = speedProvider.downloadUrl.includes('?') ? '&' : '?';
-          const testUrl = `${speedProvider.downloadUrl}${separator}${query}nonce=${nonce}`;
+          // 固定文件节点可能校验原始路径或不接受未知查询参数；cache:no-store
+          // 已负责避免缓存，只有明确配置 size 参数的端点才需要拼接查询字符串。
+          const testUrl = query
+            ? `${speedProvider.downloadUrl}${speedProvider.downloadUrl.includes('?') ? '&' : '?'}${query}`
+            : speedProvider.downloadUrl;
           const response = await fetch(testUrl, { cache: 'no-store', signal: currentController.signal });
           if (!response.ok || !response.body) throw new Error(`HTTP ${response.status || '无响应'}`);
           const reader = response.body.getReader();
