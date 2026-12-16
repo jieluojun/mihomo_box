@@ -1806,11 +1806,18 @@ function fmtDur(sec) {
   return (d ? `${d}天${p(hh)}` : p(hh)) + `:${p(mm)}:${p(ss)}`;
 }
 function statusSig(st) {
-  // 只把"会改变页面结构"的字段放进签名；uptime 每秒都在变，单独定点更新
+  // 只把「会改变页面结构」的字段放进签名；模式由原位控件同步，避免整卡重建造成选中块闪动。
+  // uptime 与运行模式都不应让整张主页重绘。
   if (!st) return 'null';
-  return [st.running, st.pid, st.mode, st.core, st.autostart, st.current_ver,
+  return [st.running, st.pid, st.core, st.autostart, st.current_ver,
     st.liuran001_exists, st.jieluojun_exists, st.official_exists, st.liuran001_ver, st.jieluojun_ver, st.official_ver,
-    st.controller, st.config_exists, st.tproxy, st.tproxy_state, st.proxy_mode].join('|');
+    st.controller, st.config_exists].join('|');
+}
+function dispatchModeStatusChange(previous, next) {
+  if (!previous || !next) return;
+  if (['mode', 'proxy_mode', 'tproxy', 'tproxy_state'].some(key => previous[key] !== next[key])) {
+    window.dispatchEvent(new window.Event('mihomo-mode-changed'));
+  }
 }
 let warnedJsonRepair = false;      // 同一会话只记一次「已自动修复」，避免刷屏
 
@@ -1879,7 +1886,7 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
       j.mode = modeOverride.mode;
       j.mode_src = 'pending';
     }
-    const previousMode = state.status?.mode;
+    const previousStatus = state.status;
     // 网络匹配刚触发启动：res 已把界面打成「启动中」，此时 status 还读不到 pid。
     // 不能用 running=0 把乐观状态盖回去，否则未匹配启用服务会卡在「已停止」好几秒。
     const authoritative = isRestartAuthoritative(prefetched, j);
@@ -1891,12 +1898,12 @@ async function refreshStatus(showErr = false, background = false, prefetched = n
     // action_rc）的权威结果才能翻面（见 gapReject）。
     if (gapReject(authoritative, j.running, j.pid)) return;
     state.status = j;
+    dispatchModeStatusChange(previousStatus, j);
     if (j.running && j.pid) lastLivePid = String(j.pid);
     // 轻量资源轮询（见 startResourceLoop）曾因后端命令缺席而停摆时，这里给一次重试机会：
     // 状态刷新成功说明后端可用，下一拍就恢复 CPU / 内存的 2 秒刷新。
     resFails = 0;
     maybeScheduleCpuFill(j);   // 见函数注释：尚无值 / 只有占位值时按 cpu_wait_ms 排一次补读
-    if (previousMode !== j.mode && typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
     state.statusErr = null;
     syncUpStart(state.status);
     // 启停命令带回的结果：失败原因直接给用户看（成功时页面状态变化本身就是反馈）
@@ -3061,7 +3068,10 @@ function syncDashboardRunModeSelection() {
   const seg = card.querySelector('.mr .seg.has-ind');
   if (seg) segSync(seg);
 }
-window.addEventListener('mihomo-mode-changed', syncDashboardRunModeSelection);
+window.addEventListener('mihomo-mode-changed', () => {
+  syncDashboardRunModeSelection();
+  paintDashboardProxyModeSelection();
+});
 function paintDashboardProxyModeSelection() {
   syncDashboardRunModeSelection();
   const switching = proxyModeBusy && !!proxyModeTarget;
@@ -3560,9 +3570,12 @@ function renderDashboard(el) {
   let curMode = st.mode || state.cfg.mode || 'rule';
   if (running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
   const doSwitchMode = async (v, b) => {
-    // v === curMode 是「点当前模式」：无动作也不提示。其余在途状态必须给一句原因，
-    // 否则用户只感到「点不动」——与代理模式卡同一个坑。
-    if (v === curMode) return;
+    // 主页常驻时，代理页也可能切换运行模式；闭包里的 curMode 会过期，
+    // 每次点击都以共享运行态为准，避免已切换后点旧选项被误判为「当前模式」。
+    const activeMode = String(state.status?.mode || state.cfg?.mode || curMode || 'rule').toLowerCase();
+    curMode = activeMode;
+    // v === activeMode 是「点当前模式」：无动作也不提示。
+    if (v === activeMode) return;
     if (modeBusy || state.saveBusy || serviceRestartBusy || serviceRestartChain || svcBusy || proxyModeBusy) {
       uiToast(dashboardProxyModeGuardMessage() || '模式切换正在进行，请稍候', 2800); return;
     }
