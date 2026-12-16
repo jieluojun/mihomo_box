@@ -3521,6 +3521,8 @@ function renderDashboard(el) {
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
   // 取不到元素的问题不存在。
   el.append(hero, exitIpCard, trafficCard, modeCard);
+  // The egress controls are created while detached; synchronize only after insertion.
+  syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
   // 这样首次采样被页面切换/滚动让路时不会露出初始化的 0.00 假数据。
   paintTrafficCard(trafficRefs);
