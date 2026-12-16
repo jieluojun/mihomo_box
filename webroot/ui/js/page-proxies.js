@@ -3110,43 +3110,6 @@ async function runProxyConnectivityTest() {
   void checkAll();
 }
 
-async function detectWebRtcLeak(exitIp) {
-  if (typeof RTCPeerConnection === 'undefined') return '当前 WebView 不支持 WebRTC 检测';
-  const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  const publicCandidates = new Set();
-  const isPublicIp = ip => {
-    if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(ip)) {
-      const octets = ip.split('.').map(Number);
-      if (octets.some(n => n > 255)) return false;
-      const [a, b] = octets;
-      return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254)
-        || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127));
-    }
-    if (ip.includes(':')) return !/^(?:::1|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{0,2}:)/i.test(ip);
-    return false;
-  };
-  try {
-    peer.createDataChannel('ippure-leak-check');
-    peer.onicecandidate = event => {
-      const candidate = event.candidate?.candidate || '';
-      const ip = candidate.trim().split(/\\s+/)[4] || '';
-      if (ip && isPublicIp(ip)) publicCandidates.add(ip);
-    };
-    await peer.setLocalDescription(await peer.createOffer());
-    await new Promise(resolve => {
-      if (peer.iceGatheringState === 'complete') return resolve();
-      const timeout = setTimeout(resolve, 3500);
-      peer.addEventListener('icegatheringstatechange', () => {
-        if (peer.iceGatheringState === 'complete') { clearTimeout(timeout); resolve(); }
-      });
-    });
-    if (!publicCandidates.size) return '未获取到公网候选，无法判定';
-    const mismatches = [...publicCandidates].filter(ip => ip !== String(exitIp));
-    return mismatches.length ? `检测到公网地址不一致：${mismatches.join('、')}` : '未发现 WebRTC 公网 IP 泄露';
-  } catch (_) { return 'WebRTC 检测失败，无法判定'; }
-  finally { try { peer.close(); } catch (_) {} }
-}
-
 async function runProxyPurityCheck() {
   const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
@@ -3169,33 +3132,22 @@ async function runProxyPurityCheck() {
     const fields = pureMatches ? pure : null;
     const asn = fields?.asn ? `AS${fields.asn}${fields.asOrganization ? ` · ${fields.asOrganization}` : ''}`
       : (info.asn ? (/^AS/i.test(String(info.asn)) ? info.asn : `AS${info.asn}`) : '暂无数据');
-    const asDomain = fields?.asDomain || fields?.as_domain || info.asDomain || info.as_domain || '暂无数据';
-    const ipRange = fields?.ipRange || fields?.range || fields?.cidr || info.ipRange || '暂无数据';
-    const humanRatio = fields?.humanTrafficRatio ?? fields?.humanRatio ?? fields?.human;
-    const botRatio = fields?.botTrafficRatio ?? fields?.botRatio ?? fields?.bot;
-    const trafficRatio = humanRatio !== undefined || botRatio !== undefined
-      ? `human ${humanRatio ?? '—'}% · bot ${botRatio ?? '—'}%` : '暂无数据';
     const location = [fields?.country || info.country, fields?.region || info.region, fields?.city || info.city].filter(Boolean).join(' ') || '未知';
     const source = fields?.isBroadcast === true ? '广播 IP' : fields?.isBroadcast === false ? '原生 IP' : '暂无数据';
     const ipType = fields?.isResidential === true ? '住宅 IP'
       : fields?.isDataCenter === true ? '机房 IP'
         : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
     const riskScore = fields?.fraudScore;
-    const webrtc = await detectWebRtcLeak(info.ip);
-    const exitCheck = pureMatches ? 'API 与浏览器出口一致' : 'API 与浏览器出口不一致';
-    const leakResult = `${exitCheck}；${webrtc}`;
+    const riskScoreText = riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore))
+      ? `${Number(riskScore)}%（${Number(riskScore) <= 25 ? '纯净' : '有风险'}）` : '暂无数据';
     // 与 IPPure 首页信息顺序一致；缺失字段保留“暂无数据”，不根据 ASN/IP 类型推测分数。
     const reportRows = [
       ['IP', info.ip],
       ['ASN', asn],
-      ['AS域名', asDomain],
-      ['IP范围', ipRange],
-      ['人机流量比', trafficRatio],
       ['位置', location],
       ['IP来源', source],
       ['IP属性', ipType],
-      ['IPPure 风险评分', riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore)) ? `${riskScore}/100` : '暂无数据'],
-      ['泄露检测', leakResult],
+      ['IPPure系数', riskScoreText],
     ];
     const openExternal = (url, title) => {
       close();
@@ -3208,8 +3160,6 @@ async function runProxyPurityCheck() {
           h('span', { class: 'proxy-purity-value', text: value })))),
       h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () =>
         openExternal(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, 'IPPure 详细报告') }),
-      h('button', { class: 'btn sm', text: 'DNS 泄露检测', style: 'margin:10px 0 0 8px', onclick: () =>
-        openExternal('https://ippure.com/DNS-Leak-Detect', 'IPPure DNS 泄露检测') }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }

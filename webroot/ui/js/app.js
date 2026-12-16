@@ -2743,6 +2743,10 @@ function teardownExternalPanel() {
   clearTimeout(s.hideT);   // 进场动画后「背景页停绘制」的补挂：层都拆了就别再挂
   clearTimeout(s.nudgeTimer);
   clearInterval(s.closeTimer);
+  if (s.resizeFrame) {
+    window.removeEventListener('resize', s.resizeFrame);
+    window.visualViewport?.removeEventListener('resize', s.resizeFrame);
+  }
   // 关闭时立即摘掉 iframe，停止面板脚本与在途导航，只让空壳完成退出动画。
   // 延后启动的加载也已取消，旧面板不能在退出后继续占用共享 WebView。
   if (s.frame) { try { s.frame.remove(); } catch (e) { } }
@@ -2804,13 +2808,35 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
   // back() 是异步的，会在新层弹出之后才到，popstate 里把刚开的新层一起关掉。
   const prev = teardownExternalPanel();
   if (!prev) panelScrollY0 = window.scrollY || 0;   // 换层（prev 存在）时沿用最初那次的位置
-  const frame = h('iframe', { class: 'pembed-frame', src: url, title });
+  const ippureDesktopLayout = (() => {
+    try { return new URL(url, location.href).hostname === 'ippure.com' || new URL(url, location.href).hostname.endsWith('.ippure.com'); }
+    catch (_) { return false; }
+  })();
+  const frame = h('iframe', { class: `pembed-frame${ippureDesktopLayout ? ' pembed-wide' : ''}`, src: url, title });
   // 内嵌被拦/面板没下载/内核没跑时 iframe 只会白着：8 秒没 load 就把出路说出来
   const hint = h('div', { class: 'pembed-hint', hidden: true },
     h('span', { text: '面板一直没出来？多半是内核未运行、外部面板尚未下载，或 WebView 拦了内嵌。' }),
     h('button', { class: 'btn xs', text: '新窗口打开', onclick: () => { window.open(url, '_blank'); } }));
   // refreshing：0 空闲 / 1 已导到 about:blank，等它落地 / 2 已 history.back()，等面板按原 hash 重新载入 / 3 兜底重载中
-  const self = { layer: null, frame, timer: 0, pushedHist: false, refreshing: 0, refreshTimer: 0, lenBefore: 0, guardUntil: 0, fallback: null, atBlank: null, closeTimer: 0, panelSeen: false, hideT: 0, nudgeTimer: 0, nudgeTries: 0 };
+  const self = { layer: null, frame, timer: 0, pushedHist: false, refreshing: 0, refreshTimer: 0, lenBefore: 0, guardUntil: 0, fallback: null, atBlank: null, closeTimer: 0, panelSeen: false, hideT: 0, nudgeTimer: 0, nudgeTries: 0, resizeFrame: null };
+  if (ippureDesktopLayout) {
+    // IPPure 在部分 WebView 中会按窄屏重排；给 iframe 一个桌面级布局视口，
+    // 再整体缩放到屏幕宽度。只改变 iframe 视口，不伪造/修改 User-Agent。
+    self.resizeFrame = () => {
+      const width = 980;
+      const viewportWidth = window.visualViewport?.width || window.innerWidth || width;
+      const viewportHeight = window.visualViewport?.height || window.innerHeight || 720;
+      const scale = Math.min(1, viewportWidth / width);
+      frame.style.width = `${width}px`;
+      frame.style.height = `${viewportHeight / scale}px`;
+      frame.style.left = '0'; frame.style.top = '0';
+      frame.style.right = 'auto'; frame.style.bottom = 'auto';
+      frame.style.transform = `scale(${scale})`;
+    };
+    self.resizeFrame();
+    window.addEventListener('resize', self.resizeFrame);
+    window.visualViewport?.addEventListener('resize', self.resizeFrame);
+  }
   // 内核还在重启（控制器端口没起来）时，iframe 只会一直白着；以前没有任何人替用户
   // 重试，只能自己点刷新或退出重进 —— 「切到 Tproxy 后面板打开是空的」就是这么来的。
   // 这里在「还没看到面板」时短暂盯一下内核：5 秒一次、最多 12 次（约 1 分钟），

@@ -1250,6 +1250,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
   background: var(--bg);
   color-scheme: inherit;
 }
+/* IPPure 专用：由 app.js 将 iframe 视口设为 980px 并缩放适配窄屏，尝试保持桌面宽屏布局。 */
+.pembed-frame.pembed-wide { inset: auto; max-width: none; transform-origin: top left; }
 /* 悬浮圆钮：不占版面，压在面板内容之上（左下返回、右下刷新） */
 .pembed-tool {
   position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 2;
