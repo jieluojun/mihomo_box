@@ -2944,27 +2944,6 @@ async function runProxyConnectivityTest() {
   }));
 }
 
-function parseIPPurePageFields(html) {
-  if (!html || typeof DOMParser === 'undefined') return {};
-  try {
-    const doc = new DOMParser().parseFromString(String(html), 'text/html');
-    const text = (value) => String(value || '').replace(/\s+/g, ' ').trim();
-    // 以标签间的正文为依据，不绑定 IPPure 的 CSS class/DOM 结构。
-    const walker = doc.createTreeWalker(doc.body, 4);
-    const parts = [];
-    while (walker.nextNode()) parts.push(walker.currentNode.nodeValue || '');
-    const bodyText = text(parts.join(' '));
-    const readField = (label, nextLabel) => {
-      const match = bodyText.match(new RegExp(`${label}\\s*(.*?)\\s*${nextLabel}`));
-      return match ? text(match[1]) : '';
-    };
-    return {
-      range: readField('IP范围', '人机流量比'),
-      humanBot: readField('人机流量比', '位置'),
-    };
-  } catch (_) { return {}; }
-}
-
 async function runProxyPurityCheck() {
   const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
@@ -2983,14 +2962,6 @@ async function runProxyPurityCheck() {
       pure = parseJsonLoose(result?.stdout || '');
       if (!pure?.ip) pure = null;
     } catch (_) { /* IPPure 数据不可用时仍展示基础出口信息 */ }
-    // 公开 JSON API 不包含 IP 段和 ASN 人机流量比；从 IPPure 查询页读取这两个页面字段。
-    let pageFields = {};
-    try {
-      const pageUrl = `https://ippure.com/?ip=${encodeURIComponent(info.ip)}`;
-      const pageResult = await cmdline(`fetch-url ${shq(pageUrl)}`, { timeout: 20000 });
-      pageFields = parseIPPurePageFields(pageResult?.stdout || '');
-    } catch (_) { /* 页面不可达时保留“暂无数据”，不影响其余字段 */ }
-
     const pureMatches = !!pure?.ip && String(pure.ip) === String(info.ip);
     const fields = pureMatches ? pure : null;
     const asn = fields?.asn ? `AS${fields.asn}${fields.asOrganization ? ` · ${fields.asOrganization}` : ''}`
@@ -3008,8 +2979,6 @@ async function runProxyPurityCheck() {
       ['IPPure 风险评分', score],
       ['IP 属性', residential],
       ['IP 来源', native],
-      ['IP 范围', pageFields.range || '暂无数据'],
-      ['人机流量比', pageFields.humanBot || '暂无数据'],
     ];
     body.replaceChildren(
       h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
