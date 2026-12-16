@@ -2925,21 +2925,15 @@ async function runProxySpeedTest() {
   );
   const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }));
   let controller = null;
-  let speedTaskTokens = [];
-  const cancelSpeedTask = () => {
-    speedTaskTokens.forEach(token => { void cmdline(`speed-cancel ${token}`, { timeout: 5000 }); });
-    speedTaskTokens = [];
-  };
   const start = h('button', { class: 'btn block pri', text: '开始测速' });
   const stop = h('button', { class: 'btn block', text: '停止', disabled: true });
   const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }, heading, settings, result),
     h('div', { class: 'proxy-action-menu-actions' }, start, stop,
       h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   // 抓条下滑、点遮罩、按 Esc 与显式关闭统一中止正在进行的网络请求。
-  close.onClose = () => { controller?.abort(); cancelSpeedTask(); };
+  close.onClose = () => controller?.abort();
   stop.addEventListener('click', () => {
     controller?.abort();
-    cancelSpeedTask();
     result.textContent = '正在停止测速…';
   });
   start.addEventListener('click', async () => {
@@ -2947,7 +2941,6 @@ async function runProxySpeedTest() {
     savePrefs();
     controller = new AbortController();
     const currentTaskToken = `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
-    speedTaskTokens = Array.from({ length: prefs.threads }, (_, i) => `${currentTaskToken}${i.toString(16)}`);
     const currentController = controller;
     start.disabled = true; stop.disabled = false;
     const speedProvider = allSpeedTestProviders()[prefs.provider];
@@ -2970,6 +2963,7 @@ async function runProxySpeedTest() {
     };
     const perWorkerTarget = targetBytes === Infinity ? Infinity : Math.ceil(targetBytes / prefs.threads);
     const worker = async (index) => {
+      const workerTaskToken = `${currentTaskToken}${index.toString(16)}`;
       let workerBytes = 0;
       while (!currentController.signal.aborted && workerBytes < perWorkerTarget) {
         const remaining = perWorkerTarget === Infinity ? chunkBytes : Math.min(chunkBytes, perWorkerTarget - workerBytes);
@@ -3002,7 +2996,8 @@ async function runProxySpeedTest() {
             if (!prefs.provider.startsWith('custom-') || currentController.signal.aborted || error?.name === 'AbortError') throw error;
             // 用户自定义地址可能没有 CORS 响应头。经本机执行桥用 curl 测指定 Range，
             // 只丢弃到 /dev/null，不把整份 ROM 下载进 WebView；站点不支持 Range 时明确失败。
-            const fallback = await cmdline(`speed-fetch ${shq(testUrl)} ${workerBytes} ${remaining} ${speedTaskTokens[index]}`, { timeout: 45000 });
+            const fallback = await cmdline(`speed-fetch ${shq(testUrl)} ${workerBytes} ${remaining} ${workerTaskToken}`, { timeout: 45000, signal: currentController.signal });
+            if (currentController.signal.aborted) throw new DOMException('测速已停止', 'AbortError');
             const measured = String(fallback?.stdout || '').trim().match(/^(\d+)\s+([\d.]+)\s+(\d{3})$/);
             if (!measured || Number(measured[1]) <= 0 || Number(measured[3]) < 200 || Number(measured[3]) >= 400) {
               throw new Error(String(fallback?.stderr || '自定义测速地址不可访问或不支持 Range 请求').trim());
@@ -3038,7 +3033,6 @@ async function runProxySpeedTest() {
       currentController.abort();
       result.textContent = error?.name === 'AbortError' ? (bytes ? '测速已停止' : '测速超时或已停止') : `测速失败：${error?.message || error}`;
     } finally {
-      speedTaskTokens = [];
       controller = null; start.disabled = false; stop.disabled = true;
     }
   });

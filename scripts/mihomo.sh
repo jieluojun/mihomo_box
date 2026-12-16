@@ -12728,6 +12728,14 @@ MH_HTTP_CLIENT_DIAGNOSTICS
     _sf_cancel="/tmp/mihomo-box-speed-$_sf_token.cancel"
     rm -f "$_sf_pidfile" "$_sf_resultfile"
     [ ! -f "$_sf_cancel" ] || { rm -f "$_sf_cancel"; exit 1; }
+    _sf_pid=''
+    _sf_abort() {
+      [ -n "$_sf_pid" ] && kill "$_sf_pid" 2>/dev/null
+      [ -n "$_sf_pid" ] && wait "$_sf_pid" 2>/dev/null
+      rm -f "$_sf_pidfile" "$_sf_resultfile" "$_sf_cancel"
+      exit 130
+    }
+    trap '_sf_abort' HUP INT TERM PIPE
     curl -fsSL --connect-timeout 8 --max-time 35 --max-filesize "$_sf_bytes" \
       --range "$_sf_start-$_sf_end" -o /dev/null -w '%{size_download} %{time_total} %{http_code}' "$_sf_url" >"$_sf_resultfile" 2>/dev/null &
     _sf_pid=$!

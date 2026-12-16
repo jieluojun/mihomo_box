@@ -35,7 +35,7 @@ export const state = {
 // ---------------- Shell 桥 ----------------
 export async function shell(cmd, opts = {}) {
   try {
-    const r = await exec(cmd, { cwd: '/', timeout: opts.timeout });
+    const r = await exec(cmd, { cwd: '/', timeout: opts.timeout, signal: opts.signal });
     return r;
   } catch (e) {
     return { errno: -1, stdout: '', stderr: String(e) };
