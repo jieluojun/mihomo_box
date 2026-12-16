@@ -3120,11 +3120,18 @@ async function runProxyPurityCheck() {
     const info = await response.json();
     if (!info?.ip) throw new Error('未取得出口 IP');
 
-    // IPPure 没有为第三方网页开放浏览器 CORS；通过本机 CGI 执行固定只读请求，
-    // 避免把查询交给公共 CORS 代理。接口只返回发起请求的出口 IP，必须比对后再合并。
+    // IPPure 没有为第三方网页开放浏览器 CORS；通过本机 CGI 的 Mihomo 本地代理端口
+    // 查询，确保 API 请求与浏览器出口走同一节点。返回 IP 仍需与页面出口 IP 比对后再合并。
     let pure = null;
     try {
-      const result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
+      let result;
+      try {
+        result = await cmdline(`fetch-url-proxy ${shq('https://my.ippure.com/v1/info')}`, { timeout: 25000 });
+      } catch (_) {
+        // 未配置可用的本地 HTTP/mixed 入站时回退设备直连；后续仍按 IP 严格校验，
+        // 直连出口与当前节点不同就不会合并错误数据。
+        result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
+      }
       pure = parseJsonLoose(result?.stdout || '');
       if (!pure?.ip) pure = null;
     } catch (_) { /* IPPure 数据不可用时仍展示基础出口信息 */ }
