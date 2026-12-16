@@ -412,6 +412,14 @@ function applyTheme(t) {
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
     if (bg) mc.setAttribute('content', bg);
   }
+  // WebView 主题重绘有时不触发 window.resize；显式让正在打开的 IPPure iframe
+  // 在主题样式落定后重算宽度/缩放，避免切主题后仍沿用旧尺寸。
+  const embedded = pembedState;
+  if (embedded?.resizeFrame) {
+    const sync = () => { if (pembedState === embedded) embedded.resizeFrame(); };
+    requestAnimationFrame(() => { sync(); requestAnimationFrame(sync); });
+    setTimeout(sync, 180);
+  }
 }
 themeBtn.onclick = () => {
   const cur = localStorage.getItem('theme') || 'auto';
@@ -2819,13 +2827,16 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
   // refreshing：0 空闲 / 1 已导到 about:blank，等它落地 / 2 已 history.back()，等面板按原 hash 重新载入 / 3 兜底重载中
   const self = { layer: null, frame, timer: 0, pushedHist: false, refreshing: 0, refreshTimer: 0, lenBefore: 0, guardUntil: 0, fallback: null, atBlank: null, closeTimer: 0, panelSeen: false, hideT: 0, nudgeTimer: 0, nudgeTries: 0, resizeFrame: null };
   if (ippureDesktopLayout) {
-    // IPPure 在部分 WebView 中会按窄屏重排；给 iframe 一个桌面级布局视口，
-    // 再整体缩放到屏幕宽度。只改变 iframe 视口，不伪造/修改 User-Agent。
+    // IPPure 在部分 WebView 中会按窄屏/平板断点把广告栏挤成右侧竖列；给 iframe
+    // 更宽的桌面布局视口，再整体缩放到屏幕宽度，尽量触发与浏览器相同的多列广告排版。
+    // 只改变 iframe 视口，不改写广告内容，也不伪造/修改 User-Agent。
     self.resizeFrame = () => {
-      const width = 980;
+      // 电脑上用完整可用宽度，手机/窄窗口下至少用 1280px 桌面布局视口再缩放。
+      // 这样宽屏电脑不会只显示 1280px iframe、右侧留空。
+      const viewportWidth = self.layer?.clientWidth || document.documentElement.clientWidth || window.innerWidth || 1280;
+      const width = Math.max(1280, viewportWidth);
       // 取 layout viewport 而非 visualViewport：后者会随缩放变化，移动端切主题/焦点调整
       // 时可能只剩局部可视宽度，二次缩放后 iframe 会缩成左侧窄条。
-      const viewportWidth = document.documentElement.clientWidth || window.innerWidth || width;
       const viewportHeight = window.innerHeight || 720;
       const scale = Math.min(1, viewportWidth / width);
       frame.style.width = `${width}px`;
