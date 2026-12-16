@@ -392,6 +392,11 @@ const strip = (src) => {
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")
     && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
   ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
+  ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, config, proxy)')
+    && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
+    && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
+    && (sources.get('page-proxies.js') || '').includes('target.set(renamed, server)'),
+    '订阅节点名经 prefix/suffix 覆写后仍能匹配节点服务器地址');
   const core = sources.get('core.js');
   ok(core.includes('if (!DEMO && !transparentMode)'), '接管方式切换保存配置时跳过自动备份');
 }
@@ -517,6 +522,10 @@ const strip = (src) => {
   ok(!/['"`][^'"`]*C\d/.test(app.slice(app.indexOf('const WAVE_PATH'), app.indexOf('const WAVE_PATH') + 1400)), 'WAVE_PATH 生成段不应出现贝塞尔 C 段');
   ok(/setAttribute\('d', WAVE_PATH\)/.test(app), '.wave-path 应使用 WAVE_PATH 绘制');
 }
+
+// Desktop sidebar navigation should start at the upper-left, not center vertically.
+ok(css.includes('flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;'),
+  '桌面端侧栏导航从左上方开始排列，不应在视口垂直居中');
 
 // ---------- 汇总 ----------
 if (fails.length) {

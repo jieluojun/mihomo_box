@@ -2487,6 +2487,21 @@ async function providerConfigPaths(_name, config) {
   return /^[a-f0-9]{32}$/i.test(hash) ? [`${WORKDIR}/proxies/${hash}`] : [];
 }
 
+function addProviderServerAddress(target, config, proxy) {
+  if (!proxy?.name || !proxy?.server) return;
+  const name = String(proxy.name);
+  const server = String(proxy.server);
+  target.set(name, server);
+  // Mihomo applies provider override.additional-prefix / additional-suffix to
+  // runtime node names. Index both the source name and rendered name so display
+  // IP lookup survives a subscription rename override.
+  const override = config?.override || {};
+  const prefix = typeof override['additional-prefix'] === 'string' ? override['additional-prefix'] : '';
+  const suffix = typeof override['additional-suffix'] === 'string' ? override['additional-suffix'] : '';
+  const renamed = `${prefix}${name}${suffix}`;
+  if (renamed !== name) target.set(renamed, server);
+}
+
 async function loadProviderServerAddresses(force = false) {
   if (providerServerLoadPromise) return providerServerLoadPromise;
   if (providerServerLoaded && !force) return;
@@ -2496,7 +2511,7 @@ async function loadProviderServerAddresses(force = false) {
     await Promise.all(Object.entries(providers).map(async ([name, config]) => {
       if (config?.type === 'inline') {
         (Array.isArray(config.proxies) ? config.proxies : []).forEach(proxy => {
-          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+          addProviderServerAddress(next, config, proxy);
         });
         return;
       }
@@ -2507,7 +2522,7 @@ async function loadProviderServerAddresses(force = false) {
         const proxies = parsed.obj?.proxies;
         if (!Array.isArray(proxies)) continue;
         proxies.forEach(proxy => {
-          if (proxy?.name && proxy?.server) next.set(String(proxy.name), String(proxy.server));
+          addProviderServerAddress(next, config, proxy);
         });
         if (proxies.length) break;
       }
