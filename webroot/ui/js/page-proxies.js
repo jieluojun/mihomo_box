@@ -4,7 +4,7 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // 代理页：参考 zashboard 的代理组 / 节点面板
 // 运行时数据来自 mihomo REST API；配置页仍负责编辑 YAML。
 // ============================================================
-import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, openChildSheet, closeSheet, copyText, onCoreConfigApplied, selectCtl } from './core.js';
+import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, openChildSheet, closeSheet, closeSelPop, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { qrSvg } from './qr.js';
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
@@ -2836,11 +2836,7 @@ async function runProxySpeedTest() {
   const providerOptions = (direction) => Object.entries(allSpeedTestProviders())
     .filter(([, item]) => direction !== 'upload' || item.uploadUrl)
     .map(([id, item]) => [id, item.name]);
-  let providerId = prefs.provider;
-  if (!providerOptions(prefs.mode).some(([id]) => id === providerId)) providerId = providerOptions(prefs.mode)[0]?.[0] || '';
-  const providerChoice = h('button', { type: 'button', class: 'proxy-speed-provider-choice', 'aria-label': '选择测速地址' });
-  const providerTools = h('div', { class: 'proxy-speed-address-tools' }, providerChoice, h('button', { type: 'button', class: 'proxy-speed-add-provider', text: '＋ 添加自定义测速地址', onclick: () => addCustomProvider() }));
-  const providerHeader = h('div', { class: 'proxy-speed-provider-header' }, h('span', { text: '测速地址' }), providerTools);
+  let provider;
   const threads = selectCtl(Array.from({ length: 32 }, (_, i) => [String(i + 1), `${i + 1} 线程`]), String(prefs.threads), { title: '并发线程数' });
   const limit = selectCtl([['100', '100 MB'], ['300', '300 MB'], ['500', '500 MB'], ['1024', '1024 MB'], ['0', '无限制']], prefs.limitMB, { title: '数据量' });
   const limitLabel = h('span', { text: prefs.mode === 'upload' ? '上传量' : '下载量' });
@@ -2851,77 +2847,71 @@ async function runProxySpeedTest() {
   const savePrefs = () => {
     prefs.mode = mode.value === 'upload' ? 'upload' : 'download';
     prefs.unit = unit.value === 'MB/s' ? 'MB/s' : 'Mbps';
-    prefs.provider = providerId;
+    prefs.provider = provider.value;
     prefs.threads = Math.max(1, Math.min(32, Number(threads.value) || 1));
     prefs.limitMB = limit.value;
     saveSpeedTestPrefs(prefs);
   };
-  const updateProviderChoice = () => {
-    const selected = allSpeedTestProviders()[providerId];
-    providerChoice.textContent = selected?.name || '选择测速地址';
-    savePrefs();
+  const persistProvider = (id, updated) => {
+    const custom = id.startsWith('custom-');
+    if (custom) {
+      const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).map(item => item.id === id ? { ...item, ...updated } : item);
+      writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+    } else {
+      const overrides = readStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY);
+      overrides[id] = { ...allSpeedTestProviders()[id], ...updated };
+      writeStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY, overrides);
+    }
   };
-  let pickerClose = null;
-  const pickerList = h('div', { class: 'proxy-speed-provider-list' });
-  const renderPickerList = () => {
-    const ids = providerOptions(mode.value);
-    pickerList.replaceChildren(...ids.map(([id, label]) => {
-      const custom = id.startsWith('custom-');
-      const selected = id === providerId;
-      const choose = h('button', { type: 'button', class: `proxy-speed-provider-name${selected ? ' selected' : ''}`, text: label, 'aria-pressed': selected,
-        onclick: () => { providerId = id; updateProviderChoice(); renderPickerList(); pickerClose?.(); } });
+  const addCustomProvider = () => {
+    closeSelPop();
+    openSpeedProviderEditor(null, (updated) => {
+      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY);
+      list.push({ id, ...updated }); writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+      provider.setOptions(providerOptions(mode.value)); provider.value = id; savePrefs();
+    });
+  };
+  provider = selectCtl(providerOptions(prefs.mode), prefs.provider, {
+    title: '测速地址',
+    popupAction: () => h('button', { type: 'button', class: 'proxy-speed-add-provider', text: '＋ 添加自定义测速地址', onclick: addCustomProvider }),
+    optionActions: (id) => {
       const edit = h('button', { type: 'button', class: 'proxy-speed-provider-action', text: '编辑', onclick: () => {
+        closeSelPop();
         const current = allSpeedTestProviders()[id];
         openSpeedProviderEditor(current, (updated) => {
-          if (custom) {
-            const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).map(item => item.id === id ? { ...item, ...updated } : item);
-            writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
-          } else {
-            const overrides = readStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY);
-            overrides[id] = { ...current, ...updated };
-            writeStoredSpeedProviders(SPEED_TEST_OVERRIDE_KEY, overrides);
-          }
+          persistProvider(id, updated);
           const choices = providerOptions(mode.value);
-          if (!choices.some(([choiceId]) => choiceId === providerId)) providerId = choices[0]?.[0] || '';
-          updateProviderChoice(); renderPickerList();
+          provider.setOptions(choices);
+          if (!choices.some(([choiceId]) => choiceId === provider.value)) provider.value = choices[0]?.[0] || '';
+          savePrefs();
         });
       } });
       const actions = [edit];
-      if (custom) actions.push(h('button', { type: 'button', class: 'proxy-speed-provider-action delete', text: '删除', onclick: () => {
-        const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).filter(item => item.id !== id);
-        writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
+      if (id.startsWith('custom-')) actions.push(h('button', { type: 'button', class: 'proxy-speed-provider-action delete', text: '删除', onclick: () => {
+        closeSelPop();
+        writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY).filter(item => item.id !== id));
         const choices = providerOptions(mode.value);
-        if (providerId === id || !choices.some(([choiceId]) => choiceId === providerId)) providerId = choices[0]?.[0] || '';
-        updateProviderChoice(); renderPickerList();
+        provider.setOptions(choices);
+        if (provider.value === id || !choices.some(([choiceId]) => choiceId === provider.value)) provider.value = choices[0]?.[0] || '';
+        savePrefs();
       } }));
-      return h('div', { class: `proxy-speed-provider-item${selected ? ' selected' : ''}` }, choose, ...actions);
-    }));
-  };
-  const addCustomProvider = () => openSpeedProviderEditor(null, (value) => {
-    const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const list = readStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY);
-    list.push({ id, ...value }); writeStoredSpeedProviders(SPEED_TEST_CUSTOM_KEY, list);
-    providerId = id; updateProviderChoice();
-    if (pickerClose?.isInCurrentStack?.()) renderPickerList();
+      return actions;
+    },
   });
-  const pickerAddProvider = h('button', { type: 'button', class: 'proxy-speed-add-provider', text: '＋ 添加自定义测速地址', onclick: () => addCustomProvider() });
-  const openProviderPicker = () => {
-    renderPickerList();
-    pickerClose = openChildSheet('测速地址', h('div', { class: 'proxy-speed-picker' },
-      h('div', { class: 'proxy-speed-provider-header' }, h('span', { text: '测速地址' }), pickerAddProvider), pickerList));
-  };
-  providerChoice.addEventListener('click', openProviderPicker);
-  updateProviderChoice();
+  if (!providerOptions(prefs.mode).some(([id]) => id === provider.value)) provider.value = providerOptions(prefs.mode)[0]?.[0] || '';
+  const providerRow = h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速地址' }), provider);
   mode.addEventListener('change', () => {
     limitLabel.textContent = mode.value === 'upload' ? '上传量' : '下载量';
     const choices = providerOptions(mode.value);
-    if (!choices.some(([id]) => id === providerId)) providerId = choices[0]?.[0] || '';
-    updateProviderChoice();
+    provider.setOptions(choices);
+    if (!choices.some(([id]) => id === provider.value)) provider.value = choices[0]?.[0] || '';
+    savePrefs();
   });
-  for (const select of [unit, threads, limit]) select.addEventListener('change', savePrefs);
+  for (const select of [unit, provider, threads, limit]) select.addEventListener('change', savePrefs);
   settings.append(
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '测速方向' }), mode),
-    providerHeader,
+    providerRow,
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '速度单位' }), unit),
     h('label', { class: 'proxy-speed-setting-row' }, h('span', { text: '多线程数量' }), threads),
     h('label', { class: 'proxy-speed-setting-row' }, limitLabel, limit),

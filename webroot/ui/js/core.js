@@ -5463,6 +5463,14 @@ export function selectCtl(options, current, opts = {}) {
       const row = h('div', { class: `opt ${on ? 'on' : ''}` },
         h('span', { class: 'radio' }),
         h('div', { class: 'li-main' }, h('div', { class: 'li-title', text: l })));
+      if (typeof opts.optionActions === 'function') {
+        const actions = opts.optionActions(v, l);
+        if (actions && actions.length) {
+          const actionBox = h('div', { class: 'selctl-option-actions' }, ...actions);
+          actionBox.addEventListener('click', event => event.stopPropagation());
+          row.append(actionBox);
+        }
+      }
       row.onclick = () => {
         if (String(v) !== cur) {
           cur = String(v);
@@ -5473,7 +5481,10 @@ export function selectCtl(options, current, opts = {}) {
       };
       return row;
     });
-    const closeFn = openSelPop(opts.title || '请选择', h('div', { class: 'optlist' }, ...rows));
+    const popupHeader = typeof opts.popupAction === 'function'
+      ? h('div', { class: 'selctl-popup-header' }, h('h3', { text: opts.title || '请选择' }), opts.popupAction())
+      : null;
+    const closeFn = openSelPop(popupHeader ? '' : (opts.title || '请选择'), popupHeader, h('div', { class: 'optlist' }, ...rows));
   };
   Object.defineProperty(btn, 'value', {
     get: () => cur,

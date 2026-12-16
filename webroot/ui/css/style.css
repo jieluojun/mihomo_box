@@ -2657,16 +2657,15 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 @media(prefers-reduced-motion:reduce) { .proxy-connectivity-refresh.is-refreshing svg { animation-duration:1.6s; } }
 .proxy-speed-settings { display:grid; gap:8px; padding:10px; border-radius:14px; background:var(--fill); }
 .proxy-speed-settings[hidden] { display:none; }
-.proxy-speed-provider-header { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--text-2); font-size:13px; font-weight:650; }
-.proxy-speed-address-tools { display:flex; align-items:center; justify-content:flex-end; gap:6px; min-width:0; }
-.proxy-speed-provider-choice { min-width:0; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 9px; border:0; border-radius:10px; background:var(--fill-2); color:var(--text); font:inherit; font-size:12px; -webkit-tap-highlight-color:transparent; }
-.proxy-speed-add-provider { min-height:32px; padding:0 9px; border:0; border-radius:10px; background:var(--fill-2); color:var(--text-2); font:inherit; font-size:11px; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
-.proxy-speed-provider-list { display:grid; gap:5px; max-height:220px; overflow:auto; overscroll-behavior:contain; }
-.proxy-speed-provider-item { display:flex; align-items:center; gap:6px; min-height:36px; padding:3px 5px 3px 9px; border-radius:10px; background:var(--bg); }
-.proxy-speed-provider-item.selected { background:var(--fill-2); }
-.proxy-speed-provider-name { flex:1; min-width:0; padding:5px 0; border:0; background:transparent; color:var(--text); text-align:left; font:inherit; font-size:12.5px; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
+.proxy-speed-add-provider { min-height:32px; padding:0 10px; border:0; border-radius:10px; background:var(--fill-2); color:var(--text-2); font:inherit; font-size:12px; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
 .proxy-speed-provider-action { flex:none; padding:5px 7px; border:0; border-radius:8px; background:var(--fill); color:var(--text-2); font:inherit; font-size:11px; -webkit-tap-highlight-color:transparent; }
 .proxy-speed-provider-action.delete { color:var(--danger,var(--text-2)); }
+.selctl-popup-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 16px 10px; }
+.selctl-popup-header h3 { margin:0; font-size:17px; font-weight:750; }
+.selctl-option-actions { display:flex; flex:none; gap:5px; margin-left:auto; }
+.selctl-option-actions .proxy-speed-provider-action { padding:6px 8px; }
+.selctl-option-actions { margin-left:auto; }
+.optlist .li-main { flex:1; min-width:0; }
 .proxy-speed-provider-form { display:grid; gap:12px; }
 .proxy-speed-provider-field { display:grid; gap:6px; color:var(--text-2); font-size:13px; }
 .proxy-speed-provider-field input { width:100%; min-width:0; }
