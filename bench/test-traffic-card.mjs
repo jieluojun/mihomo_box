@@ -267,14 +267,10 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(/makeRow\('domestic', '国内出口'\)/.test(src) && /makeRow\('foreign', '国外出口'\)/.test(src),
     '卡片应按指定布局显示国内出口与国外出口');
   ok(!/text: '运营商'/.test(src), '卡片应去掉「运营商」字段标签，只显示运营商名称');
-  ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src),
+  ok(/rf\.classList\.add\('spin'\)/.test(src) && /rf\.disabled = false; rf\.classList\.remove\('spin'\)/.test(src),
     '刷新请求期间应启动旋转并在结束时清除状态');
-  ok(!/egressNeedsRefresh/.test(src)
-    && !/window\.addEventListener\('mihomo-mode-applied'/.test(src)
-    && !/window\.addEventListener\('mihomo-proxy-node-changed', \(\)/.test(src)
-    && !/refreshDashboardEgress\(\);/.test(src)
-    && /const ok = await refreshDashboardEgress\(true\)/.test(src),
-    '移除自动出口刷新触发，仅保留手动刷新按钮');
+  ok(/const ok = await refreshDashboardEgress\(true\)/.test(src),
+    '手动刷新按钮强制重新查询国内与国外出口');
   ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
   ok(src.includes('readOne(\'domestic\'') && src.includes('readOne(\'foreign\'')
     && src.includes('if (onResult) onResult(key, result)')

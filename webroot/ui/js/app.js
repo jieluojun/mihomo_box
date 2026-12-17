@@ -1024,6 +1024,7 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
+let egressRefreshQueued = false;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -1040,6 +1041,15 @@ function syncEgressHideButton() {
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3 21 21"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
+function clickDashboardEgressRefreshButton() {
+  if (DEMO) return;
+  const button = document.querySelector('#page-dashboard .egress-action.rf');
+  if (!button || button.disabled) { egressRefreshQueued = true; return; }
+  egressRefreshQueued = false;
+  button.click();
+}
+window.addEventListener('mihomo-proxy-node-changed', clickDashboardEgressRefreshButton);
+
 async function fetchEgressJson(url, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -2637,6 +2647,7 @@ async function restartDashboardService() {
     await waitForConfigTestPaint();
     const restarted = await restartService();
     acknowledged = true;
+    clickDashboardEgressRefreshButton();
     emitCoreConfigApplied();
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
@@ -3088,6 +3099,7 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
+window.addEventListener('mihomo-mode-applied', clickDashboardEgressRefreshButton);
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3260,6 +3272,7 @@ async function doToggleCore(v, el) {
     if (v) applyServiceConfigSnapshot(ack, configToken);
     uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
     const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
+    if (!failed) clickDashboardEgressRefreshButton();
     await refreshStatus(false, false, r);
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
@@ -3535,7 +3548,10 @@ function renderDashboard(el) {
       try {
         const ok = await refreshDashboardEgress(true);
         uiToast(ok ? '出口 IP 已刷新' : '获取出口 IP 失败', ok ? 1800 : 3000);
-      } finally { rf.disabled = false; rf.classList.remove('spin'); }
+      } finally {
+        rf.disabled = false; rf.classList.remove('spin');
+        if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
+      }
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
@@ -3711,6 +3727,7 @@ function renderDashboard(el) {
     if (preservedModeCard) preservedModeCard.remove();
     if (!preservedModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
     el.append(hero, exitIpCard, trafficCard, modeCard);
+    if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
   }
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
