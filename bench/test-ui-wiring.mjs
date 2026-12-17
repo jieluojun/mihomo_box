@@ -519,7 +519,12 @@ const strip = (src) => {
     && collapseCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
     'IP 行在数据到达前预留尺寸，且保留原有节点 IP 字号样式');
   ok(proxyPage.includes("const selectedName = String(currentDict?.[group.name]?.now || '')") && proxyPage.includes('if (!selectedName || !Array.isArray(selectedMeta?.all))') && proxyPage.includes('setOpenGroups([selectedName])') && proxyPage.includes('setTimeout(() => requestAnimationFrame(() => {') && proxyPage.includes('}), 300);') && proxyPage.includes('if (!target.isConnected || !openGroups.has(selectedName)) return;') && proxyPage.includes("const topNav = document.getElementById('appbar');") && proxyPage.includes('const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;') && proxyPage.includes('window.scrollBy({ top: delta, behavior: \'smooth\' })') && proxyPage.includes('双列直接把当前选中的子策略组卡片放进浮层'), '长按双列代理组弹出当前选中的子策略组卡片，单列跳转到该组原位');
-  ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)'), '双列代理组收起时 FLIP 动画回到原位');
+  ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)')
+    && proxyPage.includes("modal.hidden = !modal.querySelector('.proxy-modal-body .proxy-group-card')")
+    && proxyPage.includes('cancelDualCardReturn(modal, true)')
+    && proxyPage.includes('const hasOtherModalCard = modal.querySelectorAll')
+    && proxyPage.includes('card._dualReturnAnimation?.cancel()')
+    && proxyPage.includes("!keepOpen || !openGroups.has(card.dataset.proxyGroup)"), '双列嵌套弹出子策略组时不会被父卡 FLIP 收尾隐藏浮层，并保留重新打开卡片内容');
   ok(!proxyPage.includes('animateProxyNodeBody'), '代理节点不再使用独立动画实现');
   ok(proxyPage.includes('resetCollapseBody(body, false)'), '双列代理浮层关闭时通过统一折叠状态强制收起节点面板');
   ok(proxyPage.includes('function formatProviderBytes(value)') && proxyPage.includes('formatProviderBytes(used)') && !proxyPage.includes('fmtBytes(used)'), '代理提供商订阅用量格式化不再引用未定义函数');

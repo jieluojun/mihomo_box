@@ -1226,6 +1226,10 @@ function syncProxyModalLock(modal) {
 function moveCardToModal(card, pageEl) {
   if (!card || !pageEl) return;
   const modal = ensureProxyModal(pageEl);
+  // A different nested group can be opened while the previous modal card is FLIPing
+  // back to its placeholder. Cancel that return before adding the new modal card;
+  // otherwise the old animation's finish callback hides the modal over the new card.
+  if (modal._dualReturnCard) cancelDualCardReturn(modal, true);
   const host = modal.querySelector('.proxy-modal-body');
   if (card.parentElement !== host) {
     // 占位元素记住列内原位置，关闭时原位放回。占位高度量的是「收起态」
@@ -1280,6 +1284,7 @@ function animateDualCardReturn(card, modal) {
   card.style.zIndex = '301'; card.style.transformOrigin = 'top left'; card.style.willChange = 'transform';
   card._dualReturnSaved = saved;
   const sx = to.width / from.width, sy = to.height / from.height;
+  const hasOtherModalCard = modal.querySelectorAll('.proxy-modal-body .proxy-group-card').length > 1;
   let cardAnim, modalAnim;
   const finish = () => {
     if (modal._dualReturnRev !== rev) return;
@@ -1290,7 +1295,9 @@ function animateDualCardReturn(card, modal) {
     marker.replaceWith(card); card._dualMarker = null;
     refreshCardNowMarquee(card);
     modal._dualReturnCard = null; modal._dualReturnAnimation = null;
-    modal.hidden = true;
+    // A nested group may have been moved into the same modal during this FLIP.
+    // Only hide the overlay once the host is actually empty.
+    modal.hidden = !modal.querySelector('.proxy-modal-body .proxy-group-card');
     syncProxyModalLock(modal);
   };
   try {
@@ -1298,7 +1305,7 @@ function animateDualCardReturn(card, modal) {
       { transform: 'translate3d(0,0,0) scale(1,1)', borderRadius: getComputedStyle(card).borderRadius },
       { transform: `translate3d(${to.left - from.left}px,${to.top - from.top}px,0) scale(${sx},${sy})`, borderRadius: '18px' },
     ], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
-    modalAnim = modal.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'both' });
+    if (!hasOtherModalCard) modalAnim = modal.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'both' });
     card._dualReturnAnimation = cardAnim;
     modal._dualReturnAnimation = modalAnim;
     cardAnim.onfinish = finish;
@@ -1306,19 +1313,19 @@ function animateDualCardReturn(card, modal) {
   return true;
 }
 
-function cancelDualCardReturn(modal) {
+function cancelDualCardReturn(modal, keepOpen = false) {
   const card = modal && modal._dualReturnCard;
   if (!card) return;
   modal._dualReturnRev = (modal._dualReturnRev || 0) + 1;
-  try { modal._dualReturnAnimation?.cancel(); } catch (_) {}
+  try { modal._dualReturnAnimation?.cancel(); card._dualReturnAnimation?.cancel(); } catch (_) {}
   const saved = card._dualReturnSaved;
   if (saved) for (const prop of Object.keys(saved)) card.style[prop] = saved[prop];
   card._dualReturnSaved = null; card._dualReturnAnimation = null;
   modal._dualReturnCard = null; modal._dualReturnAnimation = null;
   const marker = card._dualMarker;
   if (marker?.isConnected) { marker.replaceWith(card); card._dualMarker = null; }
-  forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
-  modal.hidden = true;
+  if (!keepOpen || !openGroups.has(card.dataset.proxyGroup)) forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
+  modal.hidden = !keepOpen;
   syncProxyModalLock(modal);
 }
 
