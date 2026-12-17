@@ -2649,7 +2649,7 @@ async function restartDashboardService() {
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
     if (state.status?.running) {
-      refreshDashboardEgressAfterRouteChange();
+      dispatchEgressRouteApplied();
       // 与总开关启动流程同款收尾：新核确认活后给代理页补一次软刷新。
       // ACK 时点的那次重拉若已在控制器空窗里重试到放弃，这里就地再拉一轮，
       // 节点立刻上屏，不用切页再切回来。
@@ -3097,14 +3097,16 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-function refreshDashboardEgressAfterRouteChange() {
-  // Invalidate any probe started before the route/service transition. Force a fresh
-  // browser-direct lookup now; if the dashboard card is absent, keep it pending for mount.
+window.addEventListener('mihomo-mode-applied', () => {
+  // The transparent-mode apply path emits this only after the route transition completes.
+  // Re-probe then; if the dashboard card is absent, keep the refresh pending for mount.
   egressNeedsRefresh = true;
   egressRequestGeneration++;
   if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+});
+function dispatchEgressRouteApplied() {
+  window.dispatchEvent(new window.Event('mihomo-mode-applied'));
 }
-window.addEventListener('mihomo-mode-applied', refreshDashboardEgressAfterRouteChange);
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3288,7 +3290,7 @@ async function doToggleCore(v, el) {
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
     if (!failed && v) refreshProxyDataSoft(true);
     // 与成功切换运行模式共用同一条出口路由变更刷新流程。
-    if (!failed) refreshDashboardEgressAfterRouteChange();
+    if (!failed) dispatchEgressRouteApplied();
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
     // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
