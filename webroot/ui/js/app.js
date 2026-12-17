@@ -11,59 +11,9 @@ import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnE
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
 import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules } from './pages-flow.js';
 import { renderCore } from './pages-core.js';
-import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
+import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, renderConnectionProxyGroupCards, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
 import { qrSvg } from './qr.js';
 import { REMOTE as IS_REMOTE, getToken, setToken, probeAuth, setUnauthorizedHandler } from './kernelsu.js';
-
-// 主页 / 代理 / 工具卡片只在持续按住后显示微缩反馈，普通点按不触发。
-// 配置页是原生 button 卡片，保留其既有交互与反馈规则。
-function installLongPressCardFeedback() {
-  const selector = '#page-dashboard > .card, #page-tools > .card, #page-proxies .proxy-group-card.card, #page-proxies .proxy-provider-card';
-  let press = null;
-  const clear = () => {
-    if (!press) return;
-    clearTimeout(press.timer);
-    press.card.classList.remove('press-held');
-    press = null;
-  };
-  document.addEventListener('pointerdown', event => {
-    if (event.button !== undefined && event.button !== 0) return;
-    const target = event.target;
-    if (!target?.closest) return;
-    const modeButton = target.closest('.dashboard-mode-card .seg button:not(:disabled)');
-    if (modeButton) {
-      modeButton.classList.add('press-held');
-      const release = () => {
-        modeButton.classList.remove('press-held');
-        document.removeEventListener('pointerup', release, true);
-        document.removeEventListener('pointercancel', release, true);
-      };
-      document.addEventListener('pointerup', release, true);
-      document.addEventListener('pointercancel', release, true);
-      return;
-    }
-    if (target.closest('button, a, input, select, textarea, label, [role="button"], [contenteditable]')) return;
-    const card = target.closest(selector);
-    if (!card) return;
-    clear();
-    const state = { card, pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer: 0 };
-    press = state;
-    state.timer = setTimeout(() => {
-      if (press === state && card.isConnected) card.classList.add('press-held');
-    }, 150);
-  }, { capture: true, passive: true });
-  document.addEventListener('pointermove', event => {
-    if (!press || event.pointerId !== press.pointerId) return;
-    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) clear();
-  }, { capture: true, passive: true });
-  document.addEventListener('pointerup', event => {
-    if (press && event.pointerId === press.pointerId) clear();
-  }, true);
-  document.addEventListener('pointercancel', clear, true);
-  window.addEventListener('blur', clear);
-  window.addEventListener('pagehide', clear);
-}
-installLongPressCardFeedback();
 
 // 所有输入框统一在原生点按结束的同一次手势中请求聚焦。
 // 不再拦截 touchstart、切换 readonly、延时 blur/focus 或把光标送到末尾。
@@ -1456,15 +1406,63 @@ async function openDashboardConnections() {
         const detailPane = h('div', { class: 'zconn-detail-pane' });
         const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
         let detailFlowRefs = null;
+        let detailProxyLoadToken = 0;
+        let detailProxyContainer = null;
+        const loadConnectionProxyGroups = async container => {
+          const token = ++detailProxyLoadToken;
+          container.replaceChildren(note('正在读取当前连接涉及的代理组…'));
+          try {
+            const chains = Array.isArray(detailConn.chains) ? detailConn.chains : via;
+            const cards = await renderConnectionProxyGroupCards(chains);
+            if (!container.isConnected || token !== detailProxyLoadToken || detailMode !== 'proxies') return;
+            if (!cards.length) { container.replaceChildren(note('当前连接代理链中没有可切换的代理组。')); return; }
+            container.replaceChildren(...cards);
+          } catch (error) {
+            if (container.isConnected && token === detailProxyLoadToken) container.replaceChildren(note('读取代理组失败：' + String(error?.message || error)));
+          }
+        };
+        const refreshDetailProxySelection = event => {
+          if (detailMode !== 'proxies' || !detailProxyContainer?.isConnected) return;
+          const groupName = String(event.detail?.group || ''), nodeName = String(event.detail?.node || '');
+          const groupCard = [...detailProxyContainer.querySelectorAll('.connection-proxy-group')]
+            .find(card => card.dataset.proxyGroup === groupName);
+          if (!groupCard || !nodeName) return;
+          const current = groupCard.querySelector('.proxy-group-now-text');
+          if (current) current.textContent = nodeName;
+          groupCard.querySelectorAll('.proxy-node').forEach(node => {
+            const selected = node.dataset.proxyNode === nodeName;
+            node.classList.toggle('selected', selected);
+            node.setAttribute('aria-pressed', String(selected));
+          });
+        };
+        window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxySelection);
         const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
         const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
         tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
         const paintDetail = () => {
           [overviewTab, rawTab, flowTab, proxyTab].forEach((b, i) => b.classList.toggle('active', ['overview', 'raw', 'flow', 'proxies'][i] === detailMode));
-          const detailRows = [['目标', destination], ['来源', from], ['入站', incoming], ['协议', String(m.network || '未知').toUpperCase()],
-            ['类型', m.type || '未知'], ['下载', fmtBytes(detailConn.download || 0)], ['上传', fmtBytes(detailConn.upload || 0)],
-            ['代理链', via.join(' → ') || '—'], ['规则', rule], ['进程', proc]]
-            .map(([k, v]) => h('div', { class: 'zconn-detail-row' }, h('span', { text: k }), h('strong', { text: v })));
+          const dm = detailConn.metadata || m;
+          const detailSection = (title, entries) => h('section', { class: 'zconn-detail-section' },
+            h('h4', { text: title }),
+            h('div', { class: 'zconn-detail-grid' }, ...entries.flatMap(([label, raw]) => [
+              h('span', { class: 'zconn-detail-label', text: label }),
+              h('strong', { class: 'zconn-detail-value', text: raw === undefined || raw === null || raw === '' ? '—' : String(raw) }),
+            ])));
+          const endpoint = (ip, port) => ip ? `${String(ip).includes(':') && !String(ip).startsWith('[') ? `[${ip}]` : ip}${port ? ':' + port : ''}` : '—';
+          const start = detailConn.start ? new Date(detailConn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+          const chains = Array.isArray(detailConn.chains) ? detailConn.chains : via;
+          const overview = h('div', { class: 'zconn-detail-overview' },
+            detailSection('基本信息', [['ID', detailConn.id], ['开始时间', start], ['规则', detailConn.rule], ['规则载荷', detailConn.rulePayload]]),
+            detailSection('流量', [['下载', fmtBytes(detailConn.download || 0)], ['上传', fmtBytes(detailConn.upload || 0)],
+              ['下载速率', `${fmtBytes(detailConn.downloadSpeed || 0)}/s`], ['上传速率', `${fmtBytes(detailConn.uploadSpeed || 0)}/s`]]),
+            detailSection('元数据', [['网络', dm.network], ['类型', dm.type], ['主机', dm.host], ['嗅探主机', dm.sniffHost], ['DNS 模式', dm.dnsMode]]),
+            detailSection('来源与目标', [['来源', endpoint(dm.sourceIP, dm.sourcePort)],
+              ['目标', endpoint(dm.destinationIP || dm.host, dm.destinationPort)], ['远程目标', dm.remoteDestination]]),
+            detailSection('入站', [['入站名称', dm.inboundName], ['入站地址', endpoint(dm.inboundIP, dm.inboundPort)], ['入站用户', dm.inboundUser]]),
+            detailSection('进程', [['进程', dm.process], ['进程路径', dm.processPath], ['UID', dm.uid]]),
+            h('section', { class: 'zconn-detail-section' }, h('h4', { text: '代理链' }),
+              h('div', { class: 'zconn-detail-chains' }, ...(chains.length ? chains : ['—']).map(name => h('span', { class: 'zconn-detail-chain', text: name })))),
+            dm.specialProxy || dm.specialRules ? detailSection('特殊规则', [['特殊代理', dm.specialProxy], ['特殊规则', dm.specialRules]]) : null);
           detailFlowRefs = [
             h('div', { text: `↓ 下载总量  ${fmtBytes(detailConn.download || 0)}` }),
             h('div', { text: `↑ 上传总量  ${fmtBytes(detailConn.upload || 0)}` }),
@@ -1472,14 +1470,20 @@ async function openDashboardConnections() {
             h('div', { text: `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s` }),
           ];
           const flow = h('div', { class: 'zconn-detail-flow' }, ...detailFlowRefs);
-          const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
-            h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
+          const proxies = h('div', { class: 'zconn-detail-proxies' });
+          detailProxyContainer = detailMode === 'proxies' ? proxies : null;
           detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(detailConn, null, 2) })
-            : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : h('div', { class: 'zconn-detail-grid' }, ...detailRows));
+            : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : overview);
+          if (detailMode === 'proxies') void loadConnectionProxyGroups(proxies);
         };
         paintDetail();
         const detailId = String(conn.id);
         const detailClose = openChildSheet('连接详情', tabsDetail, detailPane);
+        detailClose.onClose = () => {
+          window.removeEventListener('mihomo-proxy-node-changed', refreshDetailProxySelection);
+          detailProxyLoadToken++;
+          detailProxyContainer = null;
+        };
         detailState = {
           id: detailId,
           update: latest => {

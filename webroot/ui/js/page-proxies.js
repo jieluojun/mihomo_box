@@ -1947,6 +1947,49 @@ function groupIcon(group) {
   return img;
 }
 
+export async function renderConnectionProxyGroupCards(chainNames) {
+  const snapshot = await fetchProxySnapshot();
+  if (!adoptProxyData(snapshot.proxies)) throw new Error('当前代理列表不完整');
+  if (snapshot.providers?.providers) {
+    providerData = snapshot.providers;
+    providerIndexCache = providerProxyMap(providerData);
+  }
+  const dict = liveData?.proxies || {};
+  const pIndex = providerIndexCache;
+  const names = new Set((Array.isArray(chainNames) ? chainNames : []).map(String));
+  return liveGroups(liveData).filter(group => names.has(group.name)).map(group => {
+    const icon = groupIcon(group);
+    const visibleNames = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex)));
+    const countText = `${proxyPrefs.hideDead ? `${visibleNames.length}/` : ''}${group.all.length} 个节点`;
+    const count = h('span', { class: 'proxy-group-node-count proxy-group-count-clip' },
+      h('span', { class: 'proxy-group-count-text', text: countText }));
+    const title = h('div', { class: 'proxy-group-title' },
+      h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
+      badge(group.type || '代理组', 'b'), count);
+    const now = h('div', { class: 'proxy-group-now' },
+      h('span', { class: 'proxy-group-now-label', text: '当前：' }),
+      h('span', { class: 'proxy-group-now-clip' }, h('span', { class: 'proxy-group-now-text', text: group.now || '未选择' })));
+    let result = null;
+    const batch = h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn', html: ALL_LATENCY_ICON,
+      title: '测速此代理组的全部节点', 'aria-label': '测速此代理组的全部节点', disabled: !group.live,
+      onclick: event => { event.stopPropagation(); testGroupAll(group, dict, pIndex, batch, { card: result }); } });
+    const head = h('div', { class: 'proxy-group-head' + (icon ? '' : ' no-icon') }, title, now,
+      h('div', { class: 'proxy-group-head-actions' }, batch));
+    if (icon) head.prepend(icon);
+    const grid = h('div', { class: 'proxy-node-grid' }, ...(visibleNames.length ? visibleNames.map(name =>
+      nodeCard(group, name, nodeMeta(name, dict, pIndex) || dict[name] || {}, dict, pIndex))
+      : [emptyHintEl()]));
+    result = card();
+    result.classList.add('proxy-group-card', 'single-column', 'connection-proxy-group', 'is-open');
+    result.dataset.proxyGroup = group.name;
+    result.append(head, h('div', { class: 'proxy-node-body proxy-group-collapse-body' }, grid));
+    observeGroupMarquee(result.querySelector('.proxy-group-name'));
+    observeMarqueeClip(count);
+    observeNowMarquee(now.querySelector('.proxy-group-now-clip'));
+    return result;
+  });
+}
+
 function groupCard(group, dict, pIndex) {
   const isOpen = openGroups.has(group.name);
   const current = group.now || '';
@@ -3562,7 +3605,7 @@ async function testOne(group, name, testKey, delayEl, button, target) {
   }
   // 每次写回都现找一次胶囊：测速途中页面可能重绘，旧引用已经摘出文档
   const write = (n, opts) => {
-    const el = liveDelayEl(group.name, name) || delayEl;
+    const el = delayEl?.isConnected ? delayEl : liveDelayEl(group.name, name);
     if (el) setDelay(el, n, opts);
   };
   write(null, { loading: true });
@@ -3600,14 +3643,14 @@ async function testOne(group, name, testKey, delayEl, button, target) {
       // 失败原因：胶囊悬浮可见，同时弹一次提示——单节点测速是明确的手动操作，
       // 静默失败只会让人以为是界面坏了。
       const msg = String(reason || '').trim().slice(0, 140);
-      const pill = livePillEl(group.name, name);
+      const pill = button?.isConnected ? button : livePillEl(group.name, name);
       if (pill) pill.title = msg ? `测速失败：${msg}` : '测速失败';
       try { uiToast(`测速失败：${name}${msg ? ' — ' + msg : ''}`, 3600); } catch (e) { /* 提示失败不影响结果写回 */ }
     }
   } finally {
     testing.delete(testKey);
     // 胶囊可能已被重绘换掉：旧的那个已经不在文档里，恢复也要落到当前这个
-    const pill = livePillEl(group.name, name) || button;
+    const pill = button?.isConnected ? button : livePillEl(group.name, name);
     if (pill) {
       pill.disabled = false;
       pill.classList.remove('is-testing');
@@ -3904,7 +3947,7 @@ async function testGroupAll(group, dict, pIndex, batchBtn, options = {}) {
     setBatchButtonBusy(batchBtn, false); return;
   }
   const page = document.getElementById('page-proxies');
-  const groupEl = page && [...page.querySelectorAll('.proxy-group-card')]
+  const groupEl = options.card?.isConnected ? options.card : page && [...page.querySelectorAll('.proxy-group-card')]
     .find(el => el.dataset.proxyGroup === group.name);
   const delayEls = new Map();
   if (groupEl) {
@@ -3953,7 +3996,7 @@ async function testGroupAll(group, dict, pIndex, batchBtn, options = {}) {
       paintRaf = requestAnimationFrame(() => {
         if (!current()) { paintQueue.clear(); paintRaf = 0; return; }
         paintQueue.forEach((v, item) => {
-          const el = liveDelayEl(group.name, item.name) || item.delayEl;
+          const el = item.delayEl?.isConnected ? item.delayEl : liveDelayEl(group.name, item.name);
           if (el) setDelay(el, v.n, v.opts);
         });
         paintQueue.clear();
@@ -3966,7 +4009,7 @@ async function testGroupAll(group, dict, pIndex, batchBtn, options = {}) {
   const hintTimer = setTimeout(() => {
     items.forEach(item => {
       if (item.done || !current()) return;
-      const el = liveDelayEl(group.name, item.name) || item.delayEl;
+      const el = item.delayEl?.isConnected ? item.delayEl : liveDelayEl(group.name, item.name);
       if (el) setDelay(el, null, { loading: true });
     });
   }, PENDING_HINT_MS);
