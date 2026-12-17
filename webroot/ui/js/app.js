@@ -1025,6 +1025,8 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
+let egressRouteRefreshToken = 0;
+let egressRouteRefreshTimers = [];
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -3100,6 +3102,9 @@ function requestDashboardEgressRefresh() {
   // browser-direct request for every operation. Failed sources settle to an em dash.
   egressNeedsRefresh = true;
   egressRequestGeneration++;
+  const routeToken = ++egressRouteRefreshToken;
+  egressRouteRefreshTimers.forEach(clearTimeout);
+  egressRouteRefreshTimers = [];
   lastEgress = null;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   card?.querySelectorAll('.egress-detail').forEach(detail => {
@@ -3108,7 +3113,17 @@ function requestDashboardEgressRefresh() {
     detail.classList.add('pending');
     observeMarqueeText(detail);
   });
-  if (card) void refreshDashboardEgress(true);
+  if (card) {
+    void refreshDashboardEgress(true);
+    // Routing/TUN teardown can lag behind the service ACK. Re-probe after the path settles;
+    // each later probe invalidates any response from an earlier route snapshot.
+    for (const delay of [1800]) {
+      egressRouteRefreshTimers.push(setTimeout(() => {
+        if (routeToken === egressRouteRefreshToken
+          && document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+      }, delay));
+    }
+  }
 }
 window.addEventListener('mihomo-mode-applied', requestDashboardEgressRefresh);
 function paintDashboardProxyModeSelection() {
