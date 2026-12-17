@@ -100,7 +100,6 @@ function rerenderCurrentDeferred() {
     if (pageIsFresh(current) && current !== 'page-c-inbound') {
       if (current === 'page-dashboard') {
         startDashLogLoop(); refreshDashboardConnectionMode();   // 热缓存落地也立即采样
-        refreshDashboardEgress(); // 切换节点后回到主页即重新探测，不复用离开前的出口 IP
         // 复用旧 DOM 时按钮态是上一次渲染时的快照：每次落地都按当前护栏重算一次，
         // 别让「保存/重启期间渲染出来的禁用态」跟着缓存一起被复用。
         paintDashboardProxyModeSelection();
@@ -1041,12 +1040,6 @@ function syncEgressHideButton() {
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3 21 21"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
-let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
-window.addEventListener('mihomo-proxy-node-changed', () => {
-  egressNeedsRefresh = true;
-  egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
-});
-
 async function fetchEgressJson(url, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -1103,10 +1096,9 @@ function paintDashboardEgress(pair) {
 }
 
 async function refreshDashboardEgress(force = false) {
-  if (DEMO || (!force && !egressNeedsRefresh)) return false;
+  if (DEMO) return false;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return false;
-  egressNeedsRefresh = false;
   const generation = ++egressRequestGeneration;
   // Keep the last successful values visible during refresh (stale-while-revalidate).
   // On first load the card already contains its pending placeholders.
@@ -3096,12 +3088,6 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-window.addEventListener('mihomo-mode-applied', () => {
-  // Re-probe only after the mode change succeeds (and stale flows are closed), so the
-  // dashboard's egress IP reflects the route now in effect. Defer when the card is not mounted.
-  egressNeedsRefresh = true;
-  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
-});
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3556,9 +3542,6 @@ function renderDashboard(el) {
       h('div', { class: 'egress-actions' }, hideIpBtn, rf)));
     syncEgressHideButton();
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
-    if (egressNeedsRefresh && !DEMO) setTimeout(() => {
-      if (exitIpCard.isConnected) void refreshDashboardEgress();
-    }, 500);
   }
 
   // ======== 实时流量卡（.lead 版式 + sparkline）========
