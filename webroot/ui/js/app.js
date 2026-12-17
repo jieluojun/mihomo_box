@@ -1025,7 +1025,6 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
-let egressRouteRefreshToken = 0;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -1043,7 +1042,10 @@ function syncEgressHideButton() {
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
-window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh);
+window.addEventListener('mihomo-proxy-node-changed', () => {
+  egressNeedsRefresh = true;
+  egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
+});
 
 async function fetchEgressJson(url, timeoutMs = 10000) {
   const controller = new AbortController();
@@ -1057,12 +1059,6 @@ async function fetchEgressJson(url, timeoutMs = 10000) {
 
 // 国内 / 国外出口均在浏览器直连检测接口：与 Zashboard 网络信息页一致，
 // 避免国外出口再经设备命令桥和多级探测回退，减少首屏等待。
-async function readDomesticEgress() {
-  const j = await fetchEgressJson('https://myip.ipip.net/json');
-  if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
-  const location = (j.data.location || []).filter(Boolean);
-  return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
-}
 async function readForeignEgress() {
   const j = await fetchEgressJson('https://api.ip.sb/geoip');
   if (!j || typeof j.ip !== 'string' || !j.ip.trim()) throw new Error('ip.sb 数据无效');
@@ -1073,7 +1069,7 @@ async function readEgressPair(onResult) {
   if (DEMO) return null;
   const readOne = async (key, request) => {
     let result;
-    try { result = await request(); }
+    try { result = await request; }
     catch (e) { result = { error: String(e?.message || e) }; }
     // Publish each country as soon as its own endpoint responds. Do not make a
     // fast domestic response wait for a slow foreign geo-IP endpoint (or vice versa).
@@ -1081,8 +1077,12 @@ async function readEgressPair(onResult) {
     return result;
   };
   const [domestic, foreign] = await Promise.all([
-    readOne('domestic', readDomesticEgress),
-    readOne('foreign', readForeignEgress),
+    readOne('domestic', fetchEgressJson('https://myip.ipip.net/json').then(j => {
+      if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
+      const location = (j.data.location || []).filter(Boolean);
+      return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
+    })),
+    readOne('foreign', readForeignEgress()),
   ]);
   return { domestic, foreign };
 }
@@ -1121,54 +1121,6 @@ async function refreshDashboardEgress(force = false) {
   // 请求期间卡片可能因状态更新被重建；paint 函数始终重新查询当前卡片。
   paintDashboardEgress(lastEgress);
   return !!(pair.domestic?.ip || pair.foreign?.ip);
-}
-
-async function pollOneDashboardEgressUntilStable(key, readSource, previousInfo, routeToken, requestGeneration, deadline) {
-  let candidateIp = '';
-  let candidateCount = 0;
-  let latest = null;
-  let latestNew = null;
-  while (Date.now() < deadline) {
-    try { latest = await readSource(); }
-    catch (e) { latest = { error: String(e?.message || e) }; }
-    if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return null;
-    const oldIp = previousInfo?.ip || '';
-    if (latest?.ip) {
-      const isNew = !oldIp || latest.ip !== oldIp;
-      if (isNew) {
-        latestNew = latest;
-        candidateCount = candidateIp === latest.ip ? candidateCount + 1 : 1;
-        candidateIp = latest.ip;
-        // Publish each endpoint independently as soon as it reports a changed IP;
-        // don't make the domestic result wait for a slower foreign endpoint.
-        lastEgress = { ...(lastEgress || {}), [key]: latest };
-        paintDashboardEgress(lastEgress);
-        if (candidateCount >= 2) return latest;
-      } else {
-        candidateIp = '';
-        candidateCount = 0;
-      }
-    } else {
-      candidateIp = '';
-      candidateCount = 0;
-    }
-    const wait = Math.min(1000, deadline - Date.now());
-    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-  }
-  if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return null;
-  // On timeout, show the latest successful value if available; otherwise paint the
-  // endpoint failure as an em dash instead of leaving the row in a loading state.
-  return latestNew || latest || { error: '出口查询超时' };
-}
-
-async function pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, deadline) {
-  const [domestic, foreign] = await Promise.all([
-    pollOneDashboardEgressUntilStable('domestic', readDomesticEgress, previousEgress?.domestic, routeToken, requestGeneration, deadline),
-    pollOneDashboardEgressUntilStable('foreign', readForeignEgress, previousEgress?.foreign, routeToken, requestGeneration, deadline),
-  ]);
-  if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return;
-  lastEgress = { ...(lastEgress || {}), domestic, foreign };
-  paintDashboardEgress(lastEgress);
 }
 
 // 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
@@ -2693,7 +2645,6 @@ async function restartDashboardService() {
     await waitForConfigTestPaint();
     const restarted = await restartService();
     acknowledged = true;
-    requestDashboardEgressRefresh();
     emitCoreConfigApplied();
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
@@ -3145,28 +3096,12 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-function requestDashboardEgressRefresh() {
-  if (DEMO) return;
-  // Every caller invokes this only after its route/service operation is confirmed.
-  // Keep the card pending until the new route's egress result is stable; never paint
-  // the first response if it still matches the pre-transition IP.
-  const previousEgress = lastEgress;
+window.addEventListener('mihomo-mode-applied', () => {
+  // Re-probe only after the mode change succeeds (and stale flows are closed), so the
+  // dashboard's egress IP reflects the route now in effect. Defer when the card is not mounted.
   egressNeedsRefresh = true;
-  const requestGeneration = ++egressRequestGeneration;
-  const routeToken = ++egressRouteRefreshToken;
-  lastEgress = null;
-  const card = document.querySelector('#page-dashboard .egress-ip-card');
-  card?.querySelectorAll('.egress-detail').forEach(detail => {
-    const text = detail.querySelector('.marquee-text');
-    if (text) text.textContent = '正在获取…';
-    detail.classList.add('pending');
-    observeMarqueeText(detail);
-  });
-  if (!card) return; // leave egressNeedsRefresh set so mounting the dashboard starts a lookup
-  egressNeedsRefresh = false;
-  void pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, Date.now() + 10000);
-}
-window.addEventListener('mihomo-mode-applied', requestDashboardEgressRefresh);
+  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+});
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3339,9 +3274,6 @@ async function doToggleCore(v, el) {
     if (v) applyServiceConfigSnapshot(ack, configToken);
     uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
     const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
-    // Command ACK is the operation's success boundary. Trigger the shared egress refresh
-    // before status polling, which may fail or lag independently of the completed action.
-    if (!failed) requestDashboardEgressRefresh();
     await refreshStatus(false, false, r);
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）

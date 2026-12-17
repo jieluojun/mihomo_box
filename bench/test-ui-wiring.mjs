@@ -573,19 +573,6 @@ const strip = (src) => {
   ok((sources.get('app.js') || '').includes("function renderDashboardKeepingScroll(el) {\n  return renderKeepScroll(() => renderDashboard(el));\n}")
     && (sources.get('app.js') || '').includes("PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;"),
     '主页服务状态重绘使用保滚动包装，避免运行生命周期更新将长页面滚回顶部');
-  ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
-    && (sources.get('app.js') || '').includes("lastEgress = null;\n  const card = document.querySelector('#page-dashboard .egress-ip-card');")
-    && (sources.get('app.js') || '').includes("text.textContent = '正在获取…';")
-    && (sources.get('app.js') || '').includes('async function pollOneDashboardEgressUntilStable(')
-    && (sources.get('app.js') || '').includes('async function pollDashboardEgressUntilStable(')
-    && (sources.get('app.js') || '').includes('await new Promise(resolve => setTimeout(resolve, wait));')
-    && (sources.get('app.js') || '').includes('candidateCount >= 2')
-    && (sources.get('app.js') || '').includes('async function fetchEgressJson(url, timeoutMs = 10000)')
-    && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
-    && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();\n    await refreshStatus(false, false, r);')
-    && (sources.get('app.js') || '').includes('const restarted = await restartService();\n    acknowledged = true;\n    requestDashboardEgressRefresh();')
-    && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh)"),
-    '运行模式/接管方式、服务启停与重启成功后共用出口 IP 刷新函数');
   ok(proxyPage.includes("await patchMode(nextMode)") && proxyPage.includes('if (state.status) state.status.mode = nextMode;') && !proxyPage.includes('state.cfg.mode = nextMode'), '代理页模式切换仅修改运行态，不写入持久化配置模型');
   ok(proxyPage.includes('function openProxyActionSheet(title, ...children)') && proxyPage.includes("sheet?.classList.add('proxy-action-overlay')") && proxyPage.includes("mask?.classList.add('proxy-action-overlay')") && collapseCss.includes('.sheet-mask.proxy-action-overlay { z-index:310; }') && collapseCss.includes('.sheet.proxy-action-overlay { z-index:311; }') && collapseCss.includes('.sel-pop-mask { z-index:320; }') && proxyPage.includes("const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }") && proxyPage.includes("const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }))") && proxyPage.includes("selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']]") && !proxyPage.includes("h('select', { class: 'proxy-speed-select'"), '长按弹窗沿用原底部样式并提升到策略组浮层上层，网速标题与设置按钮同行且选择器跟随模块主题');
   ok(proxyPage.includes("class: 'proxy-connectivity-refresh'") && proxyPage.includes("refresh.addEventListener('click', () => { void checkAll(); })") && proxyPage.includes("refresh.classList.add('is-refreshing')") && collapseCss.includes('.proxy-connectivity-refresh.is-refreshing svg { animation:proxy-connectivity-spin .8s linear infinite; }') && collapseCss.includes('.proxy-connectivity-refresh:active { transform:scale(.92); background:var(--fill-2); color:var(--text); }') && collapseCss.includes('transition:transform .16s ease,background .16s ease,color .16s ease;') && collapseCss.includes('.proxy-connectivity-refresh:focus,.proxy-connectivity-refresh:focus-visible { background:var(--fill); color:var(--text-2); outline:none; box-shadow:none; }'), '连通性测试标题右侧刷新按钮可重测并旋转，交互态不出现蓝色高亮');
