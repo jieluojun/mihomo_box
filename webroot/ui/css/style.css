@@ -197,14 +197,6 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
 .page.slide-from-right:not([hidden]) { animation: slide-from-right .3s cubic-bezier(.25,.72,.35,1); }
 .page.slide-from-left:not([hidden]) { animation: slide-from-left .3s cubic-bezier(.25,.72,.35,1); }
-/* Dense dual-column proxy grids are expensive to raster while translating the whole
-   page. Keep the same short navigation cue but fade this page on the compositor;
-   single-column pages retain the directional slide. */
-@media (prefers-reduced-motion: no-preference) {
-  .page.proxy-dual-layout.slide-from-right:not([hidden]),
-  .page.proxy-dual-layout.slide-from-left:not([hidden]) { animation: proxy-dual-page-fade .18s ease-out; }
-}
-@keyframes proxy-dual-page-fade { from { opacity: 0; } }
 @keyframes slide-from-right { from { transform: translateX(100%); } }
 @keyframes slide-from-left { from { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {

@@ -1686,7 +1686,6 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  el.classList.toggle('proxy-dual-layout', proxyPrefs.twoColumn);
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
@@ -4413,7 +4412,6 @@ async function loadProxyData(el, force = false, soft = false) {
 
 export function renderProxyPage(el) {
   if (!el) return;
-  el.classList.toggle('proxy-dual-layout', proxyPrefs.twoColumn);
   if (coreIsStopped()) {
     // 停止态直出：不挂骨架、不排队、也不被在途加载挡住——进页面即见「内核未运行」。
     if (!el._proxyMounted) { el._proxyMounted = true; renderShell(el); }
