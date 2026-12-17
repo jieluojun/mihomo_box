@@ -1686,10 +1686,7 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  if (el._proxyDualBuildRaf) cancelAnimationFrame(el._proxyDualBuildRaf);
-  el._proxyDualBuildRaf = 0;
-  const buildGeneration = (el._proxyDualBuildGeneration || 0) + 1;
-  el._proxyDualBuildGeneration = buildGeneration;
+  el.classList.toggle('proxy-dual-layout', proxyPrefs.twoColumn);
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
@@ -1719,15 +1716,10 @@ function renderProxyData(el) {
   }
 
   const oldBody = el.querySelector('.proxy-groups');
-  const buildDualGroupsInChunks = !!(proxyPrefs.twoColumn && proxyTabMode !== 'providers' && !coreStopped && groups.length && !el.hidden);
-  const removeOldBody = () => {
-    if (!oldBody?.isConnected) return;
+  if (oldBody) {
     oldBody.querySelectorAll('.proxy-node-grid').forEach(grid => { if (grid._cancelMount) grid._cancelMount(); });
     oldBody.remove();
-  };
-  // Keep the existing skeleton/list visible while detached dual cards are prepared
-  // over several frames; replacing it happens once the whole column tree is ready.
-  if (!buildDualGroupsInChunks) removeOldBody();
+  }
   if (marqueeObserver) marqueeObserver.disconnect();
   refreshProxyStats(groups, dict, pIndex);
 
@@ -1744,22 +1736,6 @@ function renderProxyData(el) {
     } else {
       body.append(c);
     }
-  };
-  const commitBody = () => {
-    if (!el.isConnected || buildGeneration !== el._proxyDualBuildGeneration) return;
-    removeOldBody();
-    el.append(body);
-    syncHealthDots(el);
-    if (dualCols && openGroups.size) {
-      const openName = [...openGroups][0];
-      const opened = [...body.querySelectorAll('.proxy-group-card')]
-        .find(cardEl => cardEl.dataset.proxyGroup === openName);
-      if (opened) {
-        if (opened._mountNodes) opened._mountNodes(false);
-        moveCardToModal(opened, el);
-      }
-    }
-    if (Math.abs((window.scrollY || 0) - oldScroll) > 2) window.scrollTo({ top: oldScroll });
   };
   if (proxyTabMode === 'providers') {
     body.classList.add('proxy-provider-cards');
@@ -1878,33 +1854,24 @@ function renderProxyData(el) {
     // 常常要几百毫秒，空白会被看成「卡住 / 闪一下」）
     if (loadedOnce) body.append(h('div', { class: 'empty' }, '配置中暂无代理组。可在「配置 → 代理组」新建代理组。'));
     else for (let i = 0; i < 3; i++) putCard(skeletonGroup(i === 0 ? 6 : 4));
-  } else if (buildDualGroupsInChunks) {
-    // Construct off-DOM in short frame-budgeted slices. Large dual layouts have
-    // many group headers to create at first entry; chunking avoids one long main-
-    // thread task while the page transition is trying to present its frames.
-    dualCols = appendDualScaffold(body);
-    let index = 0;
-    const buildChunk = () => {
-      if (!el.isConnected || buildGeneration !== el._proxyDualBuildGeneration) return;
-      const started = performance.now();
-      const chunkStart = index;
-      while (index < groups.length && (index === chunkStart || performance.now() - started < 5)) {
-        putCard(groupCard(groups[index++], dict, pIndex));
-      }
-      if (index < groups.length) {
-        el._proxyDualBuildRaf = requestAnimationFrame(buildChunk);
-      } else {
-        el._proxyDualBuildRaf = 0;
-        commitBody();
-      }
-    };
-    el._proxyDualBuildRaf = requestAnimationFrame(buildChunk);
-    return;
   } else {
     // 展开态由卡片自身的 openGroups/is-open 决定，原位展开，无需额外对齐
     groups.forEach(g => putCard(groupCard(g, dict, pIndex)));
   }
-  commitBody();
+  el.append(body);
+  syncHealthDots(el);
+  // 双排布局：重建后仍处于展开态的组进浮层（数据刷新 / 刚勾上双排等场景），
+  // 保证「紧凑两列 + 浮层展开」的形态不被重建打回原形。
+  if (dualCols && openGroups.size) {
+    const openName = [...openGroups][0];
+    const opened = [...body.querySelectorAll('.proxy-group-card')]
+      .find(c2 => c2.dataset.proxyGroup === openName);
+    if (opened) {
+      if (opened._mountNodes) opened._mountNodes(false);
+      moveCardToModal(opened, el);
+    }
+  }
+  if (Math.abs((window.scrollY || 0) - oldScroll) > 2) window.scrollTo({ top: oldScroll });
 }
 
 // 读取失败时按错误特征给出可操作的指引，而不是一律「请确认内核已启动」。
@@ -4446,6 +4413,7 @@ async function loadProxyData(el, force = false, soft = false) {
 
 export function renderProxyPage(el) {
   if (!el) return;
+  el.classList.toggle('proxy-dual-layout', proxyPrefs.twoColumn);
   if (coreIsStopped()) {
     // 停止态直出：不挂骨架、不排队、也不被在途加载挡住——进页面即见「内核未运行」。
     if (!el._proxyMounted) { el._proxyMounted = true; renderShell(el); }
