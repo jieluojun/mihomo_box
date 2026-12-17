@@ -1026,7 +1026,6 @@ let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, regi
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
 let egressRouteRefreshToken = 0;
-let egressRouteRefreshTimers = [];
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -1120,6 +1119,49 @@ async function refreshDashboardEgress(force = false) {
   // 请求期间卡片可能因状态更新被重建；paint 函数始终重新查询当前卡片。
   paintDashboardEgress(lastEgress);
   return !!(pair.domestic?.ip || pair.foreign?.ip);
+}
+
+async function pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, deadline) {
+  const keys = ['domestic', 'foreign'];
+  const candidates = {};
+  const repeats = {};
+  const stable = {};
+  let latest = null;
+  while (Date.now() < deadline) {
+    const remaining = deadline - Date.now();
+    let timeoutId;
+    const pair = await Promise.race([
+      readEgressPair(),
+      new Promise(resolve => { timeoutId = setTimeout(() => resolve(null), remaining); }),
+    ]);
+    clearTimeout(timeoutId);
+    if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return;
+    if (!pair) break;
+    latest = pair;
+    for (const key of keys) {
+      const ip = pair[key]?.ip;
+      if (!ip) {
+        candidates[key] = '';
+        repeats[key] = 0;
+        delete stable[key];
+        continue;
+      }
+      repeats[key] = candidates[key] === ip ? (repeats[key] || 0) + 1 : 1;
+      candidates[key] = ip;
+      const oldIp = previousEgress?.[key]?.ip || '';
+      if (repeats[key] >= 2 && (!oldIp || ip !== oldIp)) stable[key] = pair[key];
+      else if (stable[key]?.ip !== ip) delete stable[key];
+    }
+    if (keys.every(key => stable[key]?.ip)) break;
+    const wait = Math.min(1000, deadline - Date.now());
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  }
+  if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return;
+  lastEgress = Object.fromEntries(keys.map(key => [
+    key,
+    stable[key] || latest?.[key] || { error: '出口查询超时' },
+  ]));
+  paintDashboardEgress(lastEgress);
 }
 
 // 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
@@ -3097,14 +3139,14 @@ window.addEventListener('mihomo-mode-changed', () => {
   paintDashboardProxyModeSelection();
 });
 function requestDashboardEgressRefresh() {
+  if (DEMO) return;
   // Every caller invokes this only after its route/service operation is confirmed.
-  // Invalidate older probes, immediately show the new lookup state, and use the same
-  // browser-direct request for every operation. Failed sources settle to an em dash.
+  // Keep the card pending until the new route's egress result is stable; never paint
+  // the first response if it still matches the pre-transition IP.
+  const previousEgress = lastEgress;
   egressNeedsRefresh = true;
-  egressRequestGeneration++;
+  const requestGeneration = ++egressRequestGeneration;
   const routeToken = ++egressRouteRefreshToken;
-  egressRouteRefreshTimers.forEach(clearTimeout);
-  egressRouteRefreshTimers = [];
   lastEgress = null;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   card?.querySelectorAll('.egress-detail').forEach(detail => {
@@ -3113,17 +3155,9 @@ function requestDashboardEgressRefresh() {
     detail.classList.add('pending');
     observeMarqueeText(detail);
   });
-  if (card) {
-    void refreshDashboardEgress(true);
-    // Routing/TUN teardown can lag behind the service ACK. Re-probe after the path settles;
-    // each later probe invalidates any response from an earlier route snapshot.
-    for (const delay of [2000, 5000]) {
-      egressRouteRefreshTimers.push(setTimeout(() => {
-        if (routeToken === egressRouteRefreshToken
-          && document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
-      }, delay));
-    }
-  }
+  if (!card) return; // leave egressNeedsRefresh set so mounting the dashboard starts a lookup
+  egressNeedsRefresh = false;
+  void pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, Date.now() + 10000);
 }
 window.addEventListener('mihomo-mode-applied', requestDashboardEgressRefresh);
 function paintDashboardProxyModeSelection() {
