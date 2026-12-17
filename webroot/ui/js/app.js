@@ -1123,14 +1123,6 @@ async function refreshDashboardEgress(force = false) {
   return !!(pair.domestic?.ip || pair.foreign?.ip);
 }
 
-function refreshDashboardEgressAfterServiceChange() {
-  egressNeedsRefresh = true;
-  egressRequestGeneration++; // 丢弃启停前尚未完成的出口探测
-  if (document.querySelector('#page-dashboard .egress-ip-card')) {
-    void refreshDashboardEgress(true);
-  }
-}
-
 // 网速采样：最近 24 点（约 48 秒窗口）留给 sparkline。0 = 还没有基线。
 const netSamples = [];
 let lastNet = null;             // { rx_bps, tx_bps, rx_total, tx_total, at }
@@ -3282,8 +3274,6 @@ async function doToggleCore(v, el) {
     if (v) applyServiceConfigSnapshot(ack, configToken);
     uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
     await refreshStatus(false, false, r);
-    const serviceActionFailed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
-    if (!serviceActionFailed && !!state.status?.running === !!v) refreshDashboardEgressAfterServiceChange();
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
     const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
