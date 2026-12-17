@@ -100,7 +100,6 @@ function rerenderCurrentDeferred() {
     if (pageIsFresh(current) && current !== 'page-c-inbound') {
       if (current === 'page-dashboard') {
         startDashLogLoop(); refreshDashboardConnectionMode();   // 热缓存落地也立即采样
-        refreshDashboardEgress(); // 切换节点后回到主页即重新探测，不复用离开前的出口 IP
         // 复用旧 DOM 时按钮态是上一次渲染时的快照：每次落地都按当前护栏重算一次，
         // 别让「保存/重启期间渲染出来的禁用态」跟着缓存一起被复用。
         paintDashboardProxyModeSelection();
@@ -798,7 +797,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
                 restartQuietUntil = Date.now() + 20000;
                 tpQuiet = true;
                 state.status.pid = '';
-                if (current === 'page-dashboard' && dEl) renderDashboard(dEl);
+                if (current === 'page-dashboard' && dEl) renderDashboardKeepingScroll(dEl);
               }
               armUpToast('✅ Tproxy 已开启');
               if (!DEMO && dEl) quickResPaint(dEl, { oldPid: tPrevPid, stillActive: () => tpBusy, reanchor: true, onReady: () => flushPendingUpToast() }).catch(() => {});
@@ -899,7 +898,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
             // 重启空窗）；新核确认活/权威 status 到手时由 anchorFresh / syncUpStart
             // 按 pid 变化归零一次、从 00:00 起表（锚定真实启动时刻）。
             state.status.pid = '';
-            if (current === 'page-dashboard' && dEl) renderDashboard(dEl);
+            if (current === 'page-dashboard' && dEl) renderDashboardKeepingScroll(dEl);
             armUpToast(v ? '✅ 系统 IPv6 已启用' : '✅ 系统 IPv6 已禁用');
             if (!DEMO && dEl) quickResPaint(dEl, {
               oldPid: v6PrevPid, stillActive: () => busy, reanchor: true,
@@ -1025,6 +1024,9 @@ let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用
 let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, region} }
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
+let egressRefreshQueued = false;
+let egressInitialRefreshTriggered = false;
+let egressRefreshTriggerTimer = 0;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -1041,13 +1043,42 @@ function syncEgressHideButton() {
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3 21 21"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
-let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
-window.addEventListener('mihomo-proxy-node-changed', () => {
-  egressNeedsRefresh = true;
-  egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
-});
+function clickDashboardEgressRefreshButton() {
+  if (DEMO) return;
+  const button = document.querySelector('#page-dashboard .egress-action.rf');
+  if (!button || button.disabled) { egressRefreshQueued = true; return; }
+  egressRefreshQueued = false;
+  clearTimeout(egressRefreshTriggerTimer);
+  egressRefreshTriggerTimer = setTimeout(() => {
+    egressRefreshTriggerTimer = 0;
+    const currentButton = document.querySelector('#page-dashboard .egress-action.rf');
+    if (!currentButton || currentButton.disabled) { egressRefreshQueued = true; return; }
+    currentButton.click();
+  }, 1000);
+}
+window.addEventListener('mihomo-proxy-node-changed', clickDashboardEgressRefreshButton);
 
-async function fetchEgressJson(url, timeoutMs = 12000) {
+async function fetchEgressJsonViaDevice(url, timeoutMs) {
+  const quotedUrl = shq(url);
+  const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
+  const command = `U=${quotedUrl}; T=${seconds}; `
+    + `if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 3 --max-time "$T" "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v busybox >/dev/null 2>&1; then busybox wget -q -T "$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v toybox >/dev/null 2>&1; then toybox wget -q -T "$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v wget >/dev/null 2>&1; then wget -q --timeout="$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `echo '设备端 HTTP 请求失败或没有可用 curl/wget' >&2; exit 1`;
+  const result = await shell(command, { timeout: timeoutMs + 1500 });
+  if (!result || Number(result.errno) !== 0 || !String(result.stdout || '').trim()) {
+    throw new Error(String(result?.stderr || '设备端请求失败').trim());
+  }
+  try { return JSON.parse(result.stdout); }
+  catch (e) { throw new Error('设备端返回了无效 JSON'); }
+}
+
+async function fetchEgressJson(url, timeoutMs = 10000) {
+  // When Mihomo is stopped the WebView can remain pinned to the torn-down TUN route.
+  // Use the device shell's normal network stack instead of waiting for browser fetch timeout.
+  if (state.status && !Number(state.status.running)) return fetchEgressJsonViaDevice(url, timeoutMs);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -1103,10 +1134,9 @@ function paintDashboardEgress(pair) {
 }
 
 async function refreshDashboardEgress(force = false) {
-  if (DEMO || (!force && !egressNeedsRefresh)) return false;
+  if (DEMO) return false;
   const card = document.querySelector('#page-dashboard .egress-ip-card');
   if (!card) return false;
-  egressNeedsRefresh = false;
   const generation = ++egressRequestGeneration;
   // Keep the last successful values visible during refresh (stale-while-revalidate).
   // On first load the card already contains its pending placeholders.
@@ -2403,7 +2433,7 @@ async function quickResPaint(el, opts = {}) {
     if (typeof j.cpu_wait_ms === 'number') st.cpu_wait_ms = j.cpu_wait_ms;
     // 刚起来的内核：时长从此刻起表（anchorFresh 统一处理 cue 钉锚与防二次归零）
     anchorFresh(String(j.pid), opts.reanchor);
-    renderDashboard(el);
+    renderDashboardKeepingScroll(el);
     maybeScheduleCpuFill(st);   // CPU 占位 → 真值的补读排程（收敛逻辑同心跳入口）
     if (typeof opts.onReady === 'function') { try { opts.onReady(); } catch (e) { /* 提示失败不影响主流程 */ } }
     return;
@@ -2597,7 +2627,7 @@ function cueServiceRestartUI() {
       // 运行时长锚不动＝旧值继续连续计时（不归零、不停表，含整个重启空窗）；
       // 新核确认活时由 anchorFresh / syncUpStart 按 pid 变化归零一次、从 00:00 起表。
       // 不写 upStartPinnedUntil——钉锚会挡住 anchorFresh/syncUpStart 的起表校正。
-      if (current === 'page-dashboard' && dashEl) renderDashboard(dashEl);
+      if (current === 'page-dashboard' && dashEl) renderDashboardKeepingScroll(dashEl);
     }
     const finishCue = () => { if (cueToken === token) cueInFlight = false; };
     if (!DEMO && dashEl) {
@@ -2645,6 +2675,7 @@ async function restartDashboardService() {
     await waitForConfigTestPaint();
     const restarted = await restartService();
     acknowledged = true;
+    clickDashboardEgressRefreshButton();
     emitCoreConfigApplied();
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
@@ -2676,7 +2707,7 @@ async function restartDashboardService() {
 }
 
 // ================= 主页 =================
-PAGE_RENDER['page-dashboard'] = renderDashboard;
+PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;
 let dashLogTimer = null;
 let webAccessDispose = null;   // webAccessCard 上一实例的清理入口（全局监听 + 扫描定时器，dispose 里一起清）
 let dashInteractCtl = null;   // 主页全局监听注销句柄：重绘前先 abort 旧的，防逐次叠加
@@ -3096,12 +3127,7 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-window.addEventListener('mihomo-mode-applied', () => {
-  // Re-probe only after the mode change succeeds (and stale flows are closed), so the
-  // dashboard's egress IP reflects the route now in effect. Defer when the card is not mounted.
-  egressNeedsRefresh = true;
-  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
-});
+window.addEventListener('mihomo-mode-applied', clickDashboardEgressRefreshButton);
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3230,7 +3256,7 @@ function dashboardProxyModeCard(st) {
 async function doToggleCore(v, el) {
   if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { uiToast('操作正在进行，请稍候', 2200); return; }   // 在途再点：直接挡掉，不排队
   if (v && !state.status?.[currentCoreKey() + '_exists']) {
-    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboard(el); return;
+    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboardKeepingScroll(el); return;
   }
   // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
   // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
@@ -3257,7 +3283,7 @@ async function doToggleCore(v, el) {
         state.status.uptime_sec = 0;
         upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
       }
-      renderDashboard(el);
+      renderDashboardKeepingScroll(el);
     }
     // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
     // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
@@ -3273,10 +3299,11 @@ async function doToggleCore(v, el) {
     const ack = parseJsonLoose(r && r.stdout);
     if (v) applyServiceConfigSnapshot(ack, configToken);
     uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
+    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
+    if (!failed) clickDashboardEgressRefreshButton();
     await refreshStatus(false, false, r);
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
-    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
     if (!failed && !!state.status?.running === !!v) {
       toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
     }
@@ -3298,7 +3325,7 @@ async function doToggleCore(v, el) {
     // 延迟/资源照常对齐；失败翻回也走同一条收尾。
     opTargetRunning = null;
     restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
-    renderDashboard(el);
+    renderDashboardKeepingScroll(el);
   }
 }
 
@@ -3548,17 +3575,22 @@ function renderDashboard(el) {
       rf.disabled = true; rf.classList.add('spin');
       try {
         const ok = await refreshDashboardEgress(true);
-        uiToast(ok ? '出口 IP 已刷新' : '获取出口 IP 失败', ok ? 1800 : 3000);
-      } finally { rf.disabled = false; rf.classList.remove('spin'); }
+        const errors = ['domestic', 'foreign']
+          .filter(key => lastEgress?.[key]?.error)
+          .map(key => `${key === 'domestic' ? '国内' : '国外'}：${lastEgress[key].error}`)
+          .join('；');
+        if (!ok) uiLog('warn', '出口 IP 查询失败', { domestic: lastEgress?.domestic?.error, foreign: lastEgress?.foreign?.error });
+        uiToast(ok ? '出口 IP 已刷新' : `获取出口 IP 失败${errors ? '：' + errors : ''}`, ok ? 1800 : 5000);
+      } finally {
+        rf.disabled = false; rf.classList.remove('spin');
+        if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
+      }
     });
     exitIpCard.append(h('div', { class: 'egress-layout' },
       h('div', { class: 'egress-rows' }, makeRow('domestic', '国内出口'), makeRow('foreign', '国外出口')),
       h('div', { class: 'egress-actions' }, hideIpBtn, rf)));
     syncEgressHideButton();
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
-    if (running && !DEMO) setTimeout(() => {
-      if (exitIpCard.isConnected) void refreshDashboardEgress();
-    }, 500);
   }
 
   // ======== 实时流量卡（.lead 版式 + sparkline）========
@@ -3729,6 +3761,12 @@ function renderDashboard(el) {
     if (!preservedModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
     el.append(hero, exitIpCard, trafficCard, modeCard);
   }
+  // First mount/re-entry of the WebUI should populate the card automatically. All
+  // later route/service refreshes still go through this same button click path.
+  if (!egressInitialRefreshTriggered) {
+    egressInitialRefreshTriggered = true;
+    setTimeout(clickDashboardEgressRefreshButton, 0);
+  } else if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
@@ -3885,6 +3923,13 @@ function renderDashboard(el) {
   // ------- 版本自检（装机版本一目了然，防止刷错旧包） -------
   el.append(h('div', { style: 'text-align:center;font-size:11.5px;color:var(--text-3);padding:16px 0 6px;user-select:text',
     text: `Mihomo Box${state.moduleVersion ? ' · 模块 ' + state.moduleVersion : ' · 模块版本读取中…'}` }));
+}
+
+// Dashboard status/service updates rebuild the long page in place. Preserve the document
+// scroll offset across the transient empty-content layout so lifecycle updates do not throw
+// users back to the top while they are reading the log section.
+function renderDashboardKeepingScroll(el) {
+  return renderKeepScroll(() => renderDashboard(el));
 }
 
 // ================= 工具页 =================
