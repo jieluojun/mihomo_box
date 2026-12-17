@@ -555,7 +555,7 @@ select { padding-right: 26px; appearance: none;
 #hero .hero-top, #hero .chips { position: relative; z-index: 1; }
 
 .hero-top { display: flex; align-items: center; gap: 12px; }
-.hero-info { flex: 1; min-width: 0; }
+.hero-info { flex: 1; min-width: 0; align-self: flex-start; }
 
 .appbar .subtitle-core-version {
   display: inline; margin: 0; padding: 0; border: 0; border-radius: 0;

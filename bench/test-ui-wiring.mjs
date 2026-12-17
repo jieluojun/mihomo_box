@@ -331,6 +331,7 @@ const strip = (src) => {
   const heroSkStart = html.indexOf('data-home-skeleton="hero"');
   const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
   ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
+  ok(css.includes('.hero-info { flex: 1; min-width: 0; align-self: flex-start; }'), '主页运行状态胶囊顶部对齐，启停态切换时不随资源徽章增减而上下跳动');
   const app = sources.get('app.js');
   const line = app.includes('el.insertBefore(hero, preservedModeCard);') && app.includes('el.insertBefore(exitIpCard, preservedModeCard);') && app.includes('el.insertBefore(trafficCard, preservedModeCard);') || app.includes('el.append(hero, exitIpCard, trafficCard, modeCard);');
   ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式卡，并在可复用时原位保留');
