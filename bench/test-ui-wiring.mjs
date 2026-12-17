@@ -574,7 +574,8 @@ const strip = (src) => {
     && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-proxy-node-changed', clickDashboardEgressRefreshButton)")
     && (sources.get('app.js') || '').includes('if (!failed) clickDashboardEgressRefreshButton();')
     && (sources.get('app.js') || '').includes('acknowledged = true;\n    clickDashboardEgressRefreshButton();')
-    && (sources.get('app.js') || '').includes('button.click();')
+    && (sources.get('app.js') || '').includes('currentButton.click();')
+    && (sources.get('app.js') || '').includes('}, 1000);')
     && (sources.get('app.js') || '').includes('if (!egressInitialRefreshTriggered) {')
     && (sources.get('app.js') || '').includes('const ok = await refreshDashboardEgress(true);'),
     '服务启停/重启、节点和模式切换成功后通过实际刷新按钮触发出口查询');

@@ -1026,6 +1026,7 @@ let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
 let egressRefreshQueued = false;
 let egressInitialRefreshTriggered = false;
+let egressRefreshTriggerTimer = 0;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -1047,7 +1048,13 @@ function clickDashboardEgressRefreshButton() {
   const button = document.querySelector('#page-dashboard .egress-action.rf');
   if (!button || button.disabled) { egressRefreshQueued = true; return; }
   egressRefreshQueued = false;
-  button.click();
+  clearTimeout(egressRefreshTriggerTimer);
+  egressRefreshTriggerTimer = setTimeout(() => {
+    egressRefreshTriggerTimer = 0;
+    const currentButton = document.querySelector('#page-dashboard .egress-action.rf');
+    if (!currentButton || currentButton.disabled) { egressRefreshQueued = true; return; }
+    currentButton.click();
+  }, 1000);
 }
 window.addEventListener('mihomo-proxy-node-changed', clickDashboardEgressRefreshButton);
 
