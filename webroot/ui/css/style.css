@@ -452,7 +452,7 @@ select { padding-right: 26px; appearance: none;
 /* 未运行 / 本卡切换在途：真正禁用（点不动）时必须看得出来，否则就是「点了没反应」 */
 .seg button:disabled { opacity: .45; }
 .dashboard-mode-card .seg button { transition: color .25s, background .25s, transform .18s var(--press); }
-.dashboard-mode-card .seg button.press-held { transform: scale(.94); }
+.dashboard-mode-card .seg button:not(:disabled):active { transform: scale(.94); }
 /* 锚点编辑弹层的「可视化 / 文本」文案不能被通用分段控件省略。 */
 .seg.anchor-mode-seg { flex: 0 0 auto; width: max-content; }
 .seg.anchor-mode-seg button { flex: 0 0 auto; min-width: 78px; overflow: visible; text-overflow: clip; }
@@ -742,10 +742,14 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-detail-tabs { display:flex; gap:8px; padding:0 0 10px; }
 .zconn-detail-tabs button { flex:1; padding:8px; border:0; border-radius:9px; background:var(--fill); color:var(--text-2); }
 .zconn-detail-tabs button.active { background:var(--accent-soft); color:var(--accent); }
-.zconn-detail-grid { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px 12px; }
-.zconn-detail-row { display:contents; }
-.zconn-detail-row > span { color:var(--text-3); }
-.zconn-detail-row > strong { min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:500; }
+.zconn-detail-overview { display:flex; flex-direction:column; gap:12px; }
+.zconn-detail-section { min-width:0; padding:12px; border:1px solid var(--sep); border-radius:12px; background:var(--fill); }
+.zconn-detail-section h4 { margin:0 0 8px; color:var(--accent); font-size:13px; font-weight:700; }
+.zconn-detail-grid { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:5px 16px; font-size:13px; }
+.zconn-detail-label { color:var(--text-3); }
+.zconn-detail-value { min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:500; }
+.zconn-detail-chains { display:flex; flex-wrap:wrap; gap:4px; }
+.zconn-detail-chain { max-width:100%; padding:3px 8px; border-radius:6px; background:var(--card-2); color:var(--text); font-size:12px; overflow-wrap:anywhere; }
 .sheet-content:has(.zconn-raw) { display:flex; flex-direction:column; }
 .zconn-detail-pane:has(.zconn-raw) { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
 .zconn-raw { flex:1 1 auto; min-height:0; max-height:none; overflow:auto; margin:0; padding:12px; border-radius:10px; background:var(--fill); color:var(--text); font:12px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -979,17 +983,15 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c.s2 { grid-column: span 2; padding: 12px 13px; }
 .cg > .c.s6 { grid-column: span 6; }
 .cg > .c:active { transform: scale(.985); }
-/* 工具页的卡片用 div 承载折叠内容，不会命中入口按钮的 active 规则；
-   补齐与配置中心卡片相同的按压过渡曲线与微缩反馈。 */
-#page-tools > .card { transition: transform .25s var(--press); }
-#page-tools > .card.press-held,
-#page-dashboard > .card.press-held,
-#page-proxies .proxy-group-card.card.press-held,
-#page-proxies .proxy-provider-card.press-held { transform: scale(.985); }
-/* 主页与代理页卡片只由长按脚本添加 .press-held，普通点击不触发缩放。 */
+/* 主页、代理页与工具页卡片统一走浏览器原生 :active，避免依赖后台恢复后的 JS 指针状态。 */
+#page-tools > .card,
 #page-dashboard > .card,
 #page-proxies .proxy-group-card.card,
 #page-proxies .proxy-provider-card { transition: transform .25s var(--press); }
+#page-tools > .card:active,
+#page-dashboard > .card:active,
+#page-proxies .proxy-group-card.card:active,
+#page-proxies .proxy-provider-card:active { transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
 .cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }

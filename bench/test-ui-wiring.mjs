@@ -351,6 +351,11 @@ const strip = (src) => {
   ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
     && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
     '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
+  ok(app.includes("detailSection('基本信息'") && app.includes("detailSection('流量'")
+    && app.includes("detailSection('元数据'") && app.includes("detailSection('来源与目标'")
+    && app.includes("detailSection('入站'") && app.includes("detailSection('进程'")
+    && app.includes("class: 'zconn-detail-chains'") && uiCss.includes('.zconn-detail-section {'),
+    '连接详情概览按 Zashboard 分组呈现基本信息、流量、元数据、来源目标、入站、进程和代理链');
   ok(app.includes('const updateConnectionRates = latest =>')
     && app.includes('(download - prev.download) / elapsed')
     && app.includes('(upload - prev.upload) / elapsed')
@@ -522,7 +527,7 @@ const strip = (src) => {
   ok(css.includes('.egress-ip-card .egress-hide-ip:active { color:var(--text-2); }') && !(sources.get('app.js') || '').includes("button.classList.toggle('active', egressHideIp)"), '主页隐藏IP按钮不保留状态高亮，按压时也不闪蓝');
   ok(!proxyPage.includes("class: 'proxy-speed-settings-btn'") && proxyPage.includes("const settings = h('div', { class: 'proxy-speed-settings' });"), '网速测试设置默认展开且移除齿轮按钮');
   ok(collapseCss.includes('.proxy-speed-select { box-sizing:border-box; flex:0 0 160px; width:160px; min-width:0; height:36px; padding:0 10px; justify-content:space-between; }') && collapseCss.includes('.proxy-speed-select .sv { margin-left:auto; text-align:right; }'), '网速测试各项下拉控件统一宽度，使右侧展开箭头垂直对齐');
-  ok(css.includes('.cg > .c:active { transform: scale(.985); }') && css.includes('#page-tools > .card { transition: transform .25s var(--press); }') && css.includes('#page-tools > .card.press-held,') && css.includes('#page-dashboard > .card.press-held,') && css.includes('#page-proxies .proxy-provider-card.press-held') && !(css.includes('#page-tools > .card:active') || css.includes('#page-dashboard > .card:active')) && (sources.get('app.js') || '').includes('installLongPressCardFeedback') && (sources.get('app.js') || '').includes('}, 150);'), '主页、代理页和工具页卡片仅长按时显示微缩反馈，正常点击无按压效果');
+  ok(css.includes('.cg > .c:active { transform: scale(.985); }') && css.includes('#page-tools > .card:active,') && css.includes('#page-dashboard > .card:active,') && css.includes('#page-proxies .proxy-group-card.card:active,') && css.includes('#page-proxies .proxy-provider-card:active { transform: scale(.985); }') && !css.includes('#page-tools > .card.press-held') && !(sources.get('app.js') || '').includes('installLongPressCardFeedback'), '主页、代理页和工具页卡片改用与配置页一致的原生 :active 按压反馈');
   ok(css.includes('.proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1;') && css.includes('.proxy-action-qr svg { display:block; width:100%; height:100%;'), '节点二维码容器保持1:1并限制尺寸避免弹窗滚动');
   ok((sources.get('core.js') || '').includes("panel.classList.contains('sel-pop') && inGrabZone(e.clientY, e.clientX)") && (sources.get('core.js') || '').includes("pressedGrabber.classList.add('grab-pressed')") && collapseCss.includes('.sel-pop.grab-pressed::before { transform:scaleX(1.22) scaleY(1.25);'), '测速地址选择弹窗的小白条按住时有明确的按压动画反馈');
   {
