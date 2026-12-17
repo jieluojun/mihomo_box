@@ -428,13 +428,6 @@ select { padding-right: 26px; appearance: none;
   pointer-events: none;
 }
 .seg.ready > i { opacity: 1; }
-/* Both dashboard mode rows use this same slower, non-overshooting glide. The spring easing
-   made most of the travel happen up front, which looked like a snap on mobile. */
-.dashboard-mode-card .seg > i { transition: transform .8s cubic-bezier(.22,.61,.36,1), width .3s; }
-/* During device takeover changes, config/status refreshes can re-measure this segmented control
-   several times. Keep its indicator locked to the selected target instead of replaying the
-   TUN-to-target spring on every intermediate refresh. */
-.seg.is-mode-switching > i { transition: none !important; }
 .seg button {
   position: relative; z-index: 1; flex: 1; min-width: 0;
   border: none; background: var(--fill); font-family: var(--font);

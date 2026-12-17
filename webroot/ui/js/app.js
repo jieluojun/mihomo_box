@@ -3081,23 +3081,9 @@ function paintDashboardProxyModeSelection() {
     const on = button.dataset.proxyMode === selected;
     button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on));
   });
-  document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(seg => {
-    // Let the first target change use the normal spring, then lock geometry for the rest
-    // of the operation so intermediate config/status refreshes cannot replay it.
-    if (!switching) seg.classList.remove('is-mode-switching');
-    segSync(seg);
-    if (switching && !seg.classList.contains('is-mode-switching')) {
-      const lock = event => {
-        if (event && event.propertyName !== 'transform') return;
-        if (seg.isConnected && proxyModeBusy) seg.classList.add('is-mode-switching');
-        seg.removeEventListener('transitionend', lock);
-      };
-      seg.addEventListener('transitionend', lock);
-      // If the selected item was already at the target (or reduced motion disables transition),
-      // still lock it once the initial spring's window has elapsed.
-      setTimeout(lock, 900);
-    }
-  });
+  // segSync is key-based: it moves the indicator only when selected-button geometry changes.
+  // Keep its normal shared transition; repeated status/config paints with the same target are no-ops.
+  document.querySelectorAll('#page-dashboard .dashboard-mode-card .seg.has-ind').forEach(segSync);
   document.querySelectorAll('#page-dashboard [data-proxy-mode-draft]').forEach(label => {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
