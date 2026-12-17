@@ -3064,6 +3064,9 @@ function syncDashboardProxyModeButtons() {
   });
 }
 function syncDashboardRunModeSelection() {
+  // Keep the hidden dashboard's old selection as the animation origin. When the user returns,
+  // the hot-page sync (or a rebuild) can then glide from the previous item to the new one.
+  if (current !== 'page-dashboard') return;
   const mode = String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase();
   const card = document.querySelector('#page-dashboard .dashboard-mode-card');
   if (!card) return;
@@ -3076,6 +3079,7 @@ function syncDashboardRunModeSelection() {
   if (seg) segSync(seg);
 }
 window.addEventListener('mihomo-mode-changed', () => {
+  if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
@@ -3086,6 +3090,7 @@ window.addEventListener('mihomo-mode-applied', () => {
   if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
 });
 function paintDashboardProxyModeSelection() {
+  if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
   const switching = proxyModeBusy && !!proxyModeTarget;
   const selected = proxyModeLabel(state.status);
