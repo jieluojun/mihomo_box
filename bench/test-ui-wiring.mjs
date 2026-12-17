@@ -570,6 +570,9 @@ const strip = (src) => {
   ok(proxyPage.includes("const modeSelect = page.querySelector('.proxy-mode-select')") && proxyPage.includes('if (modeSelect) modeSelect.value = proxyMode();') && proxyPage.includes("window.addEventListener('mihomo-mode-changed'") && proxyPage.includes('renderProxyData(page);'), '主页或运行态切换代理模式后，同步代理页工具栏模式选择器');
   ok((sources.get('mihomo-api.js') || '').includes('export async function patchMode(mode)') && (sources.get('mihomo-api.js') || '').includes("controller.request('PATCH', '/configs', { mode })") && (sources.get('mihomo-api.js') || '').includes("controller.request('GET', '/connections'") && (sources.get('mihomo-api.js') || '').includes("controller.request('DELETE', '/connections/'"), '主页和代理页切换运行模式后都会断开旧连接，使新连接按新模式路由');
   ok((sources.get('mihomo-api.js') || '').includes("new window.Event('mihomo-mode-applied')") && (sources.get('core.js') || '').includes('if (transparentMode)') && (sources.get('core.js') || '').includes("window.dispatchEvent(new window.Event('mihomo-mode-applied'))") && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-mode-applied'") && (sources.get('app.js') || '').includes('refreshDashboardEgress(true)'), '运行模式 PATCH 与所有透明接管方式重启成功后都会强制刷新主页出口 IP');
+  ok((sources.get('app.js') || '').includes("function renderDashboardKeepingScroll(el) {\n  return renderKeepScroll(() => renderDashboard(el));\n}")
+    && (sources.get('app.js') || '').includes("PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;"),
+    '主页服务状态重绘使用保滚动包装，避免运行生命周期更新将长页面滚回顶部');
   ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
     && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();')

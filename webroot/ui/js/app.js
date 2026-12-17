@@ -798,7 +798,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
                 restartQuietUntil = Date.now() + 20000;
                 tpQuiet = true;
                 state.status.pid = '';
-                if (current === 'page-dashboard' && dEl) renderDashboard(dEl);
+                if (current === 'page-dashboard' && dEl) renderDashboardKeepingScroll(dEl);
               }
               armUpToast('✅ Tproxy 已开启');
               if (!DEMO && dEl) quickResPaint(dEl, { oldPid: tPrevPid, stillActive: () => tpBusy, reanchor: true, onReady: () => flushPendingUpToast() }).catch(() => {});
@@ -899,7 +899,7 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
             // 重启空窗）；新核确认活/权威 status 到手时由 anchorFresh / syncUpStart
             // 按 pid 变化归零一次、从 00:00 起表（锚定真实启动时刻）。
             state.status.pid = '';
-            if (current === 'page-dashboard' && dEl) renderDashboard(dEl);
+            if (current === 'page-dashboard' && dEl) renderDashboardKeepingScroll(dEl);
             armUpToast(v ? '✅ 系统 IPv6 已启用' : '✅ 系统 IPv6 已禁用');
             if (!DEMO && dEl) quickResPaint(dEl, {
               oldPid: v6PrevPid, stillActive: () => busy, reanchor: true,
@@ -2400,7 +2400,7 @@ async function quickResPaint(el, opts = {}) {
     if (typeof j.cpu_wait_ms === 'number') st.cpu_wait_ms = j.cpu_wait_ms;
     // 刚起来的内核：时长从此刻起表（anchorFresh 统一处理 cue 钉锚与防二次归零）
     anchorFresh(String(j.pid), opts.reanchor);
-    renderDashboard(el);
+    renderDashboardKeepingScroll(el);
     maybeScheduleCpuFill(st);   // CPU 占位 → 真值的补读排程（收敛逻辑同心跳入口）
     if (typeof opts.onReady === 'function') { try { opts.onReady(); } catch (e) { /* 提示失败不影响主流程 */ } }
     return;
@@ -2594,7 +2594,7 @@ function cueServiceRestartUI() {
       // 运行时长锚不动＝旧值继续连续计时（不归零、不停表，含整个重启空窗）；
       // 新核确认活时由 anchorFresh / syncUpStart 按 pid 变化归零一次、从 00:00 起表。
       // 不写 upStartPinnedUntil——钉锚会挡住 anchorFresh/syncUpStart 的起表校正。
-      if (current === 'page-dashboard' && dashEl) renderDashboard(dashEl);
+      if (current === 'page-dashboard' && dashEl) renderDashboardKeepingScroll(dashEl);
     }
     const finishCue = () => { if (cueToken === token) cueInFlight = false; };
     if (!DEMO && dashEl) {
@@ -2674,7 +2674,7 @@ async function restartDashboardService() {
 }
 
 // ================= 主页 =================
-PAGE_RENDER['page-dashboard'] = renderDashboard;
+PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;
 let dashLogTimer = null;
 let webAccessDispose = null;   // webAccessCard 上一实例的清理入口（全局监听 + 扫描定时器，dispose 里一起清）
 let dashInteractCtl = null;   // 主页全局监听注销句柄：重绘前先 abort 旧的，防逐次叠加
@@ -3231,7 +3231,7 @@ function dashboardProxyModeCard(st) {
 async function doToggleCore(v, el) {
   if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) { uiToast('操作正在进行，请稍候', 2200); return; }   // 在途再点：直接挡掉，不排队
   if (v && !state.status?.[currentCoreKey() + '_exists']) {
-    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboard(el); return;
+    uiToast('请先到「工具 → 内核」下载内核', 3000); renderDashboardKeepingScroll(el); return;
   }
   // 先给出反馈；启停命令一次往返把状态 JSON 一并带回（start-json / stop-json），
   // 不再串行补发 status —— 总开关从按下到界面翻转只剩内核真正启停的时间。
@@ -3258,7 +3258,7 @@ async function doToggleCore(v, el) {
         state.status.uptime_sec = 0;
         upStartMs = null; upPid = null;   // 停止＝本次计时结束，显示「—」
       }
-      renderDashboard(el);
+      renderDashboardKeepingScroll(el);
     }
     // 启停即时联动代理页：旧运行缓存整体作废。停止后代理组立即消失
     // （不再拿停核后的 /proxies 失败去保旧列表）；启动成功后再补一次
@@ -3301,7 +3301,7 @@ async function doToggleCore(v, el) {
     // 延迟/资源照常对齐；失败翻回也走同一条收尾。
     opTargetRunning = null;
     restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500);
-    renderDashboard(el);
+    renderDashboardKeepingScroll(el);
   }
 }
 
@@ -3888,6 +3888,13 @@ function renderDashboard(el) {
   // ------- 版本自检（装机版本一目了然，防止刷错旧包） -------
   el.append(h('div', { style: 'text-align:center;font-size:11.5px;color:var(--text-3);padding:16px 0 6px;user-select:text',
     text: `Mihomo Box${state.moduleVersion ? ' · 模块 ' + state.moduleVersion : ' · 模块版本读取中…'}` }));
+}
+
+// Dashboard status/service updates rebuild the long page in place. Preserve the document
+// scroll offset across the transient empty-content layout so lifecycle updates do not throw
+// users back to the top while they are reading the log section.
+function renderDashboardKeepingScroll(el) {
+  return renderKeepScroll(() => renderDashboard(el));
 }
 
 // ================= 工具页 =================
