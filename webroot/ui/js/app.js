@@ -3366,6 +3366,11 @@ function renderDashboard(el) {
     paintDashboardProxyModeSelection();
     return;
   }
+  const oldModeCard = el.querySelector('.dashboard-mode-card');
+  const previousDashboardModes = oldModeCard ? {
+    run: oldModeCard.querySelector('[data-run-mode].on')?.dataset.runMode || null,
+    takeover: oldModeCard.querySelector('[data-proxy-mode].on')?.dataset.proxyMode || null,
+  } : null;
   el.innerHTML = '';
   const st = state.status;
 
@@ -3681,7 +3686,33 @@ function renderDashboard(el) {
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
   // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
   // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
-  const syncSegs = () => { segSync(modeSeg); segSync(pmSeg); };
+  const syncModeSegFromPrevious = (seg, dataKey, previousValue) => {
+    const indicator = seg.querySelector(':scope > i');
+    const selected = [...seg.querySelectorAll(':scope > button')].find(button => button.classList.contains('on'));
+    const previous = previousValue == null ? null
+      : [...seg.querySelectorAll(':scope > button')].find(button => button.dataset[dataKey] === previousValue);
+    if (indicator && selected && previous && previous !== selected && previous.offsetWidth > 0) {
+      // Seed the new DOM at the old selection with transitions disabled, then let the
+      // ordinary shared segSync transition move to the new selection on the next frame.
+      const width = previous.offsetWidth;
+      const left = previous.offsetLeft;
+      indicator.style.transition = 'none';
+      indicator.style.width = width + 'px';
+      indicator.style.transform = `translateX(${left}px)`;
+      seg._segInitialized = true;
+      seg._segKey = width + '|' + left;
+      void indicator.offsetWidth;
+      requestAnimationFrame(() => {
+        if (!seg.isConnected) return;
+        indicator.style.removeProperty('transition');
+        segSync(seg);
+      });
+    } else segSync(seg);
+  };
+  const syncSegs = () => {
+    syncModeSegFromPrevious(modeSeg, 'runMode', previousDashboardModes?.run);
+    syncModeSegFromPrevious(pmSeg, 'proxyMode', previousDashboardModes?.takeover);
+  };
   requestAnimationFrame(() => requestAnimationFrame(syncSegs));
   // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
