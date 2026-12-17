@@ -811,7 +811,16 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
       h('div', { class: 'f-ctl' }, tpDiagBtn, (() => {
         let sw;
         sw = switchCtl(tpOn, async (v) => {
-          if (tpBusy || proxyModeBusy) { sw.querySelector('input').checked = !v; return; }
+          if (v) {
+            if (tpBusy || proxyModeBusy) { sw.querySelector('input').checked = false; return; }
+            // Use the exact same save -> restart-json tproxy path as the homepage pill;
+            // this avoids maintaining a second, subtly different Tproxy enable workflow.
+            const applied = await switchDashboardProxyMode('tproxy');
+            sw.querySelector('input').checked = !!applied;
+            if (applied) await refreshModState(true);
+            return;
+          }
+          if (tpBusy || proxyModeBusy) { sw.querySelector('input').checked = true; return; }
           tpBusy = true;
           proxyModeBusy = true;
           proxyModeTarget = v ? 'tproxy' : '无';
@@ -3121,30 +3130,30 @@ window.addEventListener('mihomo-service-idle', () => {
 });
 
 async function switchDashboardProxyMode(mode) {
-  if (!['tun', 'ebpf', 'tproxy'].includes(mode)) return;
+  if (!['tun', 'ebpf', 'tproxy'].includes(mode)) return false;
   // 被护栏挡下时必须说清「为什么」，绝不静默 return：入站页启用 TUN/eBPF 会留下
   // 保存/重启链，用户随后回主页点其它模式，以前只会得到一句笼统的「请稍候」，
   // 慢设备上看起来就跟没反应一样。
   const blocked = dashboardProxyModeGuardMessage();
-  if (blocked) { uiToast(blocked, 2800); return; }
+  if (blocked) { uiToast(blocked, 2800); return false; }
   let token;
   try {
     // 捕获快照会 flush 焦点里的输入框；任何一处抛异常都不能让点击静默失效。
     token = captureServiceConfigToken();
   } catch (e) {
     uiToast('代理模式切换失败：' + ((e && e.message) || e) + '；可先保存或放弃未保存的配置再试', 4600);
-    return;
+    return false;
   }
   if (token.dirty || token.pending || state.cfgError) {
-    uiToast('请先保存或放弃未保存的配置，再切换代理模式', 3800); return;
+    uiToast('请先保存或放弃未保存的配置，再切换代理模式', 3800); return false;
   }
   if (mode === 'ebpf' && state.status?.core === 'official') {
-    uiToast('官方内核不支持 eBPF，请先切换到 jieluojun 或 liuran001 内核', 3800); return;
+    uiToast('官方内核不支持 eBPF，请先切换到 jieluojun 或 liuran001 内核', 3800); return false;
   }
   if (proxyModeLabel(state.status) === mode && state.status?.running) {
-    uiToast('当前已是 ' + ({ tun: 'TUN', ebpf: 'eBPF', tproxy: 'Tproxy' }[mode]) + ' 模式', 1600); return;
+    uiToast('当前已是 ' + ({ tun: 'TUN', ebpf: 'eBPF', tproxy: 'Tproxy' }[mode]) + ' 模式', 1600); return true;
   }
-  if (DEMO) { uiToast('演示模式无法切换设备代理方式'); return; }
+  if (DEMO) { uiToast('演示模式无法切换设备代理方式'); return false; }
   proxyModeTarget = mode;
   proxyModeBusy = true;
   serviceRestartChain = true;
@@ -3161,7 +3170,7 @@ async function switchDashboardProxyMode(mode) {
       if (!setEbpfEnabled(mode === 'ebpf', { bothRoles: mode === 'ebpf' })
         || !setTunListenerEnabled(mode === 'tun')
         || set(state.cfg, 'tun.enable', mode === 'tun') === false) {
-        uiToast('代理配置未能准备，已保留草稿，请检查配置源码', 4200); return;
+        uiToast('代理配置未能准备，已保留草稿，请检查配置源码', 4200); return false;
       }
     }
     requestTransparentModeOnSave(mode);
@@ -3173,9 +3182,11 @@ async function switchDashboardProxyMode(mode) {
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
     else window.dispatchEvent(new window.Event('mihomo-mode-applied'));
+    return !!ok;
   } catch (e) {
     dropPendingUpToast();
     uiToast('代理模式切换失败：' + (e?.message || String(e)), 5000);
+    return false;
   } finally {
     proxyModeBusy = false;
     proxyModeTarget = null;
