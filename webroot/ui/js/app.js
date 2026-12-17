@@ -3346,9 +3346,9 @@ function currentCoreName(st) {
 
 function renderDashboard(el) {
   // Config edits and status polling normally rebuild the dashboard. During takeover switching
-  // that recreates the segmented control at TUN and replays its spring on every update; retain
-  // the mounted card until the operation settles and only sync its selected indicator.
-  if (proxyModeBusy && el.childElementCount) {
+  // or a service restart, rebuilding recreates both segmented controls and replays their spring
+  // on every intermediate update. Retain the mounted controls until the operation settles.
+  if ((proxyModeBusy || serviceRestartBusy || serviceRestartChain) && el.childElementCount) {
     paintDashboardProxyModeSelection();
     return;
   }
