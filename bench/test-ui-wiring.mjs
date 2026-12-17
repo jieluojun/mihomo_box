@@ -472,14 +472,7 @@ const strip = (src) => {
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
   ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
-  ok(app.includes('function openToolsCard(key)') && app.includes('toolsCardCloseFns.forEach((close, otherKey) => { if (otherKey !== key) close(); })'), '展开工具卡时关闭其它工具卡');
-  const toolsCacheReturn = app.indexOf('if (el._reloadBackupList) void el._reloadBackupList();', app.indexOf('function renderTools(el)'));
-  const toolsRegistryReset = app.indexOf('toolsCardCloseFns.clear();', app.indexOf('function renderTools(el)'));
-  ok(toolsCacheReturn >= 0 && toolsRegistryReset > toolsCacheReturn, '命中工具页缓存时保留卡片收起处理器，避免切页后单开失效');
-  for (const key of ['core', 'anchor', 'web', 'net-match']) {
-    ok(app.includes(`openToolsCard('${key}')`), `工具卡「${key}」展开时启用单开行为`);
-  }
-  ok(app.includes('toolsCardCloseFns.set(cardKey'), '配置备份/操作耗时/界面日志卡注册收起处理器');
+  ok(!app.includes('openToolsCard(') && !app.includes('toolsCardCloseFns'), '工具页卡片展开时不再自动收起其它卡片');
   ok(app.includes('animateDynamicCollapseBody'), '工具页折叠卡共用内容驱动展开动画');
   for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
     ok(app.includes(`animateDynamicCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入内容驱动展开动画`);
@@ -518,6 +511,8 @@ const strip = (src) => {
   const collapseUi = read(path.join(JS, 'collapse-ui.js'));
   ok(collapseCss.includes('.collapse-motion-height') && collapseUi.includes('body.animate([') && collapseUi.includes('height: `${targetHeight}px`') && collapseUi.includes('opacity: targetOpacity'), '全站折叠动画使用 Zashboard 同款测量高度并淡入淡出内容');
   const proxyPage = sources.get('page-proxies.js') || '';
+  ok(proxyPage.includes('const next = new Set(openGroups);') && proxyPage.includes('if (next.has(group.name)) next.delete(group.name);') && proxyPage.includes('else next.add(group.name);') && proxyPage.includes('setOpenGroups([...next]);'), '代理组卡片独立切换展开态，不自动收起其它组');
+  ok(proxyPage.includes('for (const openName of openGroups)') && !proxyPage.includes('const openName = [...openGroups][0];'), '双列代理页重建后恢复全部已展开卡片');
   ok(proxyPage.includes("rule: '规则'") && proxyPage.includes("global: '全局'") && proxyPage.includes("direct: '直连'"), '代理模式选项使用 Zashboard 对应的中文标签');
   ok(proxyPage.includes('await patchMode(nextMode)') && proxyPage.includes('state.status.mode = nextMode') && proxyPage.includes("new Event('mihomo-mode-changed')") && proxyPage.includes('refreshProxyDataSoft()'), '切换代理模式后更新运行态并刷新代理组');
   ok(proxyPage.includes('function scheduleCoreAppliedRefresh(page)') && proxyPage.includes('coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);') && proxyPage.includes('if (coreIsStopped())') && proxyPage.includes('refreshProxyDataSoft(true);') && proxyPage.includes('scheduleCoreAppliedRefresh(el);') && proxyPage.includes('let proxyLoadGeneration = 0;') && proxyPage.includes('if (loadId !== proxyLoadGeneration) return;') && proxyPage.includes('loadProxyData(el, true, !forceLatest);') && !proxyPage.includes('scheduleStartupHealthRefresh'), '内核重启/重载后按 Zashboard 的 500ms 延迟完整重载方式更新代理和提供商');
@@ -531,7 +526,7 @@ const strip = (src) => {
     && collapseCss.includes('min-height: 1.2em;')
     && collapseCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
     'IP 行在数据到达前预留尺寸，且保留原有节点 IP 字号样式');
-  ok(proxyPage.includes("const selectedName = String(currentDict?.[group.name]?.now || '')") && proxyPage.includes('if (!selectedName || !Array.isArray(selectedMeta?.all))') && proxyPage.includes('setOpenGroups([selectedName])') && proxyPage.includes('setTimeout(() => requestAnimationFrame(() => {') && proxyPage.includes('}), 300);') && proxyPage.includes('if (!target.isConnected || !openGroups.has(selectedName)) return;') && proxyPage.includes("const topNav = document.getElementById('appbar');") && proxyPage.includes('const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;') && proxyPage.includes('window.scrollBy({ top: delta, behavior: \'smooth\' })') && proxyPage.includes('双列直接把当前选中的子策略组卡片放进浮层'), '长按双列代理组弹出当前选中的子策略组卡片，单列跳转到该组原位');
+  ok(proxyPage.includes("const selectedName = String(currentDict?.[group.name]?.now || '')") && proxyPage.includes('if (!selectedName || !Array.isArray(selectedMeta?.all))') && proxyPage.includes('const nextOpenGroups = new Set(openGroups);') && proxyPage.includes('nextOpenGroups.add(selectedName);') && proxyPage.includes('setOpenGroups([...nextOpenGroups]);') && proxyPage.includes('setTimeout(() => requestAnimationFrame(() => {') && proxyPage.includes('}), 300);') && proxyPage.includes('if (!target.isConnected || !openGroups.has(selectedName)) return;') && proxyPage.includes("const topNav = document.getElementById('appbar');") && proxyPage.includes('const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;') && proxyPage.includes('window.scrollBy({ top: delta, behavior: \'smooth\' })') && proxyPage.includes('双列直接把当前选中的子策略组卡片放进浮层'), '长按双列代理组弹出当前选中的子策略组卡片，单列跳转到该组原位');
   ok(proxyPage.includes('Detach/promote it before FLIPing its ancestor back to the grid') && proxyPage.indexOf('cards.forEach(groupCardEl => {\n        if (openGroups.has(groupCardEl.dataset.proxyGroup)) moveCardToModal') < proxyPage.indexOf('if (host && groupCardEl.parentElement === host && animateDualCardReturn'), '嵌套弹出先移入新策略组，再启动旧弹层卡片回位动画，避免两张大卡片同时变换');
   ok(proxyPage.includes('const modalCardWillReturn = !!(modal && !modal.hidden') && proxyPage.includes('dualMode && isThis && modalCardWillReturn') && proxyPage.includes('resetCollapseBody(body, false);') && proxyPage.includes('groupCardEl._pendingModalExpand = true;') && proxyPage.includes('const expandIncomingCard = () =>') && proxyPage.includes('requestAnimationFrame(() => {\n          incomingCard._pendingModalExpand = false;') && proxyPage.includes('animateDualCardReturn(groupCardEl, modal, expandIncomingCard)') && proxyPage.includes('animateDynamicCollapseBody(incomingCard.querySelector(\'.proxy-node-body\'), true'), '嵌套弹层切换先完成旧卡片回位动画，再启动新策略组展开动画');
   ok(proxyPage.includes('const collapsedHeight = card.offsetHeight;')

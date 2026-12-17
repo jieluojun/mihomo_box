@@ -1862,10 +1862,11 @@ function renderProxyData(el) {
   // 双排布局：重建后仍处于展开态的组进浮层（数据刷新 / 刚勾上双排等场景），
   // 保证「紧凑两列 + 浮层展开」的形态不被重建打回原形。
   if (dualCols && openGroups.size) {
-    const openName = [...openGroups][0];
-    const opened = [...body.querySelectorAll('.proxy-group-card')]
-      .find(c2 => c2.dataset.proxyGroup === openName);
-    if (opened) {
+    const cardsByName = new Map([...body.querySelectorAll('.proxy-group-card')]
+      .map(cardEl => [cardEl.dataset.proxyGroup, cardEl]));
+    for (const openName of openGroups) {
+      const opened = cardsByName.get(openName);
+      if (!opened) continue;
       if (opened._mountNodes) opened._mountNodes(false);
       moveCardToModal(opened, el);
     }
@@ -2009,8 +2010,7 @@ export async function renderConnectionProxyGroupCards(chainNames) {
 function groupCard(group, dict, pIndex) {
   const isOpen = openGroups.has(group.name);
   const current = group.now || '';
-  // 展开/收起的唯一实现：右上角按钮与「点组头/卡片」共用，避免两套逻辑漂移。
-  // 手风琴式：同时只展开一组（openGroups 始终至多一个组名）。
+  // 展开/收起的唯一实现：右上角按钮与「点组头/卡片」共用，组卡独立保留展开态。
   const applyOpenGroups = () => {
     const page = document.getElementById('page-proxies');
     if (!page) return;
@@ -2119,7 +2119,10 @@ function groupCard(group, dict, pIndex) {
     }
   };
   const toggleGroupOpen = () => {
-    setOpenGroups(openGroups.has(group.name) ? [] : [group.name]);
+    const next = new Set(openGroups);
+    if (next.has(group.name)) next.delete(group.name);
+    else next.add(group.name);
+    setOpenGroups([...next]);
     applyOpenGroups();
   };
   // 延迟胶囊本身就是测速入口（zashboard 同款）：展开、收起都能点，测的是
@@ -2251,7 +2254,9 @@ function groupCard(group, dict, pIndex) {
       .find(cardEl => cardEl.dataset.proxyGroup === selectedName);
     if (!target) return;
     // 双列直接把当前选中的子策略组卡片放进浮层；单列则展开并滚动到该组原位。
-    setOpenGroups([selectedName]);
+    const nextOpenGroups = new Set(openGroups);
+    nextOpenGroups.add(selectedName);
+    setOpenGroups([...nextOpenGroups]);
     applyOpenGroups();
     if (!dualMode) {
       // 先前展开组的收起动画会改变目标卡片的文档位置；等 260ms 高度动画结束后再测量，
