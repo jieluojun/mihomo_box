@@ -2014,6 +2014,10 @@ function groupCard(group, dict, pIndex) {
     if (!page) return;
     const groupsBody = page.querySelector('.proxy-groups');
     const dualMode = !!(groupsBody && groupsBody.classList.contains('dual'));
+    const modal = dualMode ? page.querySelector(':scope > .proxy-modal') : null;
+    const modalCardWillReturn = !!(modal && !modal.hidden
+      && [...modal.querySelectorAll('.proxy-modal-body .proxy-group-card')]
+        .some(cardEl => !openGroups.has(cardEl.dataset.proxyGroup)));
     page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
       const isThis = openGroups.has(groupCardEl.dataset.proxyGroup);
       const body = groupCardEl.querySelector('.proxy-node-body');
@@ -2023,7 +2027,13 @@ function groupCard(group, dict, pIndex) {
         } else if (dualMode && !isThis) {
           forceHideProxyNodeBody(body);
         } else {
-          if (dualMode) {
+          if (dualMode && isThis && modalCardWillReturn) {
+            // Nested long-press replaces the modal card. Do not run the incoming
+            // group's expand/collapse-grid animation while the previous card is
+            // FLIPing back; mount/open the incoming body in its final state instead.
+            resetCollapseBody(body, true);
+            if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+          } else if (dualMode) {
             animateDynamicCollapseBody(body, isThis, () => {
               if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
             });
