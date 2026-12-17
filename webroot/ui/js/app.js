@@ -3286,7 +3286,7 @@ async function doToggleCore(v, el) {
     if (!failed && v) refreshProxyDataSoft(true);
     // 启停会改变浏览器直连所经过的出口路由。成功后标记待刷新；让 finally 中
     // 的主页重绘按统一出口 IP 卡片逻辑延迟 500ms 探测，避开启停切换中的短暂窗口。
-    if (!failed && !!state.status?.running === !!v) {
+    if (!failed) {
       egressNeedsRefresh = true;
       egressRequestGeneration++; // 丢弃启停前尚未完成的出口探测
     }
