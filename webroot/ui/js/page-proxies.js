@@ -2669,6 +2669,10 @@ function invalidateProviderServerAddresses() {
 async function loadProviderServerAddresses(force = false) {
   if (providerServerLoadPromise) return providerServerLoadPromise;
   if (providerServerLoaded && !force) return;
+  // Do not cache an empty provider-address map before the dashboard has hydrated
+  // the YAML model. A proxy page opened during boot can render first; if we mark
+  // that early empty read as loaded, persisted "show IP" stays blank for the session.
+  if (!String(state.raw || '').trim()) return;
   const generation = providerServerGeneration;
   const loading = (async () => {
     const next = new Map();
