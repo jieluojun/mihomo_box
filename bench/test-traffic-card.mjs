@@ -269,8 +269,10 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(!/text: '运营商'/.test(src), '卡片应去掉「运营商」字段标签，只显示运营商名称');
   ok(/rf\.classList\.add\('spin'\)/.test(src) && /rf\.disabled = false; rf\.classList\.remove\('spin'\)/.test(src),
     '刷新请求期间应启动旋转并在结束时清除状态');
-  ok(/const ok = await refreshDashboardEgress\(true\)/.test(src),
-    '手动刷新按钮强制重新查询国内与国外出口');
+  ok(/const ok = await refreshDashboardEgress\(true\)/.test(src)
+    && /lastEgress\?\.\[key\]\?\.error/.test(src)
+    && /uiLog\('warn', '出口 IP 查询失败'/.test(src),
+    '手动刷新强制查询出口并在失败时记录国内/国外接口错误原因');
   ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
   ok(src.includes('readOne(\'domestic\'') && src.includes('readOne(\'foreign\'')
     && src.includes('if (onResult) onResult(key, result)')

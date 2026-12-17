@@ -3555,7 +3555,12 @@ function renderDashboard(el) {
       rf.disabled = true; rf.classList.add('spin');
       try {
         const ok = await refreshDashboardEgress(true);
-        uiToast(ok ? '出口 IP 已刷新' : '获取出口 IP 失败', ok ? 1800 : 3000);
+        const errors = ['domestic', 'foreign']
+          .filter(key => lastEgress?.[key]?.error)
+          .map(key => `${key === 'domestic' ? '国内' : '国外'}：${lastEgress[key].error}`)
+          .join('；');
+        if (!ok) uiLog('warn', '出口 IP 查询失败', { domestic: lastEgress?.domestic?.error, foreign: lastEgress?.foreign?.error });
+        uiToast(ok ? '出口 IP 已刷新' : `获取出口 IP 失败${errors ? '：' + errors : ''}`, ok ? 1800 : 5000);
       } finally {
         rf.disabled = false; rf.classList.remove('spin');
         if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
