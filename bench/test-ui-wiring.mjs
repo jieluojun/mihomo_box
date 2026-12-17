@@ -472,6 +472,14 @@ const strip = (src) => {
   ok(app.includes("height:220px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-all;box-sizing:border-box"), '界面日志预留固定视口避免首次数据回填撑高卡片');
   ok(!app.includes("text: '读取耗时'"), '移除读取耗时按钮');
   ok(!app.includes("text: '查看日志'"), '移除查看日志按钮');
+  ok(app.includes('function openToolsCard(key)') && app.includes('toolsCardCloseFns.forEach((close, otherKey) => { if (otherKey !== key) close(); })'), '展开工具卡时关闭其它工具卡');
+  const toolsCacheReturn = app.indexOf('if (el._reloadBackupList) void el._reloadBackupList();', app.indexOf('function renderTools(el)'));
+  const toolsRegistryReset = app.indexOf('toolsCardCloseFns.clear();', app.indexOf('function renderTools(el)'));
+  ok(toolsCacheReturn >= 0 && toolsRegistryReset > toolsCacheReturn, '命中工具页缓存时保留卡片收起处理器，避免切页后单开失效');
+  for (const key of ['core', 'anchor', 'web', 'net-match']) {
+    ok(app.includes(`openToolsCard('${key}')`), `工具卡「${key}」展开时启用单开行为`);
+  }
+  ok(app.includes('toolsCardCloseFns.set(cardKey'), '配置备份/操作耗时/界面日志卡注册收起处理器');
   ok(app.includes('animateDynamicCollapseBody'), '工具页折叠卡共用内容驱动展开动画');
   for (const body of ['body, toolsCoreOpen', 'anchorBody, true', 'webBody, toolsWebOpen', 'body, toolsNetMatchOpen']) {
     ok(app.includes(`animateDynamicCollapseBody(${body}`), `折叠卡「${body.split(',')[0]}」接入内容驱动展开动画`);
