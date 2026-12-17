@@ -2642,11 +2642,11 @@ async function restartDashboardService() {
     await waitForConfigTestPaint();
     const restarted = await restartService();
     acknowledged = true;
+    requestDashboardEgressRefresh();
     emitCoreConfigApplied();
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
     if (state.status?.running) {
-      requestDashboardEgressRefresh();
       // 与总开关启动流程同款收尾：新核确认活后给代理页补一次软刷新。
       // ACK 时点的那次重拉若已在控制器空窗里重试到放弃，这里就地再拉一轮，
       // 节点立刻上屏，不用切页再切回来。
@@ -3274,10 +3274,13 @@ async function doToggleCore(v, el) {
     const ack = parseJsonLoose(r && r.stdout);
     if (v) applyServiceConfigSnapshot(ack, configToken);
     uiLog('debug', '服务操作耗时', { action: v ? 'start' : 'stop', roundtrip_ms: Math.round(performance.now() - actionStarted), backend_ms: ack?.action_elapsed_ms });
+    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
+    // Command ACK is the operation's success boundary. Trigger the shared egress refresh
+    // before status polling, which may fail or lag independently of the completed action.
+    if (!failed) requestDashboardEgressRefresh();
     await refreshStatus(false, false, r);
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
-    const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
     if (!failed && !!state.status?.running === !!v) {
       toastDoneFallback(v ? '已开启，内核运行中' : '已关闭，内核已停止', 2200);
     }
@@ -3285,8 +3288,6 @@ async function doToggleCore(v, el) {
     // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
     if (!failed && v) refreshProxyDataSoft(true);
-    // 与成功切换运行模式共用同一条出口路由变更刷新流程。
-    if (!failed) requestDashboardEgressRefresh();
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
     // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让

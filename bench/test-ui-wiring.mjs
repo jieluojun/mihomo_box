@@ -575,8 +575,8 @@ const strip = (src) => {
     '主页服务状态重绘使用保滚动包装，避免运行生命周期更新将长页面滚回顶部');
   ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
-    && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();')
-    && (sources.get('app.js') || '').includes('if (state.status?.running) {\n      requestDashboardEgressRefresh();')
+    && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();\n    await refreshStatus(false, false, r);')
+    && (sources.get('app.js') || '').includes('const restarted = await restartService();\n    acknowledged = true;\n    requestDashboardEgressRefresh();')
     && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh)"),
     '运行模式/接管方式、服务启停与重启成功后共用出口 IP 刷新函数');
   ok(proxyPage.includes("await patchMode(nextMode)") && proxyPage.includes('if (state.status) state.status.mode = nextMode;') && !proxyPage.includes('state.cfg.mode = nextMode'), '代理页模式切换仅修改运行态，不写入持久化配置模型');
