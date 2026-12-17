@@ -2080,10 +2080,16 @@ function groupCard(group, dict, pIndex) {
         ? cards.find(cardEl => openGroups.has(cardEl.dataset.proxyGroup)) : null;
       const expandIncomingCard = () => {
         if (!incomingCard?._pendingModalExpand) return;
-        incomingCard._pendingModalExpand = false;
-        if (!incomingCard.isConnected || !openGroups.has(incomingCard.dataset.proxyGroup)) return;
-        animateDynamicCollapseBody(incomingCard.querySelector('.proxy-node-body'), true, () => {
-          if (incomingCard._mountNodes) incomingCard._mountNodes(false);
+        // Let the old card's final styles and the new card's collapsed state paint
+        // for one frame before starting the height/grid transition. Starting both
+        // mutations in the FLIP finish task can be coalesced into one style update,
+        // which makes the incoming expansion appear instant instead of animated.
+        requestAnimationFrame(() => {
+          incomingCard._pendingModalExpand = false;
+          if (!incomingCard.isConnected || !openGroups.has(incomingCard.dataset.proxyGroup)) return;
+          animateDynamicCollapseBody(incomingCard.querySelector('.proxy-node-body'), true, () => {
+            if (incomingCard._mountNodes) incomingCard._mountNodes(false);
+          });
         });
       };
       // In a nested long-press, the next group lives inside the currently modalized
