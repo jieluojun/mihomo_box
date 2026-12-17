@@ -1057,6 +1057,12 @@ async function fetchEgressJson(url, timeoutMs = 10000) {
 
 // 国内 / 国外出口均在浏览器直连检测接口：与 Zashboard 网络信息页一致，
 // 避免国外出口再经设备命令桥和多级探测回退，减少首屏等待。
+async function readDomesticEgress() {
+  const j = await fetchEgressJson('https://myip.ipip.net/json');
+  if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
+  const location = (j.data.location || []).filter(Boolean);
+  return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
+}
 async function readForeignEgress() {
   const j = await fetchEgressJson('https://api.ip.sb/geoip');
   if (!j || typeof j.ip !== 'string' || !j.ip.trim()) throw new Error('ip.sb 数据无效');
@@ -1067,7 +1073,7 @@ async function readEgressPair(onResult) {
   if (DEMO) return null;
   const readOne = async (key, request) => {
     let result;
-    try { result = await request; }
+    try { result = await request(); }
     catch (e) { result = { error: String(e?.message || e) }; }
     // Publish each country as soon as its own endpoint responds. Do not make a
     // fast domestic response wait for a slow foreign geo-IP endpoint (or vice versa).
@@ -1075,12 +1081,8 @@ async function readEgressPair(onResult) {
     return result;
   };
   const [domestic, foreign] = await Promise.all([
-    readOne('domestic', fetchEgressJson('https://myip.ipip.net/json').then(j => {
-      if (j.ret !== 'ok' || !j.data?.ip) throw new Error('ipip.net 数据无效');
-      const location = (j.data.location || []).filter(Boolean);
-      return { ip: String(j.data.ip), region: location.slice(0, -1).join(' '), isp: location.at(-1) || '' };
-    })),
-    readOne('foreign', readForeignEgress()),
+    readOne('domestic', readDomesticEgress),
+    readOne('foreign', readForeignEgress),
   ]);
   return { domestic, foreign };
 }
@@ -1121,46 +1123,51 @@ async function refreshDashboardEgress(force = false) {
   return !!(pair.domestic?.ip || pair.foreign?.ip);
 }
 
-async function pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, deadline) {
-  const keys = ['domestic', 'foreign'];
-  const candidates = {};
-  const repeats = {};
-  const stable = {};
+async function pollOneDashboardEgressUntilStable(key, readSource, previousInfo, routeToken, requestGeneration, deadline) {
+  let candidateIp = '';
+  let candidateCount = 0;
   let latest = null;
+  let latestNew = null;
   while (Date.now() < deadline) {
-    const remaining = deadline - Date.now();
-    let timeoutId;
-    const pair = await Promise.race([
-      readEgressPair(),
-      new Promise(resolve => { timeoutId = setTimeout(() => resolve(null), remaining); }),
-    ]);
-    clearTimeout(timeoutId);
-    if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return;
-    if (!pair) break;
-    latest = pair;
-    for (const key of keys) {
-      const ip = pair[key]?.ip;
-      if (!ip) {
-        candidates[key] = '';
-        repeats[key] = 0;
-        delete stable[key];
-        continue;
+    try { latest = await readSource(); }
+    catch (e) { latest = { error: String(e?.message || e) }; }
+    if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return null;
+    const oldIp = previousInfo?.ip || '';
+    if (latest?.ip) {
+      const isNew = !oldIp || latest.ip !== oldIp;
+      if (isNew) {
+        latestNew = latest;
+        candidateCount = candidateIp === latest.ip ? candidateCount + 1 : 1;
+        candidateIp = latest.ip;
+        // Publish each endpoint independently as soon as it reports a changed IP;
+        // don't make the domestic result wait for a slower foreign endpoint.
+        lastEgress = { ...(lastEgress || {}), [key]: latest };
+        paintDashboardEgress(lastEgress);
+        if (candidateCount >= 2) return latest;
+      } else {
+        candidateIp = '';
+        candidateCount = 0;
       }
-      repeats[key] = candidates[key] === ip ? (repeats[key] || 0) + 1 : 1;
-      candidates[key] = ip;
-      const oldIp = previousEgress?.[key]?.ip || '';
-      if (repeats[key] >= 2 && (!oldIp || ip !== oldIp)) stable[key] = pair[key];
-      else if (stable[key]?.ip !== ip) delete stable[key];
+    } else {
+      candidateIp = '';
+      candidateCount = 0;
     }
-    if (keys.every(key => stable[key]?.ip)) break;
     const wait = Math.min(1000, deadline - Date.now());
     if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
   }
+  if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return null;
+  // On timeout, show the latest successful value if available; otherwise paint the
+  // endpoint failure as an em dash instead of leaving the row in a loading state.
+  return latestNew || latest || { error: '出口查询超时' };
+}
+
+async function pollDashboardEgressUntilStable(routeToken, requestGeneration, previousEgress, deadline) {
+  const [domestic, foreign] = await Promise.all([
+    pollOneDashboardEgressUntilStable('domestic', readDomesticEgress, previousEgress?.domestic, routeToken, requestGeneration, deadline),
+    pollOneDashboardEgressUntilStable('foreign', readForeignEgress, previousEgress?.foreign, routeToken, requestGeneration, deadline),
+  ]);
   if (routeToken !== egressRouteRefreshToken || requestGeneration !== egressRequestGeneration) return;
-  lastEgress = Object.fromEntries(keys.map(key => [
-    key,
-    stable[key] || latest?.[key] || { error: '出口查询超时' },
-  ]));
+  lastEgress = { ...(lastEgress || {}), domestic, foreign };
   paintDashboardEgress(lastEgress);
 }
 
