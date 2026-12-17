@@ -6376,6 +6376,20 @@ async function boot() {
   }
   // 不调用 fullScreen/enableEdgeToEdge —— 保留系统状态栏与导航栏，非全屏体验更自然
 
+  // Start the proxy page's shell and controller reads alongside the dashboard's
+  // boot-data request. When users jump to the dual-column proxy view immediately,
+  // its initial data/card tree is already warming instead of beginning on tap.
+  if (!DEMO && current === 'page-dashboard') {
+    const proxyPage = document.getElementById('page-proxies');
+    if (proxyPage && PAGE_RENDER['page-proxies'] && !proxyPage._proxyMounted) {
+      try {
+        PAGE_RENDER['page-proxies'](proxyPage);
+        landedRev['page-proxies'] = uiRev();
+        landedAt['page-proxies'] = Date.now();
+      } catch (e) { console.warn('proxy page parallel prewarm failed', e); }
+    }
+  }
+
   // 单次高效聚合拉取 boot-data（聚合状态、配置、版本、日志，省去 4 次连续或并发 bridge/CGI 往返）
   if (DEMO) {
     state.status = { running: 0, pid: '', core: 'liuran001', mode: 'rule', autostart: 'true', controller: '127.0.0.1:9090', config_exists: 1, liuran001_exists: 0, jieluojun_exists: 0, official_exists: 0, liuran001_ver: '', jieluojun_ver: '', official_ver: '', current_ver: '', uptime: '' };
@@ -6425,6 +6439,15 @@ async function boot() {
       const configP = loadConfig();
       await Promise.all([statusP, configP, versionP]);
     }
+  }
+
+  // Config/status hydration during boot can advance uiRev after the parallel proxy
+  // prewarm started. Adopt the final boot revision so first navigation reuses it
+  // instead of restarting the same proxy requests.
+  const prewarmedProxyPage = document.getElementById('page-proxies');
+  if (prewarmedProxyPage?._proxyMounted) {
+    landedRev['page-proxies'] = uiRev();
+    landedAt['page-proxies'] = Date.now();
   }
 
   // Probe direct controller access once; failure retains the existing bridge path.
