@@ -3284,6 +3284,15 @@ async function doToggleCore(v, el) {
     // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
     if (!failed && v) refreshProxyDataSoft(true);
+    // 启停会改变浏览器直连所经过的出口路由；等服务动作与状态回读完成后再探测，
+    // 避免请求落在启动/停止切换中的短暂窗口。未挂载主页卡片时保留待刷新标记。
+    if (!failed && !!state.status?.running === !!v) {
+      egressNeedsRefresh = true;
+      egressRequestGeneration++;
+      setTimeout(() => {
+        if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+      }, 1200);
+    }
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
     // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
@@ -3556,7 +3565,7 @@ function renderDashboard(el) {
       h('div', { class: 'egress-actions' }, hideIpBtn, rf)));
     syncEgressHideButton();
     exitIpCard.querySelectorAll('.egress-detail').forEach(observeMarqueeText);
-    if (running && !DEMO) setTimeout(() => {
+    if (egressNeedsRefresh && !DEMO) setTimeout(() => {
       if (exitIpCard.isConnected) void refreshDashboardEgress();
     }, 500);
   }
