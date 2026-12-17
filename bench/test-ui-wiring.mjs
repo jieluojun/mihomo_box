@@ -418,6 +418,8 @@ const strip = (src) => {
     && (sources.get('page-proxies.js') || '').includes('invalidateProviderServerAddresses();')
     && (sources.get('page-proxies.js') || '').includes('generation !== providerServerGeneration'),
     '重载内核时废弃旧订阅地址缓存，并阻止旧异步读取覆盖新映射');
+  ok((sources.get('page-proxies.js') || '').includes("if (!String(state.raw || '').trim()) return;"),
+    '内核配置尚未加载时不缓存空的订阅节点地址映射');
   const proxyPageForIp = sources.get('page-proxies.js') || '';
   ok(proxyPageForIp.includes('function refreshNodeServerAddressDisplay(root)')
     && proxyPageForIp.includes('refreshNodeServerAddressDisplay(el)')
