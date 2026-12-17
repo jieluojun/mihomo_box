@@ -1985,17 +1985,9 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
   position: fixed; inset: 0; z-index: 300;
   display: flex; align-items: center; justify-content: center;
   padding: 0 20px;
-  /* Keep the animation on the backdrop only: fading this full-screen parent also
-     composites every proxy node in the card, which drops frames on large groups. */
-  background: transparent;
-}
-.proxy-modal::before {
-  content: ''; position: absolute; inset: 0; z-index: 0;
   background: rgba(0, 0, 0, .45);
-  animation: proxy-modal-fade .18s ease-out both;
-  pointer-events: none;
+  animation: proxy-modal-fade .18s ease-out;
 }
-.proxy-modal-body { position: relative; z-index: 1; }
 .proxy-modal[hidden] { display: none; }
 .proxy-modal-body {
   width: 100%; max-height: min(78dvh, 680px);

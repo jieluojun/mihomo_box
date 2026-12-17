@@ -2063,9 +2063,16 @@ function groupCard(group, dict, pIndex) {
       const modal = page.querySelector(':scope > .proxy-modal');
       const host = modal && modal.querySelector('.proxy-modal-body');
       let returning = false;
-      page.querySelectorAll('.proxy-group-card').forEach(groupCardEl => {
+      const cards = [...page.querySelectorAll('.proxy-group-card')];
+      // In a nested long-press, the next group lives inside the currently modalized
+      // card. Detach/promote it before FLIPing its ancestor back to the grid; otherwise
+      // both animations transform the same large node subtree during the same frames.
+      cards.forEach(groupCardEl => {
         if (openGroups.has(groupCardEl.dataset.proxyGroup)) moveCardToModal(groupCardEl, page);
-        else if (groupCardEl._dualMarker && groupCardEl._dualMarker.isConnected) {
+      });
+      cards.forEach(groupCardEl => {
+        if (openGroups.has(groupCardEl.dataset.proxyGroup)) return;
+        if (groupCardEl._dualMarker && groupCardEl._dualMarker.isConnected) {
           if (host && groupCardEl.parentElement === host && animateDualCardReturn(groupCardEl, modal)) returning = true;
           else {
             groupCardEl._dualMarker.replaceWith(groupCardEl);
