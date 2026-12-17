@@ -3096,11 +3096,19 @@ window.addEventListener('mihomo-mode-changed', () => {
 });
 function requestDashboardEgressRefresh() {
   // Every caller invokes this only after its route/service operation is confirmed.
-  // Invalidate older probes and force the same browser-direct lookup for each operation;
-  // retain the last result while loading, then replace a failed source with an em dash.
+  // Invalidate older probes, immediately show the new lookup state, and use the same
+  // browser-direct request for every operation. Failed sources settle to an em dash.
   egressNeedsRefresh = true;
   egressRequestGeneration++;
-  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+  lastEgress = null;
+  const card = document.querySelector('#page-dashboard .egress-ip-card');
+  card?.querySelectorAll('.egress-detail').forEach(detail => {
+    const text = detail.querySelector('.marquee-text');
+    if (text) text.textContent = '正在获取…';
+    detail.classList.add('pending');
+    observeMarqueeText(detail);
+  });
+  if (card) void refreshDashboardEgress(true);
 }
 window.addEventListener('mihomo-mode-applied', requestDashboardEgressRefresh);
 function paintDashboardProxyModeSelection() {

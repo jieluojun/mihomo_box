@@ -574,6 +574,8 @@ const strip = (src) => {
     && (sources.get('app.js') || '').includes("PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;"),
     '主页服务状态重绘使用保滚动包装，避免运行生命周期更新将长页面滚回顶部');
   ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
+    && (sources.get('app.js') || '').includes("lastEgress = null;\n  const card = document.querySelector('#page-dashboard .egress-ip-card');")
+    && (sources.get('app.js') || '').includes("text.textContent = '正在获取…';")
     && (sources.get('app.js') || '').includes('async function fetchEgressJson(url, timeoutMs = 10000)')
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
     && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();\n    await refreshStatus(false, false, r);')
