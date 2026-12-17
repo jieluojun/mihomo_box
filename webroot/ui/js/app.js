@@ -1097,7 +1097,7 @@ window.addEventListener('mihomo-proxy-node-changed', () => {
   egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
 });
 
-async function fetchEgressJson(url, timeoutMs = 5000) {
+async function fetchEgressJson(url, timeoutMs = 12000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
