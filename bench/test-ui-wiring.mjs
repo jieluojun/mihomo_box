@@ -573,7 +573,8 @@ const strip = (src) => {
   ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
     && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();')
-    && (sources.get('app.js') || '').includes('if (state.status?.running) {\n      requestDashboardEgressRefresh();'),
+    && (sources.get('app.js') || '').includes('if (state.status?.running) {\n      requestDashboardEgressRefresh();')
+    && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh)"),
     '运行模式/接管方式、服务启停与重启成功后共用出口 IP 刷新函数');
   ok(proxyPage.includes("await patchMode(nextMode)") && proxyPage.includes('if (state.status) state.status.mode = nextMode;') && !proxyPage.includes('state.cfg.mode = nextMode'), '代理页模式切换仅修改运行态，不写入持久化配置模型');
   ok(proxyPage.includes('function openProxyActionSheet(title, ...children)') && proxyPage.includes("sheet?.classList.add('proxy-action-overlay')") && proxyPage.includes("mask?.classList.add('proxy-action-overlay')") && collapseCss.includes('.sheet-mask.proxy-action-overlay { z-index:310; }') && collapseCss.includes('.sheet.proxy-action-overlay { z-index:311; }') && collapseCss.includes('.sel-pop-mask { z-index:320; }') && proxyPage.includes("const close = openProxyActionSheet('', h('div', { class: 'proxy-speed-panel' }") && proxyPage.includes("const heading = h('div', { class: 'proxy-speed-heading' }, h('h3', { text: '网速测试' }))") && proxyPage.includes("selectCtl([['Mbps', 'Mbps'], ['MB/s', 'MB/s']]") && !proxyPage.includes("h('select', { class: 'proxy-speed-select'"), '长按弹窗沿用原底部样式并提升到策略组浮层上层，网速标题与设置按钮同行且选择器跟随模块主题');

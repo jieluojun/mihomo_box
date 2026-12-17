@@ -1042,10 +1042,7 @@ function syncEgressHideButton() {
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
 }
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
-window.addEventListener('mihomo-proxy-node-changed', () => {
-  egressNeedsRefresh = true;
-  egressRequestGeneration++; // 丢弃切换前尚未完成的出口探测
-});
+window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh);
 
 async function fetchEgressJson(url, timeoutMs = 12000) {
   const controller = new AbortController();
