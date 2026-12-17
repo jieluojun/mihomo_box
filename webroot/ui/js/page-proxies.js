@@ -1267,7 +1267,7 @@ function moveCardToModal(card, pageEl) {
 
 // 双列模式收起时，按 zashboard PanelReveal 思路将浮层卡片 FLIP 回原位占位框，
 // 背景暗层同步淡出；动画结束后才把真实卡片放回列中并解锁页面滚动。
-function animateDualCardReturn(card, modal) {
+function animateDualCardReturn(card, modal, afterFinish) {
   const marker = card && card._dualMarker;
   if (!card || !modal || !marker?.isConnected) return false;
   const reduce = card.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -1275,8 +1275,9 @@ function animateDualCardReturn(card, modal) {
     forceHideProxyNodeBody(card.querySelector('.proxy-node-body'));
     marker.replaceWith(card); card._dualMarker = null;
     refreshCardNowMarquee(card);
-    modal.hidden = true;
+    modal.hidden = !modal.querySelector('.proxy-modal-body .proxy-group-card');
     syncProxyModalLock(modal);
+    afterFinish?.();
     return true;
   }
   const from = card.getBoundingClientRect(), to = marker.getBoundingClientRect();
@@ -1306,6 +1307,7 @@ function animateDualCardReturn(card, modal) {
     // Only hide the overlay once the host is actually empty.
     modal.hidden = !modal.querySelector('.proxy-modal-body .proxy-group-card');
     syncProxyModalLock(modal);
+    afterFinish?.();
   };
   try {
     cardAnim = card.animate([
@@ -2028,11 +2030,11 @@ function groupCard(group, dict, pIndex) {
           forceHideProxyNodeBody(body);
         } else {
           if (dualMode && isThis && modalCardWillReturn) {
-            // Nested long-press replaces the modal card. Do not run the incoming
-            // group's expand/collapse-grid animation while the previous card is
-            // FLIPing back; mount/open the incoming body in its final state instead.
-            resetCollapseBody(body, true);
-            if (groupCardEl._mountNodes) groupCardEl._mountNodes(false);
+            // Nested long-press replaces the modal card. Keep the incoming group
+            // collapsed until the previous modal card has finished its return FLIP;
+            // the expansion animation is started from that return's finish callback.
+            resetCollapseBody(body, false);
+            groupCardEl._pendingModalExpand = true;
           } else if (dualMode) {
             animateDynamicCollapseBody(body, isThis, () => {
               if (isThis && groupCardEl._mountNodes) groupCardEl._mountNodes(false);
@@ -2074,6 +2076,16 @@ function groupCard(group, dict, pIndex) {
       const host = modal && modal.querySelector('.proxy-modal-body');
       let returning = false;
       const cards = [...page.querySelectorAll('.proxy-group-card')];
+      const incomingCard = modalCardWillReturn
+        ? cards.find(cardEl => openGroups.has(cardEl.dataset.proxyGroup)) : null;
+      const expandIncomingCard = () => {
+        if (!incomingCard?._pendingModalExpand) return;
+        incomingCard._pendingModalExpand = false;
+        if (!incomingCard.isConnected || !openGroups.has(incomingCard.dataset.proxyGroup)) return;
+        animateDynamicCollapseBody(incomingCard.querySelector('.proxy-node-body'), true, () => {
+          if (incomingCard._mountNodes) incomingCard._mountNodes(false);
+        });
+      };
       // In a nested long-press, the next group lives inside the currently modalized
       // card. Detach/promote it before FLIPing its ancestor back to the grid; otherwise
       // both animations transform the same large node subtree during the same frames.
@@ -2083,7 +2095,7 @@ function groupCard(group, dict, pIndex) {
       cards.forEach(groupCardEl => {
         if (openGroups.has(groupCardEl.dataset.proxyGroup)) return;
         if (groupCardEl._dualMarker && groupCardEl._dualMarker.isConnected) {
-          if (host && groupCardEl.parentElement === host && animateDualCardReturn(groupCardEl, modal)) returning = true;
+          if (host && groupCardEl.parentElement === host && animateDualCardReturn(groupCardEl, modal, expandIncomingCard)) returning = true;
           else {
             groupCardEl._dualMarker.replaceWith(groupCardEl);
             groupCardEl._dualMarker = null;
@@ -2091,8 +2103,11 @@ function groupCard(group, dict, pIndex) {
           }
         }
       });
-      if (!returning && modal && host && !host.querySelector('.proxy-group-card')) modal.hidden = true;
-      if (!returning) syncProxyModalLock(modal);
+      if (!returning) {
+        expandIncomingCard();
+        if (modal && host && !host.querySelector('.proxy-group-card')) modal.hidden = true;
+        syncProxyModalLock(modal);
+      }
     } else {
       dismissProxyModalCards();
     }
