@@ -269,8 +269,12 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
   ok(!/text: '运营商'/.test(src), '卡片应去掉「运营商」字段标签，只显示运营商名称');
   ok(/rf\.classList\.add\('spin'\)/.test(src) && /finally \{ rf\.disabled = false; rf\.classList\.remove\('spin'\); \}/.test(src),
     '刷新请求期间应启动旋转并在结束时清除状态');
-  ok(/egressNeedsRefresh = true/.test(src) && /\(!force && !egressNeedsRefresh\)/.test(src),
-    '普通页面切换不重复探测出口，只在首次或节点切换时更新');
+  ok(!/egressNeedsRefresh/.test(src)
+    && !/window\.addEventListener\('mihomo-mode-applied'/.test(src)
+    && !/window\.addEventListener\('mihomo-proxy-node-changed', \(\)/.test(src)
+    && !/refreshDashboardEgress\(\);/.test(src)
+    && /const ok = await refreshDashboardEgress\(true\)/.test(src),
+    '移除自动出口刷新触发，仅保留手动刷新按钮');
   ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
   ok(src.includes('readOne(\'domestic\'') && src.includes('readOne(\'foreign\'')
     && src.includes('if (onResult) onResult(key, result)')
