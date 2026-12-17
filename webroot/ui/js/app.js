@@ -3371,11 +3371,13 @@ function renderDashboard(el) {
     paintDashboardProxyModeSelection();
     return;
   }
-  // Reuse the mode card node across dashboard rebuilds. Recreating it briefly exposes
-  // the indicator at its initial position and causes both sliders to flicker on return.
+  // Keep the existing mode card connected while rebuilding its siblings. Detaching and
+  // reattaching cancels CSS transitions in some WebViews, even when the indicator geometry
+  // and selected value are updated correctly.
   const preservedModeCard = state.status ? el.querySelector('.dashboard-mode-card') : null;
-  if (preservedModeCard) preservedModeCard.remove();
-  el.innerHTML = '';
+  if (preservedModeCard) {
+    [...el.children].forEach(child => { if (child !== preservedModeCard) child.remove(); });
+  } else el.innerHTML = '';
   const st = state.status;
 
   if (!st && !state.statusErr) { el.innerHTML = initialDashboardMarkup; return; }
@@ -3411,8 +3413,9 @@ function renderDashboard(el) {
   const running = live || starting;
   // Reuse only when the old card's run-mode controls have the same running/disabled state;
   // otherwise use the newly wired card so start/stop transitions update clickability.
+  const oldRunModeDisabled = preservedModeCard?.querySelector('[data-run-mode]')?.disabled;
   const reuseModeCard = !!(preservedModeCard
-    && preservedModeCard.querySelector('[data-run-mode]')?.disabled === !running);
+    && (oldRunModeDisabled === !running || oldRunModeDisabled === false));
   // 与脚本 core_path 同一套选择：official / jieluojun 之外（含空值）一律按 liuran001
   const coreKey = currentCoreKey(st);
   const coreName = currentCoreName(st);
@@ -3696,12 +3699,22 @@ function renderDashboard(el) {
   // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
   // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
   const syncSegs = () => { segSync(modeSeg); segSync(pmSeg); };
-  if (!reuseModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
-  // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
-  // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
-  // 取不到元素的问题不存在。
-  el.append(hero, exitIpCard, trafficCard, reuseModeCard ? preservedModeCard : modeCard);
-  if (reuseModeCard) paintDashboardProxyModeSelection();
+  if (reuseModeCard) {
+    // Insert rebuilt siblings before the still-connected mode card; its indicator retains
+    // the old computed transform until the fresh runtime state is applied below.
+    el.insertBefore(hero, preservedModeCard);
+    el.insertBefore(exitIpCard, preservedModeCard);
+    el.insertBefore(trafficCard, preservedModeCard);
+    preservedModeCard.querySelectorAll('[data-run-mode]').forEach(button => {
+      button.disabled = !running;
+      button.style.opacity = running ? '' : '.45';
+    });
+    paintDashboardProxyModeSelection();
+  } else {
+    if (preservedModeCard) preservedModeCard.remove();
+    if (!preservedModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
+    el.append(hero, exitIpCard, trafficCard, modeCard);
+  }
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
