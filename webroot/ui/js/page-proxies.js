@@ -1686,20 +1686,6 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
-  // The first /proxies response often arrives during the 300ms page slide. Avoid
-  // rebuilding all dual-column group cards until that compositor animation settles.
-  const renderDelay = (Number(el._proxyDataRenderAfter) || 0) - performance.now();
-  if (!el.hidden && renderDelay > 0) {
-    el._proxyRenderPending = true;
-    if (!el._proxyRenderTimer) {
-      el._proxyRenderTimer = setTimeout(() => {
-        el._proxyRenderTimer = 0;
-        el._proxyRenderPending = false;
-        if (el.isConnected && !el.hidden) renderProxyData(el);
-      }, renderDelay + 16);
-    }
-    return;
-  }
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
