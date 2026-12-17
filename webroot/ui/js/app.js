@@ -1044,7 +1044,7 @@ function syncEgressHideButton() {
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh);
 
-async function fetchEgressJson(url, timeoutMs = 7000) {
+async function fetchEgressJson(url, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
