@@ -3181,7 +3181,6 @@ async function switchDashboardProxyMode(mode) {
     armUpToast(modeMsg);
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
-    else window.dispatchEvent(new window.Event('mihomo-mode-applied'));
     return !!ok;
   } catch (e) {
     dropPendingUpToast();
