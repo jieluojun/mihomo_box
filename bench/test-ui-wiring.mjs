@@ -351,10 +351,12 @@ const strip = (src) => {
   ok(app.includes('let detailState = null') && app.includes('detailConn.downloadSpeed')
     && app.includes('detailState.update(updatedDetail)') && app.includes('detailPane.isConnected'),
     '打开连接详情时应随活动连接轮询刷新流量速率，关闭后停止更新');
-  ok(app.includes("controller.request('GET', '/proxies'") && app.includes("controller.request('PUT', '/proxies/' + encodeURIComponent(group)")
-    && app.includes('Array.isArray(group.api?.all)') && app.includes("class: 'proxy-node-grid'")
-    && app.includes("class: 'proxy-node-foot'") && app.includes('void refreshProxyDataSoft(true)'),
-    '连接详情代理链页只展示当前连接链路中的代理组，复用代理页节点卡样式并支持 API 切换');
+  ok((sources.get('page-proxies.js') || '').includes('export async function renderConnectionProxyGroupCards(chainNames)')
+    && (sources.get('page-proxies.js') || '').includes('nodeCard(group, name, nodeMeta(name, dict, pIndex)')
+    && (sources.get('page-proxies.js') || '').includes("'connection-proxy-group', 'is-open'")
+    && app.includes('renderConnectionProxyGroupCards(chains)')
+    && app.includes("window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxyGroups)"),
+    '连接详情代理链页复用代理页的代理组/节点卡渲染与节点切换实现');
   ok(app.includes("detailSection('基本信息'") && app.includes("detailSection('流量'")
     && app.includes("detailSection('元数据'") && app.includes("detailSection('来源与目标'")
     && app.includes("detailSection('入站'") && app.includes("detailSection('进程'")

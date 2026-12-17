@@ -1947,6 +1947,45 @@ function groupIcon(group) {
   return img;
 }
 
+export async function renderConnectionProxyGroupCards(chainNames) {
+  const snapshot = await fetchProxySnapshot();
+  if (!adoptProxyData(snapshot.proxies)) throw new Error('当前代理列表不完整');
+  if (snapshot.providers?.providers) {
+    providerData = snapshot.providers;
+    providerIndexCache = providerProxyMap(providerData);
+  }
+  const dict = liveData?.proxies || {};
+  const pIndex = providerIndexCache;
+  const names = new Set((Array.isArray(chainNames) ? chainNames : []).map(String));
+  return liveGroups(liveData).filter(group => names.has(group.name)).map(group => {
+    const icon = groupIcon(group);
+    const count = h('span', { class: 'proxy-group-node-count proxy-group-count-clip' },
+      h('span', { class: 'proxy-group-count-text', text: `${group.all.length} 个节点` }));
+    const title = h('div', { class: 'proxy-group-title' },
+      h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
+      badge(group.type || '代理组', 'b'), count);
+    const now = h('div', { class: 'proxy-group-now' },
+      h('span', { class: 'proxy-group-now-label', text: '当前：' }),
+      h('span', { class: 'proxy-group-now-clip' }, h('span', { class: 'proxy-group-now-text', text: group.now || '未选择' })));
+    const batch = h('button', { type: 'button', class: 'btn sm circle proxy-batch-btn', html: ALL_LATENCY_ICON,
+      title: '测速此代理组的全部节点', 'aria-label': '测速此代理组的全部节点', disabled: !group.live,
+      onclick: event => { event.stopPropagation(); testGroupAll(group, dict, pIndex, batch); } });
+    const head = h('div', { class: 'proxy-group-head' + (icon ? '' : ' no-icon') }, title, now,
+      h('div', { class: 'proxy-group-head-actions' }, batch));
+    if (icon) head.prepend(icon);
+    const grid = h('div', { class: 'proxy-node-grid' }, ...group.all.map(name =>
+      nodeCard(group, name, nodeMeta(name, dict, pIndex) || dict[name] || {}, dict, pIndex)));
+    const result = card();
+    result.classList.add('proxy-group-card', 'single-column', 'connection-proxy-group', 'is-open');
+    result.dataset.proxyGroup = group.name;
+    result.append(head, h('div', { class: 'proxy-node-body proxy-group-collapse-body' }, grid));
+    observeGroupMarquee(result.querySelector('.proxy-group-name'));
+    observeMarqueeClip(count);
+    observeNowMarquee(now.querySelector('.proxy-group-now-clip'));
+    return result;
+  });
+}
+
 function groupCard(group, dict, pIndex) {
   const isOpen = openGroups.has(group.name);
   const current = group.now || '';
