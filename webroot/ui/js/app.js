@@ -3284,11 +3284,16 @@ async function doToggleCore(v, el) {
     // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
     if (!failed && v) refreshProxyDataSoft(true);
-    // 启停会改变浏览器直连所经过的出口路由。成功后标记待刷新；让 finally 中
-    // 的主页重绘按统一出口 IP 卡片逻辑延迟 500ms 探测，避开启停切换中的短暂窗口。
+    // 启停会改变浏览器直连所经过的出口路由。成功后作废旧请求，并在动作结束
+    // 后单独强制探测一次，避免依赖主页重绘是否发生/是否命中待刷新分支。
     if (!failed) {
       egressNeedsRefresh = true;
       egressRequestGeneration++; // 丢弃启停前尚未完成的出口探测
+      setTimeout(() => {
+        if (document.querySelector('#page-dashboard .egress-ip-card')) {
+          void refreshDashboardEgress(true);
+        }
+      }, 1200);
     }
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
