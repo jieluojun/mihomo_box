@@ -355,7 +355,10 @@ const strip = (src) => {
     && (sources.get('page-proxies.js') || '').includes('nodeCard(group, name, nodeMeta(name, dict, pIndex)')
     && (sources.get('page-proxies.js') || '').includes("'connection-proxy-group', 'is-open'")
     && app.includes('renderConnectionProxyGroupCards(chains)')
-    && app.includes("window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxyGroups)"),
+    && app.includes("window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxySelection)")
+    && app.includes("node.setAttribute('aria-pressed', String(selected))")
+    && (sources.get('page-proxies.js') || '').includes('testGroupAll(group, dict, pIndex, batch, { card: result })')
+    && (sources.get('page-proxies.js') || '').includes('options.card?.isConnected ? options.card : page'),
     '连接详情代理链页复用代理页的代理组/节点卡渲染与节点切换实现');
   ok(app.includes("detailSection('基本信息'") && app.includes("detailSection('流量'")
     && app.includes("detailSection('元数据'") && app.includes("detailSection('来源与目标'")

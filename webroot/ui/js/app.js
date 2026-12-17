@@ -1421,10 +1421,21 @@ async function openDashboardConnections() {
             if (container.isConnected && token === detailProxyLoadToken) container.replaceChildren(note('读取代理组失败：' + String(error?.message || error)));
           }
         };
-        const refreshDetailProxyGroups = () => {
-          if (detailMode === 'proxies' && detailProxyContainer?.isConnected) void loadConnectionProxyGroups(detailProxyContainer);
+        const refreshDetailProxySelection = event => {
+          if (detailMode !== 'proxies' || !detailProxyContainer?.isConnected) return;
+          const groupName = String(event.detail?.group || ''), nodeName = String(event.detail?.node || '');
+          const groupCard = [...detailProxyContainer.querySelectorAll('.connection-proxy-group')]
+            .find(card => card.dataset.proxyGroup === groupName);
+          if (!groupCard || !nodeName) return;
+          const current = groupCard.querySelector('.proxy-group-now-text');
+          if (current) current.textContent = nodeName;
+          groupCard.querySelectorAll('.proxy-node').forEach(node => {
+            const selected = node.dataset.proxyNode === nodeName;
+            node.classList.toggle('selected', selected);
+            node.setAttribute('aria-pressed', String(selected));
+          });
         };
-        window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxyGroups);
+        window.addEventListener('mihomo-proxy-node-changed', refreshDetailProxySelection);
         const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
         const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
         tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
@@ -1469,7 +1480,7 @@ async function openDashboardConnections() {
         const detailId = String(conn.id);
         const detailClose = openChildSheet('连接详情', tabsDetail, detailPane);
         detailClose.onClose = () => {
-          window.removeEventListener('mihomo-proxy-node-changed', refreshDetailProxyGroups);
+          window.removeEventListener('mihomo-proxy-node-changed', refreshDetailProxySelection);
           detailProxyLoadToken++;
           detailProxyContainer = null;
         };
