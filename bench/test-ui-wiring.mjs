@@ -573,9 +573,10 @@ const strip = (src) => {
   ok((sources.get('app.js') || '').includes("function renderDashboardKeepingScroll(el) {\n  return renderKeepScroll(() => renderDashboard(el));\n}")
     && (sources.get('app.js') || '').includes("PAGE_RENDER['page-dashboard'] = renderDashboardKeepingScroll;"),
     '主页服务状态重绘使用保滚动包装，避免运行生命周期更新将长页面滚回顶部');
-  ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
+  ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh({ clearStale = false } = {})')
+    && (sources.get('app.js') || '').includes("if (clearStale) {\n    lastEgress = null;")
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
-    && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();\n    await refreshStatus(false, false, r);')
+    && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh({ clearStale: !v });\n    await refreshStatus(false, false, r);')
     && (sources.get('app.js') || '').includes('const restarted = await restartService();\n    acknowledged = true;\n    requestDashboardEgressRefresh();')
     && (sources.get('app.js') || '').includes("window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh)"),
     '运行模式/接管方式、服务启停与重启成功后共用出口 IP 刷新函数');
