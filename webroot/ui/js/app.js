@@ -3938,6 +3938,10 @@ function renderDashboardKeepingScroll(el) {
 // 整页重建的路径（内容代数变化），状态挂 DOM 会被重建冲掉，用户展开一次就自己合上了。
 let toolsCoreOpen = false, toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
 let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = false;
+const toolsCardCloseFns = new Map();
+function openToolsCard(key) {
+  toolsCardCloseFns.forEach((close, otherKey) => { if (otherKey !== key) close(); });
+}
 
 // ================= 配置源码弹层（顶栏「配置源码」按钮） =================
 // 源码编辑器从「工具页里的一张折叠卡」提为全局单例：DOM 只建一次，反复开关弹层不丢
@@ -4445,6 +4449,7 @@ function coreManagementCard() {
   const head = h('div', { class: 'card-head' }, h('h3', { text: '资源管理' }),
     (toggleBtn = cardToggle(toolsCoreOpen, () => setCoreOpen(!toolsCoreOpen))));
   const setCoreOpen = open => {
+    if (open) openToolsCard('core');
     toolsCoreOpen = !!open;
     head.style.marginBottom = toolsCoreOpen ? '' : '0';
     syncToggleBtn(toggleBtn, toolsCoreOpen);
@@ -4456,11 +4461,13 @@ function coreManagementCard() {
   head.style.marginBottom = toolsCoreOpen ? '' : '0';
   c.append(head, body);
   bindCollapsibleCard(c, head, body, toggleBtn, () => setCoreOpen(!toolsCoreOpen));
+  toolsCardCloseFns.set('core', () => { if (toolsCoreOpen) setCoreOpen(false); });
   if (toolsCoreOpen) renderCore(body);
   return c;
 }
 
 function renderTools(el) {
+  toolsCardCloseFns.clear();
   // 工具页缓存：首次构建后秒开，后续切回不再重建长列表/编辑器/二维码
   // raw 引用 + 版本 + 远程态 任一变化才重建
   const _sig = `${state.moduleVersion||''}|${IS_REMOTE?1:0}|${state.cfgError||''}`;
@@ -4504,6 +4511,7 @@ function renderTools(el) {
   anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
   anchorCard.append(anchorHead, anchorBody);
   const setAnchorOpen = (v) => {
+    if (v) openToolsCard('anchor');
     toolsAnchorOpen = !!v;
     syncToggleBtn(anchorToggleBtn, toolsAnchorOpen);   // 文案/aria 立即翻
     anchorHead.style.marginBottom = toolsAnchorOpen ? '' : '0';
@@ -4515,6 +4523,7 @@ function renderTools(el) {
     } else animateDynamicCollapseBody(anchorBody, false);
   };
   bindCollapsibleCard(anchorCard, anchorHead, anchorBody, anchorToggleBtn, () => setAnchorOpen(!toolsAnchorOpen));
+  toolsCardCloseFns.set('anchor', () => { if (toolsAnchorOpen) setAnchorOpen(false); });
   const renderAnchorBody = () => {
     anchorCreateFn = null;   // 校验失败时禁用新建，避免使用旧渲染的创建入口
     if (!toolsAnchorOpen) return;   // 收起不扫锚点（scanAnchorGraph 要整份解析 YAML）
@@ -5312,7 +5321,9 @@ function renderTools(el) {
     body.hidden = !isOpen();
     const toggle = cardToggle(isOpen(), () => setCardOpen(!isOpen()));
     const head = h('div', { class: 'card-head' }, h('h3', { text: title }), toggle);
+    const cardKey = 'live:' + title;
     const setCardOpen = open => {
+      if (open) openToolsCard(cardKey);
       setOpen(!!open);
       head.style.marginBottom = open ? '' : '0';
       syncToggleBtn(toggle, !!open);
@@ -5330,6 +5341,7 @@ function renderTools(el) {
     head.style.marginBottom = isOpen() ? '' : '0';
     c.append(head, body);
     bindCollapsibleCard(c, head, body, toggle, () => setCardOpen(!isOpen()));
+    toolsCardCloseFns.set(cardKey, () => { if (isOpen()) setCardOpen(false); });
     return { card: c, body };
   };
   // 网络匹配与备份恢复卡片
@@ -5857,6 +5869,7 @@ function webAccessCard() {
     h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end' }, st,
       (webToggleBtn = cardToggle(toolsWebOpen, () => setWebOpen(!toolsWebOpen)))));
   const setWebOpen = (v) => {
+    if (v) openToolsCard('web');
     toolsWebOpen = !!v;
     if (c.isConnected) animateDynamicCollapseBody(webBody, toolsWebOpen);
     else webBody.hidden = !toolsWebOpen;
@@ -5866,6 +5879,7 @@ function webAccessCard() {
   setWebOpen(toolsWebOpen);
   c.append(webHead, webBody);
   bindCollapsibleCard(c, webHead, webBody, webToggleBtn, () => setWebOpen(!toolsWebOpen));
+  toolsCardCloseFns.set('web', () => { if (toolsWebOpen) setWebOpen(false); });
   refresh();
   // 自动扫描：事件（网络/可见性/切回前台）即时补取 + 可见时 2 秒轮询兜底。
   // 轮询是必需的：开/关热点这类网卡增减在 WebView 里不触发任何事件（不断网、
@@ -6162,6 +6176,7 @@ function netMatchCard() {
     h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto;justify-content:flex-end' }, st,
       (toggleBtn = cardToggle(toolsNetMatchOpen, () => setOpen(!toolsNetMatchOpen)))));
   const setOpen = (v) => {
+    if (v) openToolsCard('net-match');
     toolsNetMatchOpen = !!v;
     if (c.isConnected) animateDynamicCollapseBody(body, toolsNetMatchOpen);
     else body.hidden = !toolsNetMatchOpen;
@@ -6171,6 +6186,7 @@ function netMatchCard() {
   setOpen(toolsNetMatchOpen);
   c.append(head, body);
   bindCollapsibleCard(c, head, body, toggleBtn, () => setOpen(!toolsNetMatchOpen));
+  toolsCardCloseFns.set('net-match', () => { if (toolsNetMatchOpen) setOpen(false); });
   loadData();
 
   const timer = setInterval(() => { pollStatusOnly(); }, 2500);
