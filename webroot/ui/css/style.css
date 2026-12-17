@@ -1913,14 +1913,6 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
   flex: 1 1 0; min-width: 0;
   display: flex; flex-direction: column; gap: 10px;
 }
-/* During the first dual-column paint there can be many compact group cards. Let
-   Chromium skip layout/paint for offscreen cards so the page-slide animation only
-   rasterizes the rows the user can actually see. The intrinsic estimate prevents
-   the two flex columns from collapsing before each card enters the viewport. */
-.proxy-groups.dual .proxy-col > .proxy-group-card:not(.is-open) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 108px;
-}
 /* 组卡展开进浮层后，列里留的占位：高度=展开前紧凑卡的高度，纯占位不可点，
    列内其它卡片不会因为这张卡挪走而「补位」网上挤（zashboard 同款，展开只是
    盖一层浮层，身后两列的位置纹丝不动）。 */
