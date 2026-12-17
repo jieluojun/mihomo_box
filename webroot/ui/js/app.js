@@ -1058,7 +1058,27 @@ function clickDashboardEgressRefreshButton() {
 }
 window.addEventListener('mihomo-proxy-node-changed', clickDashboardEgressRefreshButton);
 
+async function fetchEgressJsonViaDevice(url, timeoutMs) {
+  const quotedUrl = shq(url);
+  const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
+  const command = `U=${quotedUrl}; T=${seconds}; `
+    + `if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 3 --max-time "$T" "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v busybox >/dev/null 2>&1; then busybox wget -q -T "$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v toybox >/dev/null 2>&1; then toybox wget -q -T "$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `if command -v wget >/dev/null 2>&1; then wget -q --timeout="$T" -O - "$U" 2>/dev/null && exit 0; fi; `
+    + `echo '设备端 HTTP 请求失败或没有可用 curl/wget' >&2; exit 1`;
+  const result = await shell(command, { timeout: timeoutMs + 1500 });
+  if (!result || Number(result.errno) !== 0 || !String(result.stdout || '').trim()) {
+    throw new Error(String(result?.stderr || '设备端请求失败').trim());
+  }
+  try { return JSON.parse(result.stdout); }
+  catch (e) { throw new Error('设备端返回了无效 JSON'); }
+}
+
 async function fetchEgressJson(url, timeoutMs = 10000) {
+  // When Mihomo is stopped the WebView can remain pinned to the torn-down TUN route.
+  // Use the device shell's normal network stack instead of waiting for browser fetch timeout.
+  if (state.status && !Number(state.status.running)) return fetchEgressJsonViaDevice(url, timeoutMs);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

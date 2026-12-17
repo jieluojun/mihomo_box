@@ -273,6 +273,9 @@ function call(refs, { lastNet, netEverReady, netSamples }) {
     && /lastEgress\?\.\[key\]\?\.error/.test(src)
     && /uiLog\('warn', '出口 IP 查询失败'/.test(src),
     '手动刷新强制查询出口并在失败时记录国内/国外接口错误原因');
+  ok(/async function fetchEgressJsonViaDevice\(url, timeoutMs\)/.test(src)
+    && /if \(state\.status && !Number\(state\.status\.running\)\) return fetchEgressJsonViaDevice\(url, timeoutMs\)/.test(src),
+    '内核停止时出口查询走设备 shell 网络，避开 WebView 残留的 TUN 路由');
   ok(/function paintDashboardEgress\(pair\)/.test(src), '异步结果应刷新当前国内/国外两行');
   ok(src.includes('readOne(\'domestic\'') && src.includes('readOne(\'foreign\'')
     && src.includes('if (onResult) onResult(key, result)')
