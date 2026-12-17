@@ -5690,12 +5690,37 @@ function webAccessCard() {
     }
   };
 
+  let statusRefreshPromise = null;
   const refresh = async () => {
-    const r = await cmdline('webui-status');
-    const j = parseJsonLoose(r && r.stdout);
-    if (j && j.port && document.activeElement !== portInput) portInput.value = j.port;
-    lastSig = j ? JSON.stringify(j) : '';
-    render(j);
+    // Initial page entry can race the manager bridge/httpd becoming ready. A single
+    // empty/truncated bridge response must not leave the card permanently marked
+    // unavailable; retry transient invalid status payloads before showing an error.
+    if (statusRefreshPromise) return statusRefreshPromise;
+    statusRefreshPromise = (async () => {
+      let result = null;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          const r = await cmdline('webui-status');
+          const j = parseJsonLoose(r && r.stdout);
+          if (j && typeof j === 'object' && 'running' in j && 'httpd' in j && Number.isFinite(Number(j.port))) {
+            result = j;
+            break;
+          }
+        } catch (_) {}
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+      if (result) {
+        if (result.port && document.activeElement !== portInput) portInput.value = result.port;
+        lastSig = JSON.stringify(result);
+        render(result);
+      } else if (!cur) {
+        // No previous known-good state: only now surface the unavailable message.
+        render(null);
+      }
+      return result;
+    })();
+    try { return await statusRefreshPromise; }
+    finally { statusRefreshPromise = null; }
   };
 
   // 状态刷新：打开卡片取一次；之后事件即时补取 + 可见时 2 秒轮询兜底，
@@ -5918,7 +5943,7 @@ function netMatchCard() {
       curCfg.on_match = onMatchSel.value;
       await saveConfig();
     });
-    body.append(h('div', { class: 'f-row' },
+    body.append(h('div', { class: 'f-row netmatch-action-row' },
       h('div', { class: 'f-label' }, '网络匹配时'),
       h('div', { class: 'f-ctl' }, onMatchSel)));
 
@@ -5928,7 +5953,7 @@ function netMatchCard() {
       curCfg.on_mismatch = onMismatchSel.value;
       await saveConfig();
     });
-    body.append(h('div', { class: 'f-row' },
+    body.append(h('div', { class: 'f-row netmatch-action-row' },
       h('div', { class: 'f-label' }, '网络未匹配时'),
       h('div', { class: 'f-ctl' }, onMismatchSel)));
 
