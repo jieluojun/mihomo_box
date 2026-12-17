@@ -1406,6 +1406,57 @@ async function openDashboardConnections() {
         const detailPane = h('div', { class: 'zconn-detail-pane' });
         const tabsDetail = h('div', { class: 'zconn-detail-tabs' });
         let detailFlowRefs = null;
+        let detailProxyLoadToken = 0;
+        const detailProxyBusy = new Set();
+        const loadConnectionProxyGroups = async container => {
+          const token = ++detailProxyLoadToken;
+          container.replaceChildren(note('正在读取当前连接涉及的代理组…'));
+          try {
+            const response = await controller.request('GET', '/proxies', undefined, { timeout: 20000 });
+            const proxies = response?.proxies || response;
+            if (!container.isConnected || token !== detailProxyLoadToken || detailMode !== 'proxies') return;
+            const chainNames = (Array.isArray(detailConn.chains) ? detailConn.chains : via).map(String);
+            const groups = [...new Set(chainNames)].map(name => ({ name, api: proxies?.[name] }))
+              .filter(group => Array.isArray(group.api?.all) && group.api.all.length);
+            if (!groups.length) { container.replaceChildren(note('当前连接代理链中没有可切换的代理组。')); return; }
+            const cards = groups.map(({ name, api }) => {
+              const now = api.now || '';
+              const head = h('div', { class: 'proxy-group-head no-icon' },
+                h('div', { class: 'proxy-group-title' }, h('strong', { class: 'proxy-group-name', text: name })),
+                h('div', { class: 'proxy-group-now' }, h('span', { class: 'proxy-group-now-label', text: '当前：' }),
+                  h('span', { class: 'proxy-group-now-clip' }, h('span', { class: 'proxy-group-now-text', text: now || '未选择' }))));
+              const nodes = h('div', { class: 'proxy-node-grid' }, ...api.all.map(nodeName => {
+                const selected = nodeName === now;
+                const node = proxies?.[nodeName] || {};
+                return h('div', { class: `proxy-node${selected ? ' selected' : ''}`, role: 'button', tabindex: '0',
+                  'aria-pressed': String(selected), 'aria-disabled': String(detailProxyBusy.has(name)),
+                  onclick: () => { void selectConnectionProxyNode(name, nodeName, container); },
+                  onkeydown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void selectConnectionProxyNode(name, nodeName, container); } },
+                }, h('div', { class: 'proxy-node-name', text: nodeName }),
+                  h('div', { class: 'proxy-node-foot' }, h('span', { class: 'proxy-node-type', text: node.type || '节点' })));
+              }));
+              return h('section', { class: 'card proxy-group-card single-column connection-proxy-group' }, head,
+                h('div', { class: 'proxy-node-body proxy-group-collapse-body' }, nodes));
+            });
+            container.replaceChildren(...cards);
+          } catch (error) {
+            if (container.isConnected && token === detailProxyLoadToken) container.replaceChildren(note('读取代理组失败：' + String(error?.message || error)));
+          }
+        };
+        const selectConnectionProxyNode = async (group, node, container) => {
+          if (detailProxyBusy.has(group)) return;
+          detailProxyBusy.add(group);
+          try {
+            await controller.request('PUT', '/proxies/' + encodeURIComponent(group), { name: node });
+            window.dispatchEvent(new CustomEvent('mihomo-proxy-node-changed', { detail: { group, node } }));
+            void refreshProxyDataSoft(true);
+            uiToast(`已切换 ${group} → ${node}`);
+            detailProxyBusy.delete(group);
+            await loadConnectionProxyGroups(container);
+          } catch (error) {
+            uiToast('切换节点失败：' + String(error?.message || error), 3200);
+          } finally { detailProxyBusy.delete(group); }
+        };
         const detailTab = (key, label) => h('button', { type: 'button', class: key === detailMode ? 'active' : '', text: label, onclick: () => { detailMode = key; paintDetail(); } });
         const overviewTab = detailTab('overview', '概览'), rawTab = detailTab('raw', '原始信息'), flowTab = detailTab('flow', '流量'), proxyTab = detailTab('proxies', '代理链');
         tabsDetail.append(overviewTab, rawTab, flowTab, proxyTab);
@@ -1440,10 +1491,10 @@ async function openDashboardConnections() {
             h('div', { text: `↑ 上传速率  ${fmtBytes(detailConn.uploadSpeed || 0)}/s` }),
           ];
           const flow = h('div', { class: 'zconn-detail-flow' }, ...detailFlowRefs);
-          const proxies = h('div', { class: 'zconn-detail-proxies' }, ...(via.length ? via : ['暂无代理链']).map((name, i) =>
-            h('div', { class: 'zconn-detail-proxy' }, h('span', { text: String(i + 1) }), h('strong', { text: name }))));
+          const proxies = h('div', { class: 'zconn-detail-proxies' });
           detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(detailConn, null, 2) })
             : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : overview);
+          if (detailMode === 'proxies') void loadConnectionProxyGroups(proxies);
         };
         paintDetail();
         const detailId = String(conn.id);
