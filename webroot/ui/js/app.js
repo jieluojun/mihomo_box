@@ -3117,7 +3117,7 @@ function requestDashboardEgressRefresh() {
     void refreshDashboardEgress(true);
     // Routing/TUN teardown can lag behind the service ACK. Re-probe after the path settles;
     // each later probe invalidates any response from an earlier route snapshot.
-    for (const delay of [1800]) {
+    for (const delay of [2000, 5000]) {
       egressRouteRefreshTimers.push(setTimeout(() => {
         if (routeToken === egressRouteRefreshToken
           && document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);

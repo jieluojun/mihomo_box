@@ -576,7 +576,7 @@ const strip = (src) => {
   ok((sources.get('app.js') || '').includes('function requestDashboardEgressRefresh()')
     && (sources.get('app.js') || '').includes("lastEgress = null;\n  const card = document.querySelector('#page-dashboard .egress-ip-card');")
     && (sources.get('app.js') || '').includes("text.textContent = '正在获取…';")
-    && (sources.get('app.js') || '').includes('for (const delay of [1800])')
+    && (sources.get('app.js') || '').includes('for (const delay of [2000, 5000])')
     && (sources.get('app.js') || '').includes('async function fetchEgressJson(url, timeoutMs = 10000)')
     && (sources.get('app.js') || '').includes('window.addEventListener(\'mihomo-mode-applied\', requestDashboardEgressRefresh)')
     && (sources.get('app.js') || '').includes('if (!failed) requestDashboardEgressRefresh();\n    await refreshStatus(false, false, r);')
