@@ -3371,13 +3371,9 @@ function renderDashboard(el) {
     paintDashboardProxyModeSelection();
     return;
   }
-  // Reuse the mode card node across dashboard rebuilds. Capture each old segment's exact
-  // geometry before detaching so a changed mode can be animated explicitly after reattach.
+  // Reuse the mode card node across dashboard rebuilds. Recreating it briefly exposes
+  // the indicator at its initial position and causes both sliders to flicker on return.
   const preservedModeCard = state.status ? el.querySelector('.dashboard-mode-card') : null;
-  const previousSegmentPositions = preservedModeCard ? ['runMode', 'proxyMode'].map(key => {
-    const button = preservedModeCard.querySelector(`[data-${key.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}].on`);
-    return button ? { key, value: button.dataset[key], left: button.offsetLeft, width: button.offsetWidth } : null;
-  }) : [];
   if (preservedModeCard) preservedModeCard.remove();
   el.innerHTML = '';
   const st = state.status;
@@ -3705,31 +3701,7 @@ function renderDashboard(el) {
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
   // 取不到元素的问题不存在。
   el.append(hero, exitIpCard, trafficCard, reuseModeCard ? preservedModeCard : modeCard);
-  if (reuseModeCard) {
-    const segments = [...preservedModeCard.querySelectorAll('.mr .seg.has-ind')];
-    segments.forEach(seg => { const indicator = seg.querySelector(':scope > i'); if (indicator) indicator.style.transition = 'none'; });
-    paintDashboardProxyModeSelection();
-    previousSegmentPositions.forEach(previous => {
-      if (!previous || previous.width <= 0) return;
-      const seg = segments.find(item => item.querySelector(`:scope > button[data-${previous.key.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}].on`));
-      const indicator = seg?.querySelector(':scope > i');
-      const selected = seg?.querySelector(':scope > button.on');
-      if (!seg || !indicator || !selected || selected.dataset[previous.key] === previous.value) return;
-      const target = { left: selected.offsetLeft, width: selected.offsetWidth };
-      if (target.width <= 0) return;
-      // Commit the target as the underlying style, then animate from the previous item.
-      void indicator.offsetWidth;
-      const easing = getComputedStyle(document.documentElement).getPropertyValue('--spring').trim() || 'ease';
-      if (typeof indicator.animate === 'function') {
-        indicator.animate([
-          { transform: `translateX(${previous.left}px)`, width: `${previous.width}px` },
-          { transform: `translateX(${target.left}px)`, width: `${target.width}px` },
-        ], { duration: 500, easing, fill: 'none' });
-      }
-      indicator.style.removeProperty('transition');
-    });
-    segments.forEach(seg => { const indicator = seg.querySelector(':scope > i'); if (indicator) indicator.style.removeProperty('transition'); });
-  }
+  if (reuseModeCard) paintDashboardProxyModeSelection();
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
