@@ -35,6 +35,9 @@ document.querySelectorAll('#tabbar .tab[data-page]').forEach((b, i) => { tabIdx[
 let navFlipBack = false;
 let navRaf = 0;
 let navPending = false;
+// Initial boot performs status/config parsing and the first dashboard render on the
+// same WebView thread. Do not promise a 60fps slide transition during that burst.
+let appBootComplete = false;
 const scrollMem = {};   // 页面 id → 上次离开时的滚动位置：返回时原位续看，长列表不用重新滑
 let navScrollTo = -1;   // 内容落位后要恢复的位置（-1 = 无待恢复）
 
@@ -145,7 +148,7 @@ function showPage(id) {
   navFlipBack = false;   // 标志即取即清，绝不让它漏到下一跳
   // 页面切换保留平移动画；管理器 WebView 的卡顿问题只通过减少桥请求处理，
   // 不在这里移除页面过渡效果。
-  if (fromEl && !fromEl.hidden) {
+  if (appBootComplete && fromEl && !fromEl.hidden) {
     const a = tabIdx[current], b = tabIdx[id];
     if (a !== undefined && b !== undefined) back = b < a;            // 主页面↔主页面：tab 顺序定方向
     else if (b !== undefined && fromEl.dataset.parent) back = true;  // 子页直接点回主页面＝「出来」，算返回
@@ -6407,6 +6410,7 @@ async function boot() {
     .catch(e => uiLog('warn', '控制器 API 探测失败', e.message));
   startStatusLoop();
   startResourceLoop();   // CPU / 内存徽标每 2 秒刷新（见 startResourceLoop 注释）
+  appBootComplete = true;
   navPending = false;
   if (current === 'page-dashboard') rerenderCurrent();
   else rerenderCurrentDeferred();
