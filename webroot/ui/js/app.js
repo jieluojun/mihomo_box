@@ -1025,6 +1025,7 @@ let lastEgress = null; // { domestic: {ip, isp, region}, foreign: {ip, isp, regi
 let egressHideIp = !!loadState('dashboard-egress-hide-ip', false);
 let egressRequestGeneration = 0;
 let egressRefreshQueued = false;
+let egressInitialRefreshTriggered = false;
 function displayEgressIp(ip) { return egressHideIp && ip ? String(ip).replace(/[0-9a-f]/gi, '*') : (ip || '检测失败'); }
 function formatEgressDetail(info) {
   const place = [info && info.region, info && info.isp].filter(Boolean).join(' ');
@@ -3727,8 +3728,13 @@ function renderDashboard(el) {
     if (preservedModeCard) preservedModeCard.remove();
     if (!preservedModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
     el.append(hero, exitIpCard, trafficCard, modeCard);
-    if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
   }
+  // First mount/re-entry of the WebUI should populate the card automatically. All
+  // later route/service refreshes still go through this same button click path.
+  if (!egressInitialRefreshTriggered) {
+    egressInitialRefreshTriggered = true;
+    setTimeout(clickDashboardEgressRefreshButton, 0);
+  } else if (egressRefreshQueued) setTimeout(clickDashboardEgressRefreshButton, 0);
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，

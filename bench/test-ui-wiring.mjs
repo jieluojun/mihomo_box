@@ -575,6 +575,7 @@ const strip = (src) => {
     && (sources.get('app.js') || '').includes('if (!failed) clickDashboardEgressRefreshButton();')
     && (sources.get('app.js') || '').includes('acknowledged = true;\n    clickDashboardEgressRefreshButton();')
     && (sources.get('app.js') || '').includes('button.click();')
+    && (sources.get('app.js') || '').includes('if (!egressInitialRefreshTriggered) {')
     && (sources.get('app.js') || '').includes('const ok = await refreshDashboardEgress(true);'),
     '服务启停/重启、节点和模式切换成功后通过实际刷新按钮触发出口查询');
   ok((sources.get('app.js') || '').includes("function renderDashboardKeepingScroll(el) {\n  return renderKeepScroll(() => renderDashboard(el));\n}")
