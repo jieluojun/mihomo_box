@@ -982,7 +982,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 }
 .cg > .c.s2 { grid-column: span 2; padding: 12px 13px; }
 .cg > .c.s6 { grid-column: span 6; }
-.cg > .c:active { transform: scale(.985); }
+.cg > .c:active { transition-delay: .16s; transform: scale(.985); }
 /* 主页、代理页与工具页卡片统一走浏览器原生 :active，避免依赖后台恢复后的 JS 指针状态。 */
 #page-tools > .card,
 #page-dashboard > .card,
@@ -991,7 +991,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 #page-tools > .card:active,
 #page-dashboard > .card:active,
 #page-proxies .proxy-group-card.card:active,
-#page-proxies .proxy-provider-card:active { transform: scale(.985); }
+#page-proxies .proxy-provider-card:active { transition-delay: .16s; transform: scale(.985); }
 .cg > .c .tt { font-size: 16px; font-weight: 750; }
 .cg > .c.s2 .tt { font-size: 14.5px; }
 .cg > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
