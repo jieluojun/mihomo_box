@@ -5943,7 +5943,7 @@ function netMatchCard() {
       curCfg.on_match = onMatchSel.value;
       await saveConfig();
     });
-    body.append(h('div', { class: 'f-row' },
+    body.append(h('div', { class: 'f-row netmatch-action-row' },
       h('div', { class: 'f-label' }, '网络匹配时'),
       h('div', { class: 'f-ctl' }, onMatchSel)));
 
@@ -5953,7 +5953,7 @@ function netMatchCard() {
       curCfg.on_mismatch = onMismatchSel.value;
       await saveConfig();
     });
-    body.append(h('div', { class: 'f-row' },
+    body.append(h('div', { class: 'f-row netmatch-action-row' },
       h('div', { class: 'f-label' }, '网络未匹配时'),
       h('div', { class: 'f-ctl' }, onMismatchSel)));
 

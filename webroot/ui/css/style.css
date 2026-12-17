@@ -1758,6 +1758,10 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
   .f-row .f-ctl input:not([type=checkbox]):not([type=radio]) { width: 100%; text-align: left; }
   .f-row .f-ctl select { width: 100%; }
   .f-row .f-ctl textarea { width: 100%; }
+  /* 网络匹配动作是短标签 + 短下拉：窄屏仍并排，避免控件被挤到下一行中间。 */
+  .netmatch-action-row { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: nowrap; }
+  .netmatch-action-row > .f-label { flex: 1 1 auto; }
+  .netmatch-action-row > .f-ctl { flex: 0 0 auto; width: auto !important; max-width: none !important; justify-content: flex-end; }
   .f-row .f-ctl .addline { width: 100%; flex-wrap: wrap; }
   .f-row .f-ctl .chips { width: 100%; }
   /* 开关行保持「标签左、开关右」同行布局 */
