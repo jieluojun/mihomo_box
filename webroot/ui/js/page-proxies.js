@@ -1686,6 +1686,26 @@ function setProxySummary(el, text) {
 
 function renderProxyData(el) {
   if (!el) return;
+  // A large dual-column render can monopolize the WebView main thread. If the
+  // initial proxy/provider response lands during the page-slide animation, wait
+  // for that transition to finish before building the complete card tree.
+  const navAnimations = !el.hidden
+    ? (el.getAnimations?.() || []).filter(animation => animation.playState === 'running'
+      && Number(animation.effect?.getTiming?.().duration) > 0)
+    : [];
+  if (navAnimations.length) {
+    if (!el._proxyRenderAfterNav) {
+      el._proxyRenderAfterNav = true;
+      Promise.all(navAnimations.map(animation => animation.finished.catch(() => {}))).then(() => {
+        el._proxyRenderAfterNav = false;
+        if (!el.isConnected || el.hidden) return;
+        requestAnimationFrame(() => {
+          if (el.isConnected && !el.hidden) renderProxyData(el);
+        });
+      });
+    }
+    return;
+  }
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
   if (!providerServerLoaded && !providerServerLoadPromise) {
