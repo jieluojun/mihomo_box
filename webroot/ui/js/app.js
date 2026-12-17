@@ -1044,7 +1044,7 @@ function syncEgressHideButton() {
 let egressNeedsRefresh = true; // 首次进入主页取一次；之后只在节点实际切换时重新检测
 window.addEventListener('mihomo-proxy-node-changed', requestDashboardEgressRefresh);
 
-async function fetchEgressJson(url, timeoutMs = 12000) {
+async function fetchEgressJson(url, timeoutMs = 7000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -3094,23 +3094,13 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-function requestDashboardEgressRefresh({ clearStale = false } = {}) {
+function requestDashboardEgressRefresh() {
   // Every caller invokes this only after its route/service operation is confirmed.
-  // Invalidate older probes and force a fresh browser-direct lookup; if the card is
-  // not mounted, preserve the request until the dashboard is rendered.
+  // Invalidate older probes and force the same browser-direct lookup for each operation;
+  // retain the last result while loading, then replace a failed source with an em dash.
   egressNeedsRefresh = true;
   egressRequestGeneration++;
-  const card = document.querySelector('#page-dashboard .egress-ip-card');
-  if (clearStale) {
-    lastEgress = null;
-    card?.querySelectorAll('.egress-detail').forEach(detail => {
-      const text = detail.querySelector('.marquee-text');
-      if (text) text.textContent = '正在获取…';
-      detail.classList.add('pending');
-      observeMarqueeText(detail);
-    });
-  }
-  if (card) void refreshDashboardEgress(true);
+  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
 }
 window.addEventListener('mihomo-mode-applied', requestDashboardEgressRefresh);
 function paintDashboardProxyModeSelection() {
@@ -3287,7 +3277,7 @@ async function doToggleCore(v, el) {
     const failed = !!(r && r.stdout && /"action_rc"\s*:\s*[1-9]/.test(r.stdout));
     // Command ACK is the operation's success boundary. Trigger the shared egress refresh
     // before status polling, which may fail or lag independently of the completed action.
-    if (!failed) requestDashboardEgressRefresh({ clearStale: !v });
+    if (!failed) requestDashboardEgressRefresh();
     await refreshStatus(false, false, r);
     quick.catch(() => {});   // 补位循环自行退出；异常不外抛
     // 结果通知：成功明确告知（失败时 refreshStatus 已按 action_msg toast 原因，不重复）
