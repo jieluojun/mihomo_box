@@ -5409,9 +5409,15 @@ export function segSync(seg) {
   if (w <= 0) return;
   const key = w + '|' + on.offsetLeft;
   if (seg._segKey !== key) {
+    const initialPosition = !seg._segInitialized;
+    seg._segInitialized = true;
     seg._segKey = key;
+    if (initialPosition) ind.style.transition = 'none';
     ind.style.width = w + 'px';
     ind.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (initialPosition) requestAnimationFrame(() => {
+      if (seg.isConnected) ind.style.removeProperty('transition');
+    });
   }
   if (!seg.classList.contains('ready')) seg.classList.add('ready');
 }
