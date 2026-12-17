@@ -332,8 +332,8 @@ const strip = (src) => {
   const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
   ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
   const app = sources.get('app.js');
-  const line = (app.match(/el\.append\(hero, exitIpCard, trafficCard, modeCard\);/) || [])[0];
-  ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 模式四张卡');
+  const line = (app.match(/el\.append\(hero, exitIpCard, trafficCard, reuseModeCard \? preservedModeCard : modeCard\);/) || [])[0];
+  ok(!!line, 'renderDashboard 应一次性挂载 hero / 出口 IP / 流量 / 复用或新建的模式卡');
   const qa = app.indexOf("class: 'qa'");
   ok(qa > 0, '主页快捷操作应使用 .qa 四键栅格');
   ok(app.includes('a.indexOf(v) === n'), '活动连接进程名与路径相同时去重显示');
@@ -535,7 +535,7 @@ const strip = (src) => {
   ok((sources.get('app.js') || '').includes("if (proxyModeBusy) return '正在切换接管方式，请稍候'") && proxyPage.includes("{ title: '运行模式' }") && proxyPage.includes("mode.setAttribute('aria-label', '运行模式')"), '接管切换时护栏提示名称准确，代理页模式选择器标为运行模式');
   ok((sources.get('app.js') || '').includes("proxyModeTarget = v ? 'tproxy' : '无'") && (sources.get('app.js') || '').includes('settingsTproxyModePending = true;') && (sources.get('app.js') || '').includes('finishSettingsTproxyModePending();') && (sources.get('app.js') || '').includes('pollTpStatus(v, Date.now() + 14000)'), '模块设置切换 Tproxy 复用主页接管切换的选中目标，并保持到状态确认');
   ok((sources.get('core.js') || '').includes('const initialPosition = !seg._segInitialized') && (sources.get('core.js') || '').includes("if (initialPosition) ind.style.transition = 'none'") && (sources.get('core.js') || '').includes("ind.style.removeProperty('transition')"), '分段滑块首次定位不播放移动动画，防止主页重启重绘后选中块从头滑入');
-  ok((sources.get('app.js') || '').includes("oldModeCard.querySelector('[data-proxy-mode].on')?.dataset.proxyMode") && (sources.get('app.js') || '').includes('syncModeSegFromPrevious(pmSeg, \'proxyMode\', previousDashboardModes?.takeover)') && (sources.get('app.js') || '').includes("if (current !== 'page-dashboard') return;\n  syncDashboardRunModeSelection();"), '隐藏主页保留旧选中项作为动画起点，返回主页后平滑过渡到新接管方式');
+  ok((sources.get('app.js') || '').includes("const preservedModeCard = state.status ? el.querySelector('.dashboard-mode-card') : null") && (sources.get('app.js') || '').includes('reuseModeCard ? preservedModeCard : modeCard') && (sources.get('app.js') || '').includes("if (current !== 'page-dashboard') return;\n  syncDashboardRunModeSelection();"), '主页重绘时复用原模式卡 DOM，避免运行模式和接管方式选中块闪烁');
   ok((sources.get('app.js') || '').includes('dispatchModeStatusChange(previousStatus, j)') && (sources.get('app.js') || '').includes("['mode', 'proxy_mode', 'tproxy', 'tproxy_state'].some(key => previous[key] !== next[key])") && (sources.get('app.js') || '').includes("state.status?.mode || state.cfg?.mode || curMode || 'rule'"), '状态轮询同步主页运行/接管模式，主页运行模式点击始终以共享状态为准');
   ok(proxyPage.includes("const modeSelect = page.querySelector('.proxy-mode-select')") && proxyPage.includes('if (modeSelect) modeSelect.value = proxyMode();') && proxyPage.includes("window.addEventListener('mihomo-mode-changed'") && proxyPage.includes('renderProxyData(page);'), '主页或运行态切换代理模式后，同步代理页工具栏模式选择器');
   ok((sources.get('mihomo-api.js') || '').includes('export async function patchMode(mode)') && (sources.get('mihomo-api.js') || '').includes("controller.request('PATCH', '/configs', { mode })") && (sources.get('mihomo-api.js') || '').includes("controller.request('GET', '/connections'") && (sources.get('mihomo-api.js') || '').includes("controller.request('DELETE', '/connections/'"), '主页和代理页切换运行模式后都会断开旧连接，使新连接按新模式路由');

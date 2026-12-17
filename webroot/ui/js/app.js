@@ -3371,11 +3371,10 @@ function renderDashboard(el) {
     paintDashboardProxyModeSelection();
     return;
   }
-  const oldModeCard = el.querySelector('.dashboard-mode-card');
-  const previousDashboardModes = oldModeCard ? {
-    run: oldModeCard.querySelector('[data-run-mode].on')?.dataset.runMode || null,
-    takeover: oldModeCard.querySelector('[data-proxy-mode].on')?.dataset.proxyMode || null,
-  } : null;
+  // Reuse the mode card node across dashboard rebuilds. Recreating it briefly exposes
+  // the indicator at its initial position and causes both sliders to flicker on return.
+  const preservedModeCard = state.status ? el.querySelector('.dashboard-mode-card') : null;
+  if (preservedModeCard) preservedModeCard.remove();
   el.innerHTML = '';
   const st = state.status;
 
@@ -3410,6 +3409,10 @@ function renderDashboard(el) {
   // 启动态（静默窗内无人重绘就一直挂着）。停止/空闲一律「已停止」。
   const starting = !live && !!st.running;
   const running = live || starting;
+  // Reuse only when the old card's run-mode controls have the same running/disabled state;
+  // otherwise use the newly wired card so start/stop transitions update clickability.
+  const reuseModeCard = !!(preservedModeCard
+    && preservedModeCard.querySelector('[data-run-mode]')?.disabled === !running);
   // 与脚本 core_path 同一套选择：official / jieluojun 之外（含空值）一律按 liuran001
   const coreKey = currentCoreKey(st);
   const coreName = currentCoreName(st);
@@ -3627,10 +3630,11 @@ function renderDashboard(el) {
     // ★即时反馈：按下就翻按钮与本地模式记忆（不等 PATCH 往返——往返要过控制器 API，
     //  慢设备上秒级），失败整组翻回并提示；成功后的回读（getConfigs）照常校正。
     const prevMode = curMode;
+    const requestPid = String(state.status?.pid || st.pid || '');
     curMode = v;
     modeBtns.forEach((button, i) => button.classList.toggle('on', modes[i][0] === v));
     segSync(modeSeg);
-    modeOverride = { pid: String(st.pid || ''), mode: v };
+    modeOverride = { pid: requestPid, mode: v };
     if (state.status) state.status.mode = v;
     if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
     lastStatusSig = statusSig(state.status);
@@ -3650,9 +3654,9 @@ function renderDashboard(el) {
       // 就是又一整个 shell 进程，而状态轮询本来就会带回权威 mode，跳过即可。
       if (viaBridge) return;
       getConfigs().then(config => {
-        if (id !== modeRequestId || !config?.mode || String(state.status?.pid || '') !== String(st.pid || '')) return;
+        if (id !== modeRequestId || !config?.mode || String(state.status?.pid || '') !== requestPid) return;
         curMode = config.mode;
-        modeOverride = { pid: String(st.pid || ''), mode: config.mode };
+        modeOverride = { pid: requestPid, mode: config.mode };
         const changedMode = state.status?.mode !== config.mode;
         if (state.status) state.status.mode = config.mode;
         if (changedMode && typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-changed'));
@@ -3691,38 +3695,13 @@ function renderDashboard(el) {
   modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
   // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
   // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
-  const syncModeSegFromPrevious = (seg, dataKey, previousValue) => {
-    const indicator = seg.querySelector(':scope > i');
-    const selected = [...seg.querySelectorAll(':scope > button')].find(button => button.classList.contains('on'));
-    const previous = previousValue == null ? null
-      : [...seg.querySelectorAll(':scope > button')].find(button => button.dataset[dataKey] === previousValue);
-    if (indicator && selected && previous && previous !== selected && previous.offsetWidth > 0) {
-      // Seed the new DOM at the old selection with transitions disabled, then let the
-      // ordinary shared segSync transition move to the new selection on the next frame.
-      const width = previous.offsetWidth;
-      const left = previous.offsetLeft;
-      indicator.style.transition = 'none';
-      indicator.style.width = width + 'px';
-      indicator.style.transform = `translateX(${left}px)`;
-      seg._segInitialized = true;
-      seg._segKey = width + '|' + left;
-      void indicator.offsetWidth;
-      requestAnimationFrame(() => {
-        if (!seg.isConnected) return;
-        indicator.style.removeProperty('transition');
-        segSync(seg);
-      });
-    } else segSync(seg);
-  };
-  const syncSegs = () => {
-    syncModeSegFromPrevious(modeSeg, 'runMode', previousDashboardModes?.run);
-    syncModeSegFromPrevious(pmSeg, 'proxyMode', previousDashboardModes?.takeover);
-  };
-  requestAnimationFrame(() => requestAnimationFrame(syncSegs));
+  const syncSegs = () => { segSync(modeSeg); segSync(pmSeg); };
+  if (!reuseModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
   // 布局顺序与示范站一致：状态卡（总开关）在最上，其次是出口 IP / 流量，模式卡在其后。
   // 两者都建好后一起挂载，paintUptime 的 requestAnimationFrame 在挂载之后才跑，
   // 取不到元素的问题不存在。
-  el.append(hero, exitIpCard, trafficCard, modeCard);
+  el.append(hero, exitIpCard, trafficCard, reuseModeCard ? preservedModeCard : modeCard);
+  if (reuseModeCard) paintDashboardProxyModeSelection();
   // The egress controls are created while detached; synchronize only after insertion.
   syncEgressHideButton();
   // 前面建卡时 DOM 尚未挂载，paintTrafficCard 会因 isConnected 守卫跳过；挂载后再刷一次，
