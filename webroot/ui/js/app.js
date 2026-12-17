@@ -2649,6 +2649,7 @@ async function restartDashboardService() {
     // ACK 已在后端释放生命周期锁；不再追加最多三轮完整 status + 1s 间隔。
     await refreshStatus(false, false, restarted);
     if (state.status?.running) {
+      refreshDashboardEgressAfterRouteChange();
       // 与总开关启动流程同款收尾：新核确认活后给代理页补一次软刷新。
       // ACK 时点的那次重拉若已在控制器空窗里重试到放弃，这里就地再拉一轮，
       // 节点立刻上屏，不用切页再切回来。
@@ -3096,12 +3097,14 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
-window.addEventListener('mihomo-mode-applied', () => {
-  // Re-probe only after the mode change succeeds (and stale flows are closed), so the
-  // dashboard's egress IP reflects the route now in effect. Defer when the card is not mounted.
+function refreshDashboardEgressAfterRouteChange() {
+  // Invalidate any probe started before the route/service transition. Force a fresh
+  // browser-direct lookup now; if the dashboard card is absent, keep it pending for mount.
   egressNeedsRefresh = true;
+  egressRequestGeneration++;
   if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
-});
+}
+window.addEventListener('mihomo-mode-applied', refreshDashboardEgressAfterRouteChange);
 function paintDashboardProxyModeSelection() {
   if (current !== 'page-dashboard') return;
   syncDashboardRunModeSelection();
@@ -3284,17 +3287,8 @@ async function doToggleCore(v, el) {
     // 用软刷新原地换内容——不清缓存、不重挂骨架，代理页不再「过一会整页刷新一次」。
     // 若此刻还没有任何数据（首次拉取失败挂着错误态），loadProxyData 成功后同样原地替换。
     if (!failed && v) refreshProxyDataSoft(true);
-    // 启停会改变浏览器直连所经过的出口路由。成功后作废旧请求，并在动作结束
-    // 后单独强制探测一次，避免依赖主页重绘是否发生/是否命中待刷新分支。
-    if (!failed) {
-      egressNeedsRefresh = true;
-      egressRequestGeneration++; // 丢弃启停前尚未完成的出口探测
-      setTimeout(() => {
-        if (document.querySelector('#page-dashboard .egress-ip-card')) {
-          void refreshDashboardEgress(true);
-        }
-      }, 1200);
-    }
+    // 与成功切换运行模式共用同一条出口路由变更刷新流程。
+    if (!failed) refreshDashboardEgressAfterRouteChange();
   } catch (e) {
     // 命令桥/网络层异常（此前静默冒泡，用户看不到任何结果）。
     // 命令没发出去就没人带回权威结果：立刻放行心跳把真状态拉回来，别让
