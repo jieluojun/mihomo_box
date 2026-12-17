@@ -519,7 +519,8 @@ const strip = (src) => {
     && collapseCss.includes('.proxy-node-server-address.is-loading { visibility: hidden; }'),
     'IP 行在数据到达前预留尺寸，且保留原有节点 IP 字号样式');
   ok(proxyPage.includes("const selectedName = String(currentDict?.[group.name]?.now || '')") && proxyPage.includes('if (!selectedName || !Array.isArray(selectedMeta?.all))') && proxyPage.includes('setOpenGroups([selectedName])') && proxyPage.includes('setTimeout(() => requestAnimationFrame(() => {') && proxyPage.includes('}), 300);') && proxyPage.includes('if (!target.isConnected || !openGroups.has(selectedName)) return;') && proxyPage.includes("const topNav = document.getElementById('appbar');") && proxyPage.includes('const desiredTop = (topNav?.getBoundingClientRect().bottom || 0) + 12;') && proxyPage.includes('window.scrollBy({ top: delta, behavior: \'smooth\' })') && proxyPage.includes('双列直接把当前选中的子策略组卡片放进浮层'), '长按双列代理组弹出当前选中的子策略组卡片，单列跳转到该组原位');
-  ok(proxyPage.includes('animateDualCardReturn(groupCardEl, modal)')
+  ok(proxyPage.includes('const collapsedHeight = card.offsetHeight;')
+    && proxyPage.includes("card.classList.remove('is-open')")
     && proxyPage.includes("modal.hidden = !modal.querySelector('.proxy-modal-body .proxy-group-card')")
     && proxyPage.includes('cancelDualCardReturn(modal, true)')
     && proxyPage.includes('const hasOtherModalCard = modal.querySelectorAll')

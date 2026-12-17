@@ -1240,8 +1240,15 @@ function moveCardToModal(card, pageEl) {
     if (!card._dualMarker || !card._dualMarker.isConnected) {
       const bodyEl = card.querySelector(':scope > .proxy-node-body');
       const prevHidden = bodyEl ? bodyEl.hidden : null;
+      const wasOpen = card.classList.contains('is-open');
       if (bodyEl) bodyEl.hidden = true;
-      const collapsedHeight = card.getBoundingClientRect().height;
+      // Measure the actual compact layout box, not its visual bounding box: long-press
+      // :active scaling can shrink getBoundingClientRect(), leaving a short placeholder.
+      // Also remove is-open while measuring because the compact column hides the batch
+      // button for closed cards; the placeholder must match that exact closed height.
+      card.classList.remove('is-open');
+      const collapsedHeight = card.offsetHeight;
+      if (wasOpen) card.classList.add('is-open');
       if (bodyEl) bodyEl.hidden = prevHidden;
       card._dualMarker = h('div', {
         class: 'proxy-col-placeholder',
