@@ -152,7 +152,34 @@ export function subscribeTraffic(onSample, onState = () => {}) {
     onState(false);
   };
 }
-export const patchMode = mode => controller.request('PATCH', '/configs', { mode });
+async function closeConnectionsForModeChange() {
+  const snapshot = await controller.request('GET', '/connections', undefined, { timeout: 25000 });
+  const connections = Array.isArray(snapshot?.connections) ? snapshot.connections : [];
+  const ids = connections.map(connection => connection?.id)
+    .filter(id => id !== undefined && id !== null && String(id));
+  let closed = 0;
+  for (let i = 0; i < ids.length; i += 8) {
+    const results = await Promise.allSettled(ids.slice(i, i + 8).map(id =>
+      controller.request('DELETE', '/connections/' + encodeURIComponent(String(id)) )));
+    closed += results.filter(result => result.status === 'fulfilled').length;
+  }
+  return { total: ids.length, closed };
+}
+
+export async function patchMode(mode) {
+  // Mihomo changes the mode for new flows, but existing connections retain the route
+  // they were created with. Close the current flows after the PATCH so both UI entry
+  // points apply the new mode immediately. Do not report PATCH as failed if only cleanup fails.
+  const result = await controller.request('PATCH', '/configs', { mode });
+  try {
+    const { total, closed } = await closeConnectionsForModeChange();
+    if (closed < total) uiLog('warn', `运行模式已切换，仅断开 ${closed}/${total} 条旧连接`);
+  } catch (e) {
+    uiLog('warn', '运行模式已切换，但读取或断开旧连接失败', e?.message || String(e));
+  }
+  if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-applied'));
+  return result;
+}
 
 // zashboard src/api/clash.ts: exact endpoint and request-body semantics.
 // Serialize lifecycle writes; never stop/start the module after a lost API response.

@@ -932,15 +932,16 @@ function renderShell(el) {
     const key = String(value).toLowerCase();
     return [key, modeNames[key] || String(value)];
   });
-  const mode = selectCtl(modeOptions, String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase(), { title: '代理模式' });
+  const mode = selectCtl(modeOptions, String(state.status?.mode || state.cfg?.mode || 'rule').toLowerCase(), { title: '运行模式' });
   mode.classList.add('proxy-mode-select');
-  mode.setAttribute('aria-label', '代理模式');
+  mode.setAttribute('aria-label', '运行模式');
   mode.addEventListener('change', async () => {
     const nextMode = mode.value.toLowerCase();
     try {
       await patchMode(nextMode);
+      // Runtime mode changes are applied through the controller API only; do not mutate
+      // the saved YAML/config model, which represents the user's persistent config.
       if (state.status) state.status.mode = nextMode;
-      if (state.cfg) state.cfg.mode = nextMode;
       window.dispatchEvent(new Event('mihomo-mode-changed'));
       void refreshProxyDataSoft();
       uiToast(`代理模式已切换为${modeNames[nextMode] || nextMode}`);
@@ -3394,7 +3395,12 @@ async function selectNode(group, name) {
 
 window.addEventListener('mihomo-mode-changed', () => {
   const page = document.getElementById('page-proxies');
-  if (page?._proxyMounted && page.isConnected) renderProxyData(page);
+  if (!page?._proxyMounted || !page.isConnected) return;
+  // The toolbar's custom select is not rebuilt when only proxy data is rerendered.
+  // Keep it in sync when mode changes elsewhere (e.g. the dashboard segmented control).
+  const modeSelect = page.querySelector('.proxy-mode-select');
+  if (modeSelect) modeSelect.value = proxyMode();
+  renderProxyData(page);
 });
 
 window.addEventListener('mihomo-providers-updated', event => {

@@ -4740,6 +4740,11 @@ export async function saveConfig({ silent, restart = false, afterWrite, requireR
           // 重启成功 = 内核已按新配置运行：代理页缓存的旧出站数据整体作废。
           emitCoreConfigApplied();
           if (window.refreshStatus) await window.refreshStatus(false, false, restartResult);
+          // Every successful transparent-mode restart (dashboard, inbound TUN/eBPF, or
+          // settings Tproxy) must re-probe the dashboard egress through the newly active route.
+          if (transparentMode) {
+            try { window.dispatchEvent(new window.Event('mihomo-mode-applied')); } catch (_) {}
+          }
           if (!silent && !(typeof window !== 'undefined' && window.__mbDoneToastAt && window.__mbDoneToastSeq === window.__mbOpToastSeq)) {
             if (typeof window !== 'undefined') { window.__mbDoneToastAt = Date.now(); window.__mbDoneToastSeq = window.__mbOpToastSeq; }
             uiToast('✅ 配置已保存，服务已重启', 3200);
@@ -5409,9 +5414,15 @@ export function segSync(seg) {
   if (w <= 0) return;
   const key = w + '|' + on.offsetLeft;
   if (seg._segKey !== key) {
+    const initialPosition = !seg._segInitialized;
+    seg._segInitialized = true;
     seg._segKey = key;
+    if (initialPosition) ind.style.transition = 'none';
     ind.style.width = w + 'px';
     ind.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (initialPosition) requestAnimationFrame(() => {
+      if (seg.isConnected) ind.style.removeProperty('transition');
+    });
   }
   if (!seg.classList.contains('ready')) seg.classList.add('ready');
 }
