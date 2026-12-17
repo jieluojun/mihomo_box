@@ -767,12 +767,12 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   const pollTpStatus = (want, deadline) => {
     stopTpPoll();
     const step = async () => {
-      if (sheetClose && !sheetClose.isCurrent()) return;   // 弹层已换/已关：停
+      if (sheetClose && !sheetClose.isCurrent()) { finishSettingsTproxyModePending(); return; }   // 弹层已换/已关：停
       try { await refreshModState(); } catch (e) { /* 状态刷新失败不影响开关 */ }
-      if (sheetClose && !sheetClose.isCurrent()) return;   // 往返期间被关/被换：停
+      if (sheetClose && !sheetClose.isCurrent()) { finishSettingsTproxyModePending(); return; }   // 往返期间被关/被换：停
       if (!tpBusy && tpSwInput) tpSwInput.checked = !!(state.status && state.status.tproxy === 'true');
       if (!tpBusy) tpStatus.textContent = tproxyStatusText();
-      if (tproxyReached(want) || Date.now() >= deadline) { tpPollTimer = null; return; }
+      if (tproxyReached(want) || Date.now() >= deadline) { tpPollTimer = null; finishSettingsTproxyModePending(); return; }
       tpPollTimer = setTimeout(step, 900);
     };
     tpPollTimer = setTimeout(step, 350);
@@ -811,8 +811,12 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
       h('div', { class: 'f-ctl' }, tpDiagBtn, (() => {
         let sw;
         sw = switchCtl(tpOn, async (v) => {
-          if (tpBusy) { sw.querySelector('input').checked = !v; return; }
+          if (tpBusy || proxyModeBusy) { sw.querySelector('input').checked = !v; return; }
           tpBusy = true;
+          proxyModeBusy = true;
+          proxyModeTarget = v ? 'tproxy' : '无';
+          settingsTproxyModePending = true;
+          paintDashboardProxyModeSelection();
           const wasDirty = state.dirty;
           // 开启会重启内核：提示等「新核确认、时长归零」那一帧再弹（见 armUpToast）。
           const tpWasRunning = !!(state.status && state.status.running);
@@ -872,6 +876,8 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
             if (ok) pollTpStatus(v, Date.now() + 14000);
           } finally {
             tpBusy = false;
+            if (!tpOk) finishSettingsTproxyModePending();
+            else paintDashboardProxyModeSelection();
             if (!tpOk) dropPendingUpToast();   // 失败/异常：不留待弹提示
             // 同系统 IPv6：把 20s 长窗收回成 2.5s 补读短窗（Math.min 不挤掉别处的静默窗）
             if (tpQuiet) { restartQuietUntil = Math.min(restartQuietUntil, Date.now() + 2500); tpQuiet = false; }
@@ -1044,6 +1050,7 @@ let modeOverride = null;
 let modeBusy = false;
 let proxyModeBusy = false;
 let proxyModeTarget = null; // UI-only in-flight target; cleared on completion/failure, never a runtime claim.
+let settingsTproxyModePending = false;
 let svcBusy = false;   // 总开关启停在途：防连击（乐观渲染后用户可能以为没生效再点）
 
 // ============================================================
@@ -3094,6 +3101,13 @@ function paintDashboardProxyModeSelection() {
     label.hidden = !state.dirty && !switching;
     label.textContent = switching ? '切换中…' : '草稿 · 未应用';
   });
+}
+function finishSettingsTproxyModePending() {
+  if (!settingsTproxyModePending) return;
+  settingsTproxyModePending = false;
+  proxyModeBusy = false;
+  proxyModeTarget = null;
+  paintDashboardProxyModeSelection();
 }
 onConfigDraftChange(paintDashboardProxyModeSelection);
 window.addEventListener('mihomo-service-idle', () => {
