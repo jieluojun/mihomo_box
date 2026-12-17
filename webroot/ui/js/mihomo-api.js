@@ -177,6 +177,7 @@ export async function patchMode(mode) {
   } catch (e) {
     uiLog('warn', '运行模式已切换，但读取或断开旧连接失败', e?.message || String(e));
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('mihomo-mode-applied'));
   return result;
 }
 

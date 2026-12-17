@@ -3072,6 +3072,12 @@ window.addEventListener('mihomo-mode-changed', () => {
   syncDashboardRunModeSelection();
   paintDashboardProxyModeSelection();
 });
+window.addEventListener('mihomo-mode-applied', () => {
+  // Re-probe only after the mode change succeeds (and stale flows are closed), so the
+  // dashboard's egress IP reflects the route now in effect. Defer when the card is not mounted.
+  egressNeedsRefresh = true;
+  if (document.querySelector('#page-dashboard .egress-ip-card')) void refreshDashboardEgress(true);
+});
 function paintDashboardProxyModeSelection() {
   syncDashboardRunModeSelection();
   const switching = proxyModeBusy && !!proxyModeTarget;
@@ -3147,6 +3153,7 @@ async function switchDashboardProxyMode(mode) {
     armUpToast(modeMsg);
     const ok = await saveConfig({ silent: true, restart: true, requireRestartSuccess: true });
     if (!ok) dropPendingUpToast();
+    else window.dispatchEvent(new window.Event('mihomo-mode-applied'));
   } catch (e) {
     dropPendingUpToast();
     uiToast('代理模式切换失败：' + (e?.message || String(e)), 5000);
