@@ -1959,8 +1959,10 @@ export async function renderConnectionProxyGroupCards(chainNames) {
   const names = new Set((Array.isArray(chainNames) ? chainNames : []).map(String));
   return liveGroups(liveData).filter(group => names.has(group.name)).map(group => {
     const icon = groupIcon(group);
+    const visibleNames = group.all.filter(name => keepWhenHidingDead(name, nodeMeta(name, dict, pIndex)));
+    const countText = `${proxyPrefs.hideDead ? `${visibleNames.length}/` : ''}${group.all.length} 个节点`;
     const count = h('span', { class: 'proxy-group-node-count proxy-group-count-clip' },
-      h('span', { class: 'proxy-group-count-text', text: `${group.all.length} 个节点` }));
+      h('span', { class: 'proxy-group-count-text', text: countText }));
     const title = h('div', { class: 'proxy-group-title' },
       h('span', { class: 'proxy-group-name' }, h('span', { class: 'proxy-group-name-text', text: group.name })),
       badge(group.type || '代理组', 'b'), count);
@@ -1974,8 +1976,9 @@ export async function renderConnectionProxyGroupCards(chainNames) {
     const head = h('div', { class: 'proxy-group-head' + (icon ? '' : ' no-icon') }, title, now,
       h('div', { class: 'proxy-group-head-actions' }, batch));
     if (icon) head.prepend(icon);
-    const grid = h('div', { class: 'proxy-node-grid' }, ...group.all.map(name =>
-      nodeCard(group, name, nodeMeta(name, dict, pIndex) || dict[name] || {}, dict, pIndex)));
+    const grid = h('div', { class: 'proxy-node-grid' }, ...(visibleNames.length ? visibleNames.map(name =>
+      nodeCard(group, name, nodeMeta(name, dict, pIndex) || dict[name] || {}, dict, pIndex))
+      : [emptyHintEl()]));
     result = card();
     result.classList.add('proxy-group-card', 'single-column', 'connection-proxy-group', 'is-open');
     result.dataset.proxyGroup = group.name;
