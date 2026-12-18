@@ -514,8 +514,9 @@ const strip = (src) => {
   const appForProxyResume = sources.get('app.js') || '';
   ok(proxyPage.includes('el._proxyNeedsRefresh = true;')
     && proxyPage.includes('el._proxyNeedsRefresh = false;')
-    && appForProxyResume.includes("if (id === 'page-proxies' && sec._proxyNeedsRefresh) refreshProxyDataSoft(true);"),
-    '重启后的代理快照仍未成功采纳时，切回代理页会绕过通用页面缓存重试刷新');
+    && appForProxyResume.includes('const proxyWasMounted = !!sec._proxyMounted;')
+    && appForProxyResume.includes("if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true);"),
+    '从配置/工具等页面返回代理页时强制重读运行快照，不执行主动测速');
   ok(proxyPage.includes('if (!adoptProxyData(j)) {') && proxyPage.includes('el._proxyNeedsRefresh = false;'),
     '仅在接受到新的代理快照后清除代理页待刷新标记');
   ok(proxyPage.includes('const next = new Set(openGroups);') && proxyPage.includes('if (next.has(group.name)) next.delete(group.name);') && proxyPage.includes('else next.add(group.name);') && proxyPage.includes('setOpenGroups([...next]);'), '代理组卡片独立切换展开态，不自动收起其它组');

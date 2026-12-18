@@ -167,6 +167,9 @@ function showPage(id) {
     const key = currentCoreKey(st);
     syncDashboardSubtitle(currentCoreName(st), st.current_ver || st[key + '_ver'] || '');
   }
+  // Remember whether proxies was mounted before prebuild; first visits use the
+  // normal initial load and should not launch a duplicate refresh below.
+  const proxyWasMounted = !!sec._proxyMounted;
   // 代理页、内核页和工具页在切换前预构建：首次落地即可同步画出内容，
   // 预构建后揭开时第一帧就不是空白，切换平滑秒开。
   const prebuild = !DEMO
@@ -184,10 +187,11 @@ function showPage(id) {
   }
   // 内容已经预热后再显隐，切页平移时第一帧就是完整页面；轻页仍先显示空壳再双 rAF 渲染。
   pages.forEach(p => { p.hidden = p.id !== id; });
-  // A post-restart proxy refresh may still be pending while this page was cached.
-  // Returning to it should retry the authoritative snapshot instead of trusting the
-  // generic page-render TTL/revision cache.
-  if (id === 'page-proxies' && sec._proxyNeedsRefresh) refreshProxyDataSoft(true);
+  // The proxy page is intentionally kept mounted while other tabs are shown, so its
+  // generic page-render TTL can otherwise preserve old delay history on return.
+  // Refresh the live snapshot on every actual navigation back to proxies; this is a
+  // data reload only and does not launch active latency tests.
+  if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true);
   navScrollTo = Math.max(0, scrollMem[id] | 0);
   window.scrollTo({ top: navScrollTo });
   updateToTop();   // 位置没变则无滚动事件，切页落地时顺带刷一次按钮
