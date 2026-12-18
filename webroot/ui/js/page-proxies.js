@@ -1464,13 +1464,6 @@ function scheduleCoreAppliedRefresh(page) {
       return;
     }
     coreAppliedRefreshTimer = 0;
-    // Re-reading /proxies only updates whatever history the core already has;
-    // a fresh process often has no delay history yet. Run the existing bounded,
-    // concurrency-limited all-node test once for this lifecycle generation.
-    if (coreAppliedAutoTestGeneration !== generation) {
-      coreAppliedAutoTestGeneration = generation;
-      void testAllNodes();
-    }
   };
   coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
 }
@@ -1520,7 +1513,6 @@ onCoreConfigApplied(invalidateProxyData);
 let softPending = false;
 let coreAppliedRefreshTimer = 0;
 let coreAppliedRefreshGeneration = 0;
-let coreAppliedAutoTestGeneration = 0;
 export function refreshProxyDataSoft(forceLatest = false) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
