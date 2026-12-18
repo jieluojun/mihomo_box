@@ -1455,6 +1455,17 @@ function scheduleCoreAppliedRefresh(page) {
     }
     coreAppliedRefreshTimer = 0;
     refreshProxyDataSoft(true);
+    // The controller can accept /proxies before startup URL-test/history work has
+    // settled. Re-read the snapshot twice over the next few seconds; this is not
+    // an active latency test and lets the core's own updated history reach the UI.
+    let followups = 0;
+    const refreshSettledSnapshot = () => {
+      if (generation !== coreAppliedRefreshGeneration || !page?.isConnected) return;
+      refreshProxyDataSoft(true);
+      if (++followups < 2) coreAppliedRefreshTimer = setTimeout(refreshSettledSnapshot, 2500);
+      else coreAppliedRefreshTimer = 0;
+    };
+    coreAppliedRefreshTimer = setTimeout(refreshSettledSnapshot, 2500);
   };
   coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
 }
