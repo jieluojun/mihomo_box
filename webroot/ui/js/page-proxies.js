@@ -1447,23 +1447,14 @@ function scheduleCoreAppliedRefresh(page) {
   const refreshWhenRunning = () => {
     if (generation !== coreAppliedRefreshGeneration || !page?.isConnected) return;
     if (!page._proxyMounted) renderProxyPage(page);
-    // Restart ACK and status polling can race. Keep checking through the full
-    // startup grace; a single early request can hit the controller's listen gap.
+    // The restart acknowledgement and the status poll can race. Wait for the
+    // authoritative running state before issuing Zashboard-style reloadAll.
     if (coreIsStopped()) {
-      if (attempts++ < 40 && inStartGrace()) coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
-      else coreAppliedRefreshTimer = 0;
-      return;
-    }
-    // Keep the dirty bit until a fresh /proxies snapshot is actually adopted.
-    // If the controller was not ready (or a load was invalidated), retry in
-    // place instead of relying on showPage to rescue it on the next navigation.
-    if (page._proxyNeedsRefresh || loading) {
-      if (page._proxyNeedsRefresh && !loading) refreshProxyDataSoft(true);
-      if (attempts++ < 40) coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 1000);
-      else coreAppliedRefreshTimer = 0;
+      if (attempts++ < 16 && inStartGrace()) coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
       return;
     }
     coreAppliedRefreshTimer = 0;
+    refreshProxyDataSoft(true);
   };
   coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
 }
