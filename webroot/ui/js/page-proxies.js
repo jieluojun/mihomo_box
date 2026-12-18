@@ -1486,6 +1486,9 @@ export function invalidateProxyData() {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
   if (el && el.isConnected) {
+    // Keep a page-level dirty marker until a fresh /proxies response is accepted.
+    // Navigation may reuse the cached DOM while the lifecycle refresh is still in flight.
+    el._proxyNeedsRefresh = true;
     el._proxyMounted = false;
     renderProxyPage(el);
     // Re-enter the proxy page loader even if its previous mount was interrupted.
@@ -4341,8 +4344,13 @@ async function loadProxyData(el, force = false, soft = false) {
       // 而且这次失败很可能只是偶发的超时/截断。
       if (!liveData) throw new Error(describeApiFailure('/proxies', r, j));
       liveError = describeApiFailure('/proxies', r, j);
-    } else if (revision === proxyMutationRev && !adoptProxyData(j)) {
-      liveError = '新数据不完整，已保留上一次的代理列表';
+    } else if (revision === proxyMutationRev) {
+      if (!adoptProxyData(j)) {
+        liveError = '新数据不完整，已保留上一次的代理列表';
+      } else {
+        // Only clear the dirty marker after the post-restart proxy snapshot was accepted.
+        el._proxyNeedsRefresh = false;
+      }
     }
     bumpDataRev();
     if (!quietFirst && revision === proxyMutationRev && el.isConnected) renderProxyData(el);

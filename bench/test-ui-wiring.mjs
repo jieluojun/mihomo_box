@@ -511,6 +511,13 @@ const strip = (src) => {
   const collapseUi = read(path.join(JS, 'collapse-ui.js'));
   ok(collapseCss.includes('.collapse-motion-height') && collapseUi.includes('body.animate([') && collapseUi.includes('height: `${targetHeight}px`') && collapseUi.includes('opacity: targetOpacity'), '全站折叠动画使用 Zashboard 同款测量高度并淡入淡出内容');
   const proxyPage = sources.get('page-proxies.js') || '';
+  const appForProxyResume = sources.get('app.js') || '';
+  ok(proxyPage.includes('el._proxyNeedsRefresh = true;')
+    && proxyPage.includes('el._proxyNeedsRefresh = false;')
+    && appForProxyResume.includes("if (id === 'page-proxies' && sec._proxyNeedsRefresh) refreshProxyDataSoft(true);"),
+    '重启后的代理快照仍未成功采纳时，切回代理页会绕过通用页面缓存重试刷新');
+  ok(proxyPage.includes('if (!adoptProxyData(j)) {') && proxyPage.includes('el._proxyNeedsRefresh = false;'),
+    '仅在接受到新的代理快照后清除代理页待刷新标记');
   ok(proxyPage.includes('const next = new Set(openGroups);') && proxyPage.includes('if (next.has(group.name)) next.delete(group.name);') && proxyPage.includes('else next.add(group.name);') && proxyPage.includes('setOpenGroups([...next]);'), '代理组卡片独立切换展开态，不自动收起其它组');
   ok(proxyPage.includes('if (dualMode) {\n      // 双列模式维持原来的单卡浮层交互；单列模式允许多个组同时展开。') && proxyPage.includes('const openName = [...openGroups][0];'), '双列代理页保留原来的单卡浮层行为');
   ok(proxyPage.includes("rule: '规则'") && proxyPage.includes("global: '全局'") && proxyPage.includes("direct: '直连'"), '代理模式选项使用 Zashboard 对应的中文标签');

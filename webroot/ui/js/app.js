@@ -184,6 +184,10 @@ function showPage(id) {
   }
   // 内容已经预热后再显隐，切页平移时第一帧就是完整页面；轻页仍先显示空壳再双 rAF 渲染。
   pages.forEach(p => { p.hidden = p.id !== id; });
+  // A post-restart proxy refresh may still be pending while this page was cached.
+  // Returning to it should retry the authoritative snapshot instead of trusting the
+  // generic page-render TTL/revision cache.
+  if (id === 'page-proxies' && sec._proxyNeedsRefresh) refreshProxyDataSoft(true);
   navScrollTo = Math.max(0, scrollMem[id] | 0);
   window.scrollTo({ top: navScrollTo });
   updateToTop();   // 位置没变则无滚动事件，切页落地时顺带刷一次按钮
