@@ -1040,6 +1040,8 @@ function renderShell(el) {
       const providers = response?.providers || {};
       const names = Object.entries(providers).filter(([key, p]) => (p?.vehicleType || '') !== 'Compatible' && String(p?.name || key) !== 'default').map(([key, p]) => String(p?.name || key));
       await Promise.allSettled(names.map(name => controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 })));
+      invalidateProviderServerAddresses();
+      await loadProviderServerAddresses(true);
       await refreshProxyDataSoft();
       uiToast(`已提交 ${names.length} 个代理提供商更新`);
     } catch (e) { uiToast('更新代理提供商失败：' + (e.message || e)); }
@@ -1821,6 +1823,8 @@ function renderProxyData(el) {
         refreshBtn.disabled = true; refreshBtn.classList.add('is-loading');
         try {
           await controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 });
+          invalidateProviderServerAddresses();
+          await loadProviderServerAddresses(true);
           await refreshProxyDataSoft();
           uiToast(`已更新：${name}`);
         } catch (e) { uiToast(`更新失败：${name}（${e.message || e}）`); }
@@ -3534,6 +3538,7 @@ window.addEventListener('mihomo-mode-changed', () => {
 window.addEventListener('mihomo-providers-updated', event => {
   const snapshot = event.detail;
   if (!snapshot?.proxies?.proxies) return;
+  invalidateProviderServerAddresses();
   ++allLatencyGeneration;
   ++proxyMutationRev;
   // Provider refresh may legitimately remove nodes; use the authoritative full snapshot.
