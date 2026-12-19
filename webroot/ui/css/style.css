@@ -2550,7 +2550,15 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-node-body.collapse-grid-body { padding:0; }
 .collapse-grid-body { display:grid; grid-template-rows:0fr; transition:grid-template-rows .5s cubic-bezier(.3,1.1,.5,1); }
 .collapse-grid-body.collapse-grid-open { grid-template-rows:1fr; }
-.collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; }
+/* overflow:hidden 的裁剪边界要向外让 2px：聚焦光环画在控件外侧（box-shadow
+   0 0 0 1.5px，可见部分是边框盒外一圈 1.5px 的环带）。窄屏（≤520px）表单行变
+   竖排后输入框/select 与 inner 内容边缘完全齐平，环带左右两条直线段正好压在
+   裁剪线上被整段裁掉——只剩上下两条与四个圆角处有蓝色，即 TUN 卡「虚拟网卡名」
+   聚焦时蓝框左右两侧缺失的成因。padding 与负 margin 相互抵消：内容盒位置与
+   宽度不变，折叠动画的高度测量不受影响，只有裁剪边界外扩，光环完整可见。
+   overflow 本身保留：grid 收展路径（0fr→1fr 收合）与代理弹窗的滚动路径都依赖
+   inner 裁剪，不能去掉。 */
+.collapse-body-inner { min-width: 0; min-height: 0; overflow: hidden; padding: 0 2px; margin: 0 -2px; }
 @media(prefers-reduced-motion:reduce){.collapse-grid-body{transition:none!important}}
 .anchor-toolbar { gap: 8px; }
 .anchor-toolbar .anchor-count { min-width: 0; }
