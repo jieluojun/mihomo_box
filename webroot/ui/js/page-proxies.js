@@ -1040,6 +1040,8 @@ function renderShell(el) {
       const providers = response?.providers || {};
       const names = Object.entries(providers).filter(([key, p]) => (p?.vehicleType || '') !== 'Compatible' && String(p?.name || key) !== 'default').map(([key, p]) => String(p?.name || key));
       await Promise.allSettled(names.map(name => controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 })));
+      invalidateProviderServerAddresses();
+      await loadProviderServerAddresses(true);
       await refreshProxyDataSoft();
       uiToast(`已提交 ${names.length} 个代理提供商更新`);
     } catch (e) { uiToast('更新代理提供商失败：' + (e.message || e)); }
@@ -1455,6 +1457,17 @@ function scheduleCoreAppliedRefresh(page) {
     }
     coreAppliedRefreshTimer = 0;
     refreshProxyDataSoft(true);
+    // The controller can accept /proxies before startup URL-test/history work has
+    // settled. Re-read the snapshot three more times over the next few seconds;
+    // this is not an active latency test and lets the core's own history reach the UI.
+    let followups = 0;
+    const refreshSettledSnapshot = () => {
+      if (generation !== coreAppliedRefreshGeneration || !page?.isConnected) return;
+      refreshProxyDataSoft(true);
+      if (++followups < 3) coreAppliedRefreshTimer = setTimeout(refreshSettledSnapshot, 2500);
+      else coreAppliedRefreshTimer = 0;
+    };
+    coreAppliedRefreshTimer = setTimeout(refreshSettledSnapshot, 2500);
   };
   coreAppliedRefreshTimer = setTimeout(refreshWhenRunning, 500);
 }
@@ -1486,6 +1499,9 @@ export function invalidateProxyData() {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
   if (el && el.isConnected) {
+    // Keep a page-level dirty marker until a fresh /proxies response is accepted.
+    // Navigation may reuse the cached DOM while the lifecycle refresh is still in flight.
+    el._proxyNeedsRefresh = true;
     el._proxyMounted = false;
     renderProxyPage(el);
     // Re-enter the proxy page loader even if its previous mount was interrupted.
@@ -1807,6 +1823,8 @@ function renderProxyData(el) {
         refreshBtn.disabled = true; refreshBtn.classList.add('is-loading');
         try {
           await controller.request('PUT', '/providers/proxies/' + encodeURIComponent(name), undefined, { timeout: 75000 });
+          invalidateProviderServerAddresses();
+          await loadProviderServerAddresses(true);
           await refreshProxyDataSoft();
           uiToast(`已更新：${name}`);
         } catch (e) { uiToast(`更新失败：${name}（${e.message || e}）`); }
@@ -3520,6 +3538,7 @@ window.addEventListener('mihomo-mode-changed', () => {
 window.addEventListener('mihomo-providers-updated', event => {
   const snapshot = event.detail;
   if (!snapshot?.proxies?.proxies) return;
+  invalidateProviderServerAddresses();
   ++allLatencyGeneration;
   ++proxyMutationRev;
   // Provider refresh may legitimately remove nodes; use the authoritative full snapshot.
@@ -4341,8 +4360,13 @@ async function loadProxyData(el, force = false, soft = false) {
       // 而且这次失败很可能只是偶发的超时/截断。
       if (!liveData) throw new Error(describeApiFailure('/proxies', r, j));
       liveError = describeApiFailure('/proxies', r, j);
-    } else if (revision === proxyMutationRev && !adoptProxyData(j)) {
-      liveError = '新数据不完整，已保留上一次的代理列表';
+    } else if (revision === proxyMutationRev) {
+      if (!adoptProxyData(j)) {
+        liveError = '新数据不完整，已保留上一次的代理列表';
+      } else {
+        // Only clear the dirty marker after the post-restart proxy snapshot was accepted.
+        el._proxyNeedsRefresh = false;
+      }
     }
     bumpDataRev();
     if (!quietFirst && revision === proxyMutationRev && el.isConnected) renderProxyData(el);
