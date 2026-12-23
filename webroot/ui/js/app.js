@@ -4140,9 +4140,7 @@ function ensureSrcEditor() {
     editConfigSource(area.value); syncGutter(true); if (srcEditor.syncUndo) srcEditor.syncUndo();
   });
   area.addEventListener('change', () => { flushSrcEditor(); flushConfigSource(); });
-  area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); scheduleSrcFit(); });
-  // 聚焦即按（触屏上）预判的输入法高度排一次，见上面的「输入法弹出时的高度预判」
-  area.addEventListener('focus', () => fit());
+  area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
     gutter.scrollTop = area.scrollTop;
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
@@ -4437,44 +4435,6 @@ function ensureSrcEditor() {
     requestAnimationFrame(() => requestAnimationFrame(placeAtStart));
   };
 
-  // ---------- 输入法弹出时的高度预判 ----------
-  // 管理器 WebView 是 adjustResize：输入法每一帧动画都会压矮布局视口，弹层的 max-height 随之逐帧变化。
-  // 编辑器撑满弹层时，弹层尺寸每帧都在变，整块弹层（含大文本域）要每帧重排、重绘。
-  // 本地模拟实测（无头 Chromium + CPU 节流 6 倍）：撑满时键盘动画的主线程耗时约为「内容矮于视口」时的 2–3 倍，
-  // 这就是点开输入法卡顿的主因。对策：聚焦的那一刻就把编辑器按「输入法弹出后的可用高度」排好，
-  // 动画期间弹层内容始终矮于视口、尺寸不再逐帧变化；输入法稳定后再按实际视口校正一次。
-  // 输入法高度取上一次实测值（存 localStorage，同一台设备基本不变），从未测过时按视口 40% 估。
-  const SRC_KB_KEY = 'mihomo-src-kb-px';
-  let srcKbPx = 0;
-  try { srcKbPx = parseFloat(localStorage.getItem(SRC_KB_KEY)) || 0; } catch (_) { /* 不可用：本次会话内估算 */ }
-  // 输入法未弹出时的视口尺寸。键盘只会压矮视口，所以取见过的最大值；横竖屏切换后重新记。
-  let srcIdle = { w: 0, h: 0 };
-  const viewportH = () => document.documentElement.clientHeight || window.innerHeight || 0;
-  const noteIdleViewport = () => {
-    const w = window.innerWidth, h = viewportH();
-    if (srcIdle.w !== w) srcIdle = { w, h };
-    else if (h > srcIdle.h) srcIdle.h = h;
-  };
-  // 预判只服务于触屏（会弹输入法的设备）；桌面端聚焦不该让编辑器跳动。
-  const isCoarsePointer = () => {
-    try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
-  };
-  // 弹层里除编辑器以外的固定开销：抓条 + 标题 + 工具行 + 内边距 + 底栏
-  const sheetFixedPx = (sheet, content) => {
-    const cs = getComputedStyle(content);
-    const footer = document.getElementById('sheetFooter');
-    const grabber = sheet.querySelector('.sheet-grabber');
-    const heading = content.querySelector('h3');
-    return (grabber ? grabber.offsetHeight + (parseFloat(getComputedStyle(grabber).marginBottom) || 0) : 22)   // 抓条有负下边距，算净占高
-      + (heading ? heading.offsetHeight + 12 : 0)
-      + tools.offsetHeight + 10                                   // 文档名 + 校验徽标 + 上传那一行
-      + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-      + (footer && !footer.hidden ? footer.offsetHeight : 0);
-  };
-  const setEditorPx = (px) => {
-    const v = Math.round(Math.max(SRC_MIN_H, px)) + 'px';
-    if (editorBox.style.height !== v) { editorBox.style.height = v; syncGutter(false); }
-  };
   // 编辑器高度：宽度始终满宽，高度直接占满弹层可用空间（即原「二段展开」的满高效果）。
   // 可用高度必须按「弹层能长到多高」算，不能量当前内容区高度 —— 弹层是内容撑开的，
   // 编辑器一矮，弹层跟着矮、内容区也跟着矮，下一帧量出来还是矮的，编辑器就再也长不回去
@@ -4488,30 +4448,25 @@ function ensureSrcEditor() {
     const content = document.getElementById('sheetContent');
     if (!content || !content.contains(editorBox) || !sheet || sheet.hidden) return;
     if (sheet._grabActive) return;   // 手指正按着横条拖：这时改高度会让弹层在指下自己长高/变矮
-    const fixed = sheetFixedPx(sheet, content);
-    const vh = viewportH();
+    const cs = getComputedStyle(content);
+    const footer = document.getElementById('sheetFooter');
+    const grabber = sheet.querySelector('.sheet-grabber');
+    const heading = content.querySelector('h3');
+    const fixed = (grabber ? grabber.offsetHeight + (parseFloat(getComputedStyle(grabber).marginBottom) || 0) : 22)   // 抓条有负下边距，算净占高
+      + (heading ? heading.offsetHeight + 12 : 0)
+      + tools.offsetHeight + 10                                   // 文档名 + 校验徽标 + 上传那一行
+      + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+      + (footer && !footer.hidden ? footer.offsetHeight : 0);
+    const vh = document.documentElement.clientHeight || window.innerHeight || 0;
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
-    if (document.activeElement !== area) {
-      noteIdleViewport();
-    } else if (srcIdle.h && srcIdle.w === window.innerWidth) {
-      // 聚焦中、视口已稳定：视口比空闲时矮多少就是输入法高度，记下来供下次聚焦预判
-      const measured = Math.round(srcIdle.h - vh);
-      if (measured > 120 && measured > srcKbPx) {
-        srcKbPx = measured;
-        try { localStorage.setItem(SRC_KB_KEY, String(measured)); } catch (_) { /* 不可用则只记本次 */ }
-      }
-    }
     let maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
     const sheetMax = parseFloat(getComputedStyle(sheet).maxHeight);
     if (Number.isFinite(sheetMax) && sheetMax > 0) maxSheet = Math.min(maxSheet, sheetMax);
-    // 聚焦中（触屏）：输入法正在弹出或已弹出。视口可能还没开始变化，这时的 vh 仍是空闲值，
-    // 不封顶的话会把刚预判好的矮编辑器重新撑满（touchend 排的重排正好落在这个时机）。
-    // 所以再按「空闲视口 − 预判输入法高度」封一次顶；输入法稳定后实际视口更矮，取较小者。
-    if (document.activeElement === area && srcIdle.h && isCoarsePointer()) {
-      maxSheet = Math.min(maxSheet, srcIdle.h - (srcKbPx || Math.round(srcIdle.h * 0.4)));
-    }
-    setEditorPx(Math.max(0, maxSheet - fixed));
+    const avail = Math.max(0, maxSheet - fixed);
+    const px = Math.round(Math.max(SRC_MIN_H, avail)) + 'px';
+    if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
+
   srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
