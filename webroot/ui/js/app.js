@@ -3955,17 +3955,12 @@ let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = fals
 // 编辑器高度下限（px）：保证输入法弹出时仍有可读的编辑区。高度上限就是弹层自身的
 // CSS max-height —— 编辑器直接占满弹层可用空间。
 const SRC_MIN_H = 180;
-// 视口变化（输入法弹出/收起、旋转）后重新排一次编辑器高度。
-// 不能逐帧排：安卓输入法的弹出/收起动画期间 resize 会连着来很多条，每条都要「读布局 → 写高度
-// → 整页重新布局」，等于把键盘动画的每一帧都压在主线程上，点开输入法时的卡顿就是这里来的。
-// 所以改成尾随防抖：resize 停下 SRC_FIT_SETTLE_MS 之后只排一次、直接按终态算高度。
-// 动画期间弹层的 max-height 由 CSS 自己跟着视口走，编辑器短暂比弹层略高时，弹层内容区会
-// 出现滚动而不是挤掉底栏（.sheet-content 可滚、底栏 flex:none），动画一停高度立即校正。
-const SRC_FIT_SETTLE_MS = 120;
-let srcFitT = 0;
+// 视口变化（输入法弹出/收起、旋转）后重新排一次编辑器高度。用 rAF 合并：安卓输入法动画期间
+// 每帧都可能来一条 resize，逐条处理只会抖，合并后跟着弹层一起平滑变化。
+let srcFitRaf = 0;
 function scheduleSrcFit() {
-  clearTimeout(srcFitT);
-  srcFitT = setTimeout(() => { srcFitT = 0; if (srcEditor && srcEditor.fit) srcEditor.fit(); }, SRC_FIT_SETTLE_MS);
+  if (srcFitRaf || typeof requestAnimationFrame !== 'function') return;
+  srcFitRaf = requestAnimationFrame(() => { srcFitRaf = 0; if (srcEditor && srcEditor.fit) srcEditor.fit(); });
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', scheduleSrcFit);
@@ -4192,9 +4187,6 @@ function ensureSrcEditor() {
     zoomHideT = setTimeout(() => zoomBadge.classList.remove('on'), 800);
   };
   let pinch = null;   // { d0, px0, mx, my, offX, offY, cx, cy }
-  // touchstart 只做记录、从不 preventDefault，所以标成被动监听：非被动会让浏览器在每次按下时
-  // 等 JS 回话才肯派发点按，源码框的「点一下弹出输入法」就跟着慢半拍。
-  // 真正要拦截的 touchmove（捏合期间收回原生平移）仍是非被动的，见下面。
   editorBox.addEventListener('touchstart', (e) => {
     clearTimeout(zoomHideT);   // 连续捏合：上一段的淡出计时别把本次徽标收掉
     if (e.touches.length !== 2) { pinch = null; return; }
@@ -4210,7 +4202,7 @@ function ensureSrcEditor() {
       cx: area.scrollLeft + mx - rect.left, cy: area.scrollTop + my - rect.top };
     zoomBadge.textContent = Math.round(srcFontPx / SRC_FONT_BASE * 100) + '%';
     holdZoomBadge();
-  }, { passive: true });
+  }, { passive: false });
   editorBox.addEventListener('touchmove', (e) => {
     if (!pinch || e.touches.length < 2) return;
     const [a, b] = e.touches;
