@@ -3952,8 +3952,9 @@ let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = fals
 // 输入中的内容、光标与滚动位置。锚点面板的「定位 / 引用行」也走同一个实例 —— 定位到
 // 没挂进文档的文本域等于什么都没发生，所以定位前会先把弹层打开。
 // 弹层复用全站同一套底部 sheet：遮罩点击关闭、底部固定操作条常驻「重新加载 / 保存」。
-// 编辑器高度上下限（px）：下限保证输入法弹出时仍有可读的编辑区，上限免得宽屏上比整屏还高。
-const SRC_MIN_H = 180, SRC_MAX_H = 520;
+// 编辑器高度下限（px）：保证输入法弹出时仍有可读的编辑区。高度上限就是弹层自身的
+// CSS max-height —— 编辑器直接占满弹层可用空间。
+const SRC_MIN_H = 180;
 // 视口变化（输入法弹出/收起、旋转）后重新排一次编辑器高度。用 rAF 合并：安卓输入法动画期间
 // 每帧都可能来一条 resize，逐条处理只会抖，合并后跟着弹层一起平滑变化。
 let srcFitRaf = 0;
@@ -4099,7 +4100,8 @@ function ensureSrcEditor() {
   const area = h('textarea', { id: 'configSource', rows: 24, class: 'code-area', 'data-no-autogrow': '1', spellcheck: false,
     wrap: 'off', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off',
     style: 'flex:1 1 auto;width:auto;min-width:0;user-select:text' });
-  // 行号列 + 文本区组成编辑器整体。尺寸由 fitSrcEditor() 按「可用空间 + 满宽正方形」算成像素值：
+  // 行号列 + 文本区组成编辑器整体。尺寸由 fitSrcEditor() 按「可用空间」算成像素值（宽度满宽、
+  // 高度占满弹层可用空间）：
   // 之前写成 `aspect-ratio:1/1; max-height:min(56vh,520px)`，一旦输入法弹出把布局视口压矮，
   // 上限（56vh）小于宽度，aspect-ratio 会把**宽度也一起收**（转移尺寸），编辑器变成一个小方块
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
@@ -4152,6 +4154,87 @@ function ensureSrcEditor() {
   };
   ['select', 'keyup', 'click', 'touchend'].forEach(type => area.addEventListener(type, rememberUndoSelection));
   syncGutter(true);
+
+  // ---------- 双指捏合缩放源码字号 ----------
+  // 视口 meta 已是 user-scalable=no（整页禁缩放），行号列与文本区的字体度量又必须逐行对齐，
+  // 所以在编辑器容器上自己实现捏合手势：两指间距映射为字号，同步应用到文本区 + 行号列
+  // （两者同字号 + 同单位行高，逐行对齐不破）；缩放期间按两指中点锚定内容坐标，
+  // 捏着哪行、那行就留在指下，不会像整页 zoom 那样整块跳走。
+  // 范围钳在 10–30px（基准 12.5px = 80%–240%），松手写入 localStorage，下次打开仍保持。
+  const SRC_FONT_BASE = 12.5, SRC_FONT_MIN = 10, SRC_FONT_MAX = 30;
+  const clampSrcFont = px => Math.min(SRC_FONT_MAX, Math.max(SRC_FONT_MIN, px));
+  const applySrcFont = () => {
+    const px = srcFontPx + 'px';
+    area.style.fontSize = px;
+    gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
+  };
+  let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
+  try {
+    const savedFont = parseFloat(localStorage.getItem('mihomo-src-font-px'));
+    if (savedFont >= SRC_FONT_MIN && savedFont <= SRC_FONT_MAX) {
+      srcFontPx = srcFontStored = savedFont;
+      applySrcFont();   // 只在确实捏过（有记忆值）时才落内联字号：没捏过的用户跟随 CSS 基准
+    }
+  } catch (_) { /* localStorage 不可用：缩放只在本次会话内生效 */ }
+  // 捏合过程中的字号指示徽标：悬在编辑器右上角（pointer-events:none 不挡点按/选区），
+  // 松手再淡出——长程编辑里用户需要即时知道当前是百分之多少。
+  const zoomBadge = h('div', { class: 'src-zoom-badge', 'aria-hidden': 'true', text: '100%' });
+  editorBox.appendChild(zoomBadge);
+  let zoomHideT = 0;
+  const holdZoomBadge = () => { clearTimeout(zoomHideT); zoomBadge.classList.add('on'); };
+  const fadeZoomBadge = () => {
+    clearTimeout(zoomHideT);
+    zoomHideT = setTimeout(() => zoomBadge.classList.remove('on'), 800);
+  };
+  let pinch = null;   // { d0, px0, mx, my, offX, offY, cx, cy }
+  editorBox.addEventListener('touchstart', (e) => {
+    clearTimeout(zoomHideT);   // 连续捏合：上一段的淡出计时别把本次徽标收掉
+    if (e.touches.length !== 2) { pinch = null; return; }
+    const [a, b] = e.touches;
+    const d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (d0 < 10) { pinch = null; return; }   // 两指几乎叠合：间距噪声大，放弃本次捏合
+    const rect = area.getBoundingClientRect();
+    const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    // 锚点取两指中点：单指锚点在捏合中旋转/平移时会来回甩，中点最稳。
+    // cx/cy = 中点下的内容坐标（含滚动偏移）；每帧按字号比例摆回同一屏幕位置。
+    pinch = { d0, px0: srcFontPx, mx, my,
+      offX: mx - rect.left, offY: my - rect.top,
+      cx: area.scrollLeft + mx - rect.left, cy: area.scrollTop + my - rect.top };
+    zoomBadge.textContent = Math.round(srcFontPx / SRC_FONT_BASE * 100) + '%';
+    holdZoomBadge();
+  }, { passive: false });
+  editorBox.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length < 2) return;
+    const [a, b] = e.touches;
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!d) return;
+    e.preventDefault();   // 捏合期间收回原生平移/长按选区/页面手势，这段手势独占给字号缩放
+    const px = clampSrcFont(pinch.px0 * d / pinch.d0);
+    if (px === srcFontPx) return;
+    srcFontPx = px;
+    applySrcFont();
+    // 锚点补偿：内容坐标随字号等比放大，把捏合中点下的那一点按比例摆回原屏幕位置。
+    // 用「当前字号/起始字号」的绝对映射（不是逐帧增量）：钳到上下限后锚点依旧稳定不漂。
+    area.scrollLeft = Math.max(0, pinch.cx * (px / pinch.px0) - pinch.offX);
+    area.scrollTop = Math.max(0, pinch.cy * (px / pinch.px0) - pinch.offY);
+    gutter.scrollTop = area.scrollTop;
+    zoomBadge.textContent = Math.round(px / SRC_FONT_BASE * 100) + '%';
+    holdZoomBadge();
+  }, { passive: false });
+  const endPinch = () => {
+    if (!pinch) return;
+    pinch = null;
+    fadeZoomBadge();
+    if (srcFontPx !== srcFontStored) {
+      srcFontStored = srcFontPx;
+      try { localStorage.setItem('mihomo-src-font-px', String(srcFontPx)); } catch (_) {}
+    }
+  };
+  editorBox.addEventListener('touchend', endPinch, { passive: true });
+  editorBox.addEventListener('touchcancel', endPinch, { passive: true });
+  // iOS Safari 旧版对 touch-action 支持不全，再用 gesture 事件兜一道：编辑器里的捏合
+  // 一律 preventDefault，页面级 pinch-zoom 不许从这里启动（新版由上面的 touch-action 收住）。
+  editorBox.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
   // 整理字段顺序 / 上传配置文件
   // Android 的 .yaml MIME 不统一，不给文件选择器加 accept 限制。
@@ -4344,14 +4427,14 @@ function ensureSrcEditor() {
     requestAnimationFrame(() => requestAnimationFrame(placeAtStart));
   };
 
-  // 编辑器高度：宽度始终满宽，高度 = clamp(180, min(满宽（正方形）, 520), 可用高度)。
+  // 编辑器高度：宽度始终满宽，高度直接占满弹层可用空间（即原「二段展开」的满高效果）。
   // 可用高度必须按「弹层能长到多高」算，不能量当前内容区高度 —— 弹层是内容撑开的，
   // 编辑器一矮，弹层跟着矮、内容区也跟着矮，下一帧量出来还是矮的，编辑器就再也长不回去
-  // （输入法收起后卡在小尺寸）。所以按 .sheet 的 max-height（CSS 里是
-  // min(96dvh, calc(100dvh - var(--kb-h)))）减掉横条/标题/工具行/底栏/内边距这些固定
-  // 开销。dvh 的计算值没法可靠转成数字，这里按同一公式换算：管理器模式布局视口本身
-  // 被键盘压矮、--kb-h 恒 0；浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度
-  // 由 core.js 写进 --kb-h。
+  // （输入法收起后卡在小尺寸）。弹层上限优先读 .sheet 的 computed max-height：
+  // Chromium 系（管理器 WebView / Chrome）会把 min(96dvh, calc(100dvh - kb - top - safe - 8px))
+  // 解析成 px，键盘兜底与安全区全部已计入；桌面端居中对话框的 min(86dvh, 920px) 同样适用。
+  // 老内核解析不出数字时回退同一公式换算：管理器模式布局视口本身被键盘压矮、--kb-h 恒 0；
+  // 浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度由 core.js 写进 --kb-h。
   const fit = () => {
     const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent');
@@ -4368,10 +4451,11 @@ function ensureSrcEditor() {
       + (footer && !footer.hidden ? footer.offsetHeight : 0);
     const vh = document.documentElement.clientHeight || window.innerHeight || 0;
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
-    const maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
+    let maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
+    const sheetMax = parseFloat(getComputedStyle(sheet).maxHeight);
+    if (Number.isFinite(sheetMax) && sheetMax > 0) maxSheet = Math.min(maxSheet, sheetMax);
     const avail = Math.max(0, maxSheet - fixed);
-    const want = Math.max(SRC_MIN_H, Math.min(editorBox.clientWidth || SRC_MAX_H, SRC_MAX_H, avail));
-    const px = Math.round(want) + 'px';
+    const px = Math.round(Math.max(SRC_MIN_H, avail)) + 'px';
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
