@@ -4504,7 +4504,7 @@ function ensureSrcEditor() {
     };
   };
 
-  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop, resetExpand: () => { srcExpandPx = 0; } };
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
   // 源码弹层里改配置：弹层后面的配置子页（代理集合 / 代理组 / 规则…）也要跟着刷新。
@@ -4548,7 +4548,10 @@ function openSourceSheet(opts = {}) {
     // 重挂会把文本域的滚动位置归零，稍后补回（关着的时候 scrollTop 已被浏览器钳成 0，
     // 所以取的是「可见时记下的那一份」）。
     keepTop = ed.savedTop() || ed.area.scrollTop || 0;
-    openSheet('配置源码', ed.tools, ed.editorBox);
+    const closeSrcSheet = openSheet('配置源码', ed.tools, ed.editorBox);
+    // 关闭弹层即复位二段展开量：展开是当次手势的选择，下次打开从标准一段高度开始。
+    // 关闭路径（遮罩点击 / 抓条下滑 / Esc / 程序关闭）都走 activeSheet.close，onClose 全覆盖。
+    if (closeSrcSheet) closeSrcSheet.onClose = () => ed.resetExpand();
     setSheetFooter(ed.reloadBtn, ed.saveBtn);
   }
   syncSrcEditor();          // 关闭期间别处可能改过草稿（恢复备份 / 放弃更改 / 面板改写）
