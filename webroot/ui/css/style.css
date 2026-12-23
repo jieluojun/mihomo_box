@@ -1709,6 +1709,23 @@ input, textarea, select { max-width: 100%; }
    但配置源码的框一旦跟视口高度挂上钩，输入法弹出把布局视口压矮时会连宽度一起收
    （aspect-ratio 的转移尺寸），整块缩成小方块 = 肉眼看到的「内容框被缩放」。 */
 .code-wrap.src-editor { min-height: 180px; }
+/* 双指捏合缩放源码字号（手势在 app.js ensureSrcEditor 里实现）：
+   touch-action 只放开单指横/纵平移——浏览器在这块区域不再自行解释两指手势，
+   touchmove 才能连续到达 JS 做平滑缩放；iOS Safari 不认 viewport 的 user-scalable=no，
+   页面级 pinch-zoom 必须靠这条显式收掉。position:relative 供右上角字号徽标定位，
+   徽标 pointer-events:none，不挡编辑与选区。 */
+.code-wrap.src-editor { position: relative; touch-action: pan-x pan-y; }
+.src-zoom-badge {
+  position: absolute; top: 8px; right: 10px; z-index: 2;
+  padding: 4px 9px; border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; line-height: 1;
+  background: var(--fill-2); color: var(--text-2);
+  border: 1px solid var(--fill);
+  opacity: 0; pointer-events: none;
+  transition: opacity .18s;
+}
+.src-zoom-badge.on { opacity: 1; }
 /* 弹层里的小块编辑器（锚点定义块/引用行的「文本」模式等）：没有行号列要 1:1 对齐，
    长行（如 &host 整块挤一行的流式写法）改为软换行，不再一味向右延伸靠横向滚动；
    换行后的可视行数由 textareaAutoGrow 自动计入高度。 */

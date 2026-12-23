@@ -4153,6 +4153,87 @@ function ensureSrcEditor() {
   ['select', 'keyup', 'click', 'touchend'].forEach(type => area.addEventListener(type, rememberUndoSelection));
   syncGutter(true);
 
+  // ---------- 双指捏合缩放源码字号 ----------
+  // 视口 meta 已是 user-scalable=no（整页禁缩放），行号列与文本区的字体度量又必须逐行对齐，
+  // 所以在编辑器容器上自己实现捏合手势：两指间距映射为字号，同步应用到文本区 + 行号列
+  // （两者同字号 + 同单位行高，逐行对齐不破）；缩放期间按两指中点锚定内容坐标，
+  // 捏着哪行、那行就留在指下，不会像整页 zoom 那样整块跳走。
+  // 范围钳在 10–30px（基准 12.5px = 80%–240%），松手写入 localStorage，下次打开仍保持。
+  const SRC_FONT_BASE = 12.5, SRC_FONT_MIN = 10, SRC_FONT_MAX = 30;
+  const clampSrcFont = px => Math.min(SRC_FONT_MAX, Math.max(SRC_FONT_MIN, px));
+  const applySrcFont = () => {
+    const px = srcFontPx + 'px';
+    area.style.fontSize = px;
+    gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
+  };
+  let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
+  try {
+    const savedFont = parseFloat(localStorage.getItem('mihomo-src-font-px'));
+    if (savedFont >= SRC_FONT_MIN && savedFont <= SRC_FONT_MAX) {
+      srcFontPx = srcFontStored = savedFont;
+      applySrcFont();   // 只在确实捏过（有记忆值）时才落内联字号：没捏过的用户跟随 CSS 基准
+    }
+  } catch (_) { /* localStorage 不可用：缩放只在本次会话内生效 */ }
+  // 捏合过程中的字号指示徽标：悬在编辑器右上角（pointer-events:none 不挡点按/选区），
+  // 松手再淡出——长程编辑里用户需要即时知道当前是百分之多少。
+  const zoomBadge = h('div', { class: 'src-zoom-badge', 'aria-hidden': 'true', text: '100%' });
+  editorBox.appendChild(zoomBadge);
+  let zoomHideT = 0;
+  const holdZoomBadge = () => { clearTimeout(zoomHideT); zoomBadge.classList.add('on'); };
+  const fadeZoomBadge = () => {
+    clearTimeout(zoomHideT);
+    zoomHideT = setTimeout(() => zoomBadge.classList.remove('on'), 800);
+  };
+  let pinch = null;   // { d0, px0, mx, my, offX, offY, cx, cy }
+  editorBox.addEventListener('touchstart', (e) => {
+    clearTimeout(zoomHideT);   // 连续捏合：上一段的淡出计时别把本次徽标收掉
+    if (e.touches.length !== 2) { pinch = null; return; }
+    const [a, b] = e.touches;
+    const d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (d0 < 10) { pinch = null; return; }   // 两指几乎叠合：间距噪声大，放弃本次捏合
+    const rect = area.getBoundingClientRect();
+    const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+    // 锚点取两指中点：单指锚点在捏合中旋转/平移时会来回甩，中点最稳。
+    // cx/cy = 中点下的内容坐标（含滚动偏移）；每帧按字号比例摆回同一屏幕位置。
+    pinch = { d0, px0: srcFontPx, mx, my,
+      offX: mx - rect.left, offY: my - rect.top,
+      cx: area.scrollLeft + mx - rect.left, cy: area.scrollTop + my - rect.top };
+    zoomBadge.textContent = Math.round(srcFontPx / SRC_FONT_BASE * 100) + '%';
+    holdZoomBadge();
+  }, { passive: false });
+  editorBox.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length < 2) return;
+    const [a, b] = e.touches;
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (!d) return;
+    e.preventDefault();   // 捏合期间收回原生平移/长按选区/页面手势，这段手势独占给字号缩放
+    const px = clampSrcFont(pinch.px0 * d / pinch.d0);
+    if (px === srcFontPx) return;
+    srcFontPx = px;
+    applySrcFont();
+    // 锚点补偿：内容坐标随字号等比放大，把捏合中点下的那一点按比例摆回原屏幕位置。
+    // 用「当前字号/起始字号」的绝对映射（不是逐帧增量）：钳到上下限后锚点依旧稳定不漂。
+    area.scrollLeft = Math.max(0, pinch.cx * (px / pinch.px0) - pinch.offX);
+    area.scrollTop = Math.max(0, pinch.cy * (px / pinch.px0) - pinch.offY);
+    gutter.scrollTop = area.scrollTop;
+    zoomBadge.textContent = Math.round(px / SRC_FONT_BASE * 100) + '%';
+    holdZoomBadge();
+  }, { passive: false });
+  const endPinch = () => {
+    if (!pinch) return;
+    pinch = null;
+    fadeZoomBadge();
+    if (srcFontPx !== srcFontStored) {
+      srcFontStored = srcFontPx;
+      try { localStorage.setItem('mihomo-src-font-px', String(srcFontPx)); } catch (_) {}
+    }
+  };
+  editorBox.addEventListener('touchend', endPinch, { passive: true });
+  editorBox.addEventListener('touchcancel', endPinch, { passive: true });
+  // iOS Safari 旧版对 touch-action 支持不全，再用 gesture 事件兜一道：编辑器里的捏合
+  // 一律 preventDefault，页面级 pinch-zoom 不许从这里启动（新版由上面的 touch-action 收住）。
+  editorBox.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
   // 整理字段顺序 / 上传配置文件
   // Android 的 .yaml MIME 不统一，不给文件选择器加 accept 限制。
   const fileIn = h('input', { type: 'file', style: 'display:none' });
