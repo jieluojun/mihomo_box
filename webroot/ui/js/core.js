@@ -4988,12 +4988,10 @@ export function closeSheet() {
 
 // ---------------- 键盘高度观察（浏览器访问模式：弹层贴着输入法往上排） ----------------
 // 管理器 WebView 是 adjustResize：键盘弹出时布局视口整体被压矮，.sheet 的 96dvh 跟着
-// 缩，底栏天然贴在键盘上沿。Chromium 系浏览器默认却是 resizes-visual：只缩 visual
-// viewport，布局视口、dvh、fixed 定位的弹层全部原地不动 —— 底栏留在屏幕底被键盘盖住。
-// index.html 的 viewport 里已写 interactive-widget=resizes-content，认它的浏览器直接
-// 改布局视口（等价管理器行为）；不认这个声明的（旧内核 / iOS Safari）走这里的兜底：
-// 量出「布局视口高 − visual viewport 高」当作键盘高度写进 --kb-h，CSS 用它把弹层从
-// 屏幕底抬到键盘上沿。管理器/新浏览器模式下两者一起变矮、差值恒 0，兜底自动不生效。
+// 缩，底栏天然贴在键盘上沿。index.html 的 viewport 现声明 interactive-widget=resizes-visual：
+// 键盘只缩 visual viewport，布局视口、dvh、fixed 定位的弹层全部原地不动（页面平移而不压缩），
+// 所以由这里量出「布局视口高 − visual viewport 高」当作键盘高度写进 --kb-h，CSS 用它把弹层
+// 从屏幕底抬到键盘上沿。认不出该声明的内核同样走这条兜底；键盘高度为 0 时兜底自动不生效。
 const KB_TH = 120;   // 低于它不算键盘：地址栏收起/展开这类只有几十像素的抖动
 function keyboardHeight() {
   const vv = window.visualViewport;
