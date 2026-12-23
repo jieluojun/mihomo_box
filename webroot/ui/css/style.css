@@ -1219,14 +1219,6 @@ button.xp:active, button.card:active { transform: scale(.985); }
   background: var(--accent);
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-/* 长按抓条已武装（二段展开模式，core.js 长按 360ms 后挂上）：横条拉得更长更亮，
-   提示「此刻上滑即展开弹层」。选择器权重高于 .grab-pressed，两态叠加时以武装态为准；
-   展开拖动全程保留该类，收尾/清理（resetStyles）时统一摘除。 */
-.sheet.grab-expand-arm .sheet-grabber::before {
-  transform: scaleX(1.6) scaleY(1.4);
-  background: var(--accent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
-}
 .sheet-grabber:active { cursor: grabbing; }
 .sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
 .sheet h3 { font-size: 18px; font-weight: 800; margin: 10px 0 12px; }
