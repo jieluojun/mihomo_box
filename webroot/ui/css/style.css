@@ -1144,10 +1144,11 @@ button.xp:active, button.card:active { transform: scale(.985); }
      的容器内 input 点不出软键盘（IME 定位拿到变换后的坐标失效）。
      改 margin 居中，视觉效果一致。入口动画只保留 translateY（结束后无 transform 残留）。 */
   position: fixed; left: 0; right: 0; margin: 0 auto; bottom: 0; z-index: 121;
-  /* 键盘兜底：index.html 声明 interactive-widget=resizes-visual —— 键盘只缩 visual
-     viewport，布局视口、dvh、fixed 弹层全部原地不动（页面平移而不压缩）。core.js 量出
-     键盘高度写入 --kb-h，这里把底边抬到键盘上沿、上限同步压矮，底栏按钮贴着键盘往上排。
-     不认该声明的浏览器同样走这条兜底。 */
+  /* 浏览器访问模式的键盘兜底：Chromium 系浏览器默认 resizes-visual —— 键盘只缩
+     visual viewport，布局视口、dvh、fixed 弹层全部原地不动，底栏被键盘盖住。
+     index.html 已声明 interactive-widget=resizes-content，认它的浏览器直接压矮布局
+     视口（与管理器 WebView 的 adjustResize 一致）；不认的由 core.js 量出键盘高度
+     写入 --kb-h，这里把底边抬到键盘上沿、上限同步压矮，底栏按钮贴着键盘往上排。 */
   bottom: var(--kb-h, 0px);
   width: min(100%, 720px);
   /* 旧 WebView 不认 dvh 时 vh 兜底；不认则弹层会被长表单（如订阅全字段）顶出屏幕 */

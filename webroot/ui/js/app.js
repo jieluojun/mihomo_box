@@ -4433,8 +4433,8 @@ function ensureSrcEditor() {
   // （输入法收起后卡在小尺寸）。弹层上限优先读 .sheet 的 computed max-height：
   // Chromium 系（管理器 WebView / Chrome）会把 min(96dvh, calc(100dvh - kb - top - safe - 8px))
   // 解析成 px，键盘兜底与安全区全部已计入；桌面端居中对话框的 min(86dvh, 920px) 同样适用。
-  // 老内核解析不出数字时回退同一公式换算：布局视口不随键盘变化（resizes-visual），
-  // 键盘高度由 core.js 写进 --kb-h，这里减掉它。
+  // 老内核解析不出数字时回退同一公式换算：管理器模式布局视口本身被键盘压矮、--kb-h 恒 0；
+  // 浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度由 core.js 写进 --kb-h。
   const fit = () => {
     const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent');
