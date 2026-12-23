@@ -5072,6 +5072,15 @@ export function enableSheetGrab(panel, mask, close) {
   const hasPointer = typeof window.PointerEvent === 'function';
   let pid = null, touchId = null, active = false, moved = false, settling = false;
   let startY = 0, lastY = 0, lastT = 0, dy = 0, vel = 0, h0 = 1, timer = 0;
+  // —— 二段展开（长按抓条上滑，可选能力）——
+  // 面板用 _grabExpand() 钩子声明支持（返回 null = 不支持，其余弹层手势完全不变）：
+  //   { e0, max, apply(expPx), snap(targetExpPx, done) → 兜底毫秒数 }
+  // e0：手势起始时已展开的量（px，相对一段）；max：到二段（满高）的总余量；
+  // apply：拖动中逐帧应用展开量；snap：松手吸附到某一段，动画完回调 done。
+  // 按住抓条不动 GRAB_ARM_MS 毫秒 → 武装（抓条高亮 + 震动）；随后上滑展开、下滑收拢，
+  // 收拢回一段后继续下滑走普通「下滑关闭」。
+  let armT = 0, armed = false, ex = null, expCur = 0;
+  const GRAB_ARM_MS = 360;
   // 标题行起手的「待定」手势：{ id: pointerId, touch: 触点 identifier, x, y, t, mouse }。
   // headGrab：当前拖动是从标题行接管来的（后续 touchmove 要一路拦住浏览器滚动）。
   let pend = null, headGrab = false;
@@ -5084,6 +5093,7 @@ export function enableSheetGrab(panel, mask, close) {
   const resetStyles = (fresh) => {
     panel.style.transition = ''; panel.style.transform = '';
     panel.classList.remove('grab-drag');
+    panel.classList.remove('grab-expand-arm');
     if (fresh) panel.classList.remove('grab-intro-off');
     const m = maskOf();
     if (m) { m.style.transition = ''; m.style.opacity = ''; }
@@ -5092,6 +5102,8 @@ export function enableSheetGrab(panel, mask, close) {
     settling = false; active = false; moved = false; pid = null; touchId = null; dy = 0; vel = 0;
     pend = null; headGrab = false;
     panel._grabActive = false;
+    if (armT) { clearTimeout(armT); armT = 0; }
+    armed = false; ex = null; expCur = 0;
     clearTimeout(timer); timer = 0;
   };
   // 手势若被打断（切页、程序关闭、动画丢帧），残留的 transform 会让下次打开错位：
@@ -5140,6 +5152,25 @@ export function enableSheetGrab(panel, mask, close) {
     panel.style.transition = 'none';
     panel.classList.add('grab-drag', 'grab-intro-off');
     noteInteraction(600);
+    // 二段展开武装：只有从抓条热区起手（标题行接管的 force=true 不算）且面板声明了
+    // _grabExpand 钩子才计时。按住不动 GRAB_ARM_MS 毫秒后进入展开模式（回调里再校验
+    // 手指没有移动过 —— 移动中的取消在 move() 里做，这里只防「按住前就带着位移」）。
+    // expCur 必须以「当前实际展开量 e0」起步而不是 0：已展开状态下拖动，第一帧的
+    // clamp(e0-d) 才能正确与实况比较（否则一步收拢到 0 会被判成「无变化」漏掉 apply）。
+    armed = false;
+    ex = (!force && typeof panel._grabExpand === 'function') ? panel._grabExpand() : null;
+    expCur = ex && ex.max > 0 ? Math.max(0, ex.e0) : 0;
+    if (ex && ex.max > 0) {
+      clearTimeout(armT);
+      armT = setTimeout(() => {
+        armT = 0;
+        if (!active || settling || armed) return;
+        if (Math.abs(lastY - startY) > 8) return;   // 手指已移动：不是长按
+        armed = true;
+        panel.classList.add('grab-expand-arm');
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {}
+      }, GRAB_ARM_MS);
+    } else ex = null;
     return true;
   };
   const move = (y, t) => {
@@ -5147,6 +5178,22 @@ export function enableSheetGrab(panel, mask, close) {
     const dt = Math.max(1, t - lastT);
     vel = (y - lastY) / dt;
     lastY = y; lastT = t;
+    // 长按武装后接管拖动：上滑展开（钩子逐帧应用）、下滑收拢；收拢到一段后继续下滑的
+    // 剩余位移交给普通「下滑关闭」。dy 只记关闭用位移，展开量单独记在 expCur。
+    if (armed && ex) {
+      if (armT) { clearTimeout(armT); armT = 0; }
+      moved = true;
+      noteInteraction(600);
+      const d = y - startY;
+      const exp = Math.max(0, Math.min(ex.max, ex.e0 - d));
+      if (exp !== expCur) { expCur = exp; try { ex.apply(exp); } catch (_) {} }
+      dy = Math.max(0, d - ex.e0);
+      panel.style.transform = dy > 0 ? 'translateY(' + dy + 'px)' : '';
+      const m = maskOf();
+      if (m) m.style.opacity = String(clamp01(1 - dy / h0));
+      return true;
+    }
+    if (armT && Math.abs(y - startY) > 8) { clearTimeout(armT); armT = 0; }   // 手指已移动：取消长按武装
     dy = Math.max(0, y - startY);        // 只认往下：往上没有可露出的空间
     if (!moved && dy < 4) return false;  // 轻点不算拖
     moved = true;
@@ -5158,6 +5205,13 @@ export function enableSheetGrab(panel, mask, close) {
   };
   const settle = (back, then) => {
     if (!active && !settling) return;
+    // 展开拖动被打断（pointercancel / 捕获丢失）：已展开就吸附回最近一段，别硬弹回原位。
+    if (back && armed && ex && expCur > 0) {
+      armed = false; active = false;
+      panel.classList.remove('grab-expand-arm');
+      settleExpand(expCur > ex.max / 2 ? ex.max : 0);
+      return;
+    }
     settling = true; active = false; pend = null;
     const dur = reduced ? 0 : 240;
     const m = maskOf();
@@ -5175,8 +5229,31 @@ export function enableSheetGrab(panel, mask, close) {
       finally { cleanup(); }
     }, dur + 40);
   };
+  // 吸附到目标段：动画期间保持 settling（期间再按抓条不响应），动画完成回调里统一清理。
+  // 兜底计时保证钩子的 done 即使丢了也必然复位（finish 幂等，重复触发无害）。
+  const settleExpand = (target) => {
+    settling = true; active = false; pend = null;
+    let doneRan = false;
+    const finish = () => { if (doneRan) return; doneRan = true; cleanup(); };
+    let dur = 0;
+    try { dur = ex.snap(target, finish) || 0; }
+    catch (_) { cleanup(); return; }
+    clearTimeout(timer);
+    timer = setTimeout(finish, dur + 140);
+  };
   const end = () => {
     if (!active) return;
+    if (armT) { clearTimeout(armT); armT = 0; }
+    // 二段展开收尾：停在展开态 → 吸附到最近一段（快速上甩直达二段，快速下甩回一段）；
+    // 已收拢回一段（expCur=0）→ dy 就是收拢后的剩余下拖量，走普通关闭/弹回结算。
+    if (armed && ex) {
+      armed = false;
+      panel.classList.remove('grab-expand-arm');
+      if (expCur > 0) {
+        settleExpand(vel < -GRAB_FLING ? ex.max : (vel > GRAB_FLING ? 0 : (expCur > ex.max / 2 ? ex.max : 0)));
+        return;
+      }
+    }
     const fling = vel > GRAB_FLING && dy > 12;   // 甩手：位移不大但明显往下带
     const far = dy >= Math.max(GRAB_MIN, h0 * GRAB_RATIO);
     if (moved && (far || fling)) settle(false, closeOf);

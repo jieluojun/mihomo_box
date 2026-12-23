@@ -4433,11 +4433,12 @@ function ensureSrcEditor() {
   // 开销。dvh 的计算值没法可靠转成数字，这里按同一公式换算：管理器模式布局视口本身
   // 被键盘压矮、--kb-h 恒 0；浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度
   // 由 core.js 写进 --kb-h。
-  const fit = () => {
+  // 可用高度计算拆成独立函数：fit() 与下面的二段展开钩子共用同一份几何，两处算法永不分叉。
+  // 返回 null = 编辑器当前不在弹层里（没挂载 / 弹层隐藏），调用方各自处理。
+  const availEditorH = () => {
     const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent');
-    if (!content || !content.contains(editorBox) || !sheet || sheet.hidden) return;
-    if (sheet._grabActive) return;   // 手指正按着横条拖：这时改高度会让弹层在指下自己长高/变矮
+    if (!content || !content.contains(editorBox) || !sheet || sheet.hidden) return null;
     const cs = getComputedStyle(content);
     const footer = document.getElementById('sheetFooter');
     const grabber = sheet.querySelector('.sheet-grabber');
@@ -4450,10 +4451,57 @@ function ensureSrcEditor() {
     const vh = document.documentElement.clientHeight || window.innerHeight || 0;
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
     const maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
-    const avail = Math.max(0, maxSheet - fixed);
+    return Math.max(0, maxSheet - fixed);
+  };
+  // 二段展开状态：相对「一段（默认）高度」的展开量 px。由抓条长按上滑手势驱动写入，
+  // fit() 把它叠回目标高度 —— 输入法弹出/旋转等重排后展开态不丢，只受可用空间钳制。
+  let srcExpandPx = 0;
+  const fit = () => {
+    const sheet = document.getElementById('sheet');
+    if (sheet && sheet._grabActive) return;   // 手指正按着横条拖：这时改高度会让弹层在指下自己长高/变矮
+    const avail = availEditorH();
+    if (avail == null) return;
     const want = Math.max(SRC_MIN_H, Math.min(editorBox.clientWidth || SRC_MAX_H, SRC_MAX_H, avail));
-    const px = Math.round(want) + 'px';
+    const px = Math.round(srcExpandPx > 0 ? Math.min(avail, want + srcExpandPx) : want) + 'px';
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
+  };
+  // 二段展开钩子（core.js 抓条手势长按武装后读取）：一段 = 编辑器默认高度（方格/上限），
+  // 二段 = 编辑器填满弹层可用空间（弹层顶到 96dvh 上限）。没有此钩子的弹层手势行为不变；
+  // 编辑器不在弹层里、或空间本就放得下（max < 24px）时返回 null = 该次手势不支持展开。
+  document.getElementById('sheet')._grabExpand = () => {
+    if (!srcSheetMounted()) return null;
+    const avail = availEditorH();
+    if (avail == null) return null;
+    const dflt = Math.max(SRC_MIN_H, Math.min(editorBox.clientWidth || SRC_MAX_H, SRC_MAX_H, avail));
+    const max = Math.round(Math.max(0, avail - dflt));
+    if (max < 24) return null;
+    const cur = parseFloat(editorBox.style.height) || dflt;
+    return {
+      e0: Math.max(0, Math.min(max, Math.round(cur - dflt))),
+      max,
+      apply: (px) => {
+        srcExpandPx = px;
+        editorBox.style.height = Math.round(dflt + px) + 'px';
+        gutter.scrollTop = area.scrollTop;
+      },
+      // 松手吸附：动画完回调 done（core 侧另有兜底计时，done 丢了也必然复位）。
+      snap: (target, done) => {
+        const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const dur = reduced ? 0 : 240;
+        srcExpandPx = target;
+        const hpx = Math.round(dflt + target) + 'px';
+        if (!dur) {
+          editorBox.style.transition = '';
+          editorBox.style.height = hpx;
+          if (done) done();
+          return 0;
+        }
+        editorBox.style.transition = 'height ' + dur + 'ms cubic-bezier(.32,.72,.35,1)';
+        editorBox.style.height = hpx;
+        setTimeout(() => { editorBox.style.transition = ''; if (done) done(); }, dur + 40);
+        return dur + 40;
+      }
+    };
   };
 
   srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
