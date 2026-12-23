@@ -5077,7 +5077,7 @@ export function enableSheetGrab(panel, mask, close) {
   //   { e0, max, apply(expPx), snap(targetExpPx, done) → 兜底毫秒数 }
   // e0：手势起始时已展开的量（px，相对一段）；max：到二段（满高）的总余量；
   // apply：拖动中逐帧应用展开量；snap：松手吸附到某一段，动画完回调 done。
-  // 按住抓条不动 GRAB_ARM_MS 毫秒 → 武装（抓条高亮 + 震动）；随后上滑展开、下滑收拢，
+  // 按住抓条不动 GRAB_ARM_MS 毫秒 → 武装（抓条高亮）；随后上滑展开、下滑收拢，
   // 收拢回一段后继续下滑走普通「下滑关闭」。
   let armT = 0, armed = false, ex = null, expCur = 0;
   const GRAB_ARM_MS = 360;
@@ -5168,7 +5168,6 @@ export function enableSheetGrab(panel, mask, close) {
         if (Math.abs(lastY - startY) > 8) return;   // 手指已移动：不是长按
         armed = true;
         panel.classList.add('grab-expand-arm');
-        try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {}
       }, GRAB_ARM_MS);
     } else ex = null;
     return true;
