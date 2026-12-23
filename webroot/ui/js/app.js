@@ -3952,8 +3952,9 @@ let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = fals
 // 输入中的内容、光标与滚动位置。锚点面板的「定位 / 引用行」也走同一个实例 —— 定位到
 // 没挂进文档的文本域等于什么都没发生，所以定位前会先把弹层打开。
 // 弹层复用全站同一套底部 sheet：遮罩点击关闭、底部固定操作条常驻「重新加载 / 保存」。
-// 编辑器高度上下限（px）：下限保证输入法弹出时仍有可读的编辑区，上限免得宽屏上比整屏还高。
-const SRC_MIN_H = 180, SRC_MAX_H = 520;
+// 编辑器高度下限（px）：保证输入法弹出时仍有可读的编辑区。高度上限就是弹层自身的
+// CSS max-height —— 编辑器直接占满弹层可用空间。
+const SRC_MIN_H = 180;
 // 视口变化（输入法弹出/收起、旋转）后重新排一次编辑器高度。用 rAF 合并：安卓输入法动画期间
 // 每帧都可能来一条 resize，逐条处理只会抖，合并后跟着弹层一起平滑变化。
 let srcFitRaf = 0;
@@ -4099,7 +4100,8 @@ function ensureSrcEditor() {
   const area = h('textarea', { id: 'configSource', rows: 24, class: 'code-area', 'data-no-autogrow': '1', spellcheck: false,
     wrap: 'off', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off',
     style: 'flex:1 1 auto;width:auto;min-width:0;user-select:text' });
-  // 行号列 + 文本区组成编辑器整体。尺寸由 fitSrcEditor() 按「可用空间 + 满宽正方形」算成像素值：
+  // 行号列 + 文本区组成编辑器整体。尺寸由 fitSrcEditor() 按「可用空间」算成像素值（宽度满宽、
+  // 高度占满弹层可用空间）：
   // 之前写成 `aspect-ratio:1/1; max-height:min(56vh,520px)`，一旦输入法弹出把布局视口压矮，
   // 上限（56vh）小于宽度，aspect-ratio 会把**宽度也一起收**（转移尺寸），编辑器变成一个小方块
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
@@ -4425,14 +4427,14 @@ function ensureSrcEditor() {
     requestAnimationFrame(() => requestAnimationFrame(placeAtStart));
   };
 
-  // 编辑器高度：宽度始终满宽，高度 = clamp(180, min(满宽（正方形）, 520), 可用高度)。
+  // 编辑器高度：宽度始终满宽，高度直接占满弹层可用空间（即原「二段展开」的满高效果）。
   // 可用高度必须按「弹层能长到多高」算，不能量当前内容区高度 —— 弹层是内容撑开的，
   // 编辑器一矮，弹层跟着矮、内容区也跟着矮，下一帧量出来还是矮的，编辑器就再也长不回去
-  // （输入法收起后卡在小尺寸）。所以按 .sheet 的 max-height（CSS 里是
-  // min(96dvh, calc(100dvh - var(--kb-h)))）减掉横条/标题/工具行/底栏/内边距这些固定
-  // 开销。dvh 的计算值没法可靠转成数字，这里按同一公式换算：管理器模式布局视口本身
-  // 被键盘压矮、--kb-h 恒 0；浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度
-  // 由 core.js 写进 --kb-h。
+  // （输入法收起后卡在小尺寸）。弹层上限优先读 .sheet 的 computed max-height：
+  // Chromium 系（管理器 WebView / Chrome）会把 min(96dvh, calc(100dvh - kb - top - safe - 8px))
+  // 解析成 px，键盘兜底与安全区全部已计入；桌面端居中对话框的 min(86dvh, 920px) 同样适用。
+  // 老内核解析不出数字时回退同一公式换算：管理器模式布局视口本身被键盘压矮、--kb-h 恒 0；
+  // 浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度由 core.js 写进 --kb-h。
   const fit = () => {
     const sheet = document.getElementById('sheet');
     const content = document.getElementById('sheetContent');
@@ -4449,10 +4451,11 @@ function ensureSrcEditor() {
       + (footer && !footer.hidden ? footer.offsetHeight : 0);
     const vh = document.documentElement.clientHeight || window.innerHeight || 0;
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
-    const maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
+    let maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
+    const sheetMax = parseFloat(getComputedStyle(sheet).maxHeight);
+    if (Number.isFinite(sheetMax) && sheetMax > 0) maxSheet = Math.min(maxSheet, sheetMax);
     const avail = Math.max(0, maxSheet - fixed);
-    const want = Math.max(SRC_MIN_H, Math.min(editorBox.clientWidth || SRC_MAX_H, SRC_MAX_H, avail));
-    const px = Math.round(want) + 'px';
+    const px = Math.round(Math.max(SRC_MIN_H, avail)) + 'px';
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
