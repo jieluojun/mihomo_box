@@ -1787,6 +1787,9 @@ input, textarea, select { max-width: 100%; }
   border-radius: var(--radius-xs) 0 0 var(--radius-xs);
 }
 .code-wrap .code-area { border-radius: 0 var(--radius-xs) var(--radius-xs) 0; }
+/* 配置编辑内容框改为直角：行号列与文本区都不圆角（只限配置源码编辑器，锚点编辑器等其他 .code-wrap 不变） */
+.code-wrap.src-editor > .code-gutter,
+.code-wrap.src-editor > .code-area { border-radius: 0; }
 /* 配置源码弹层里的编辑器：宽度恒为满宽，高度由 JS（fitSrcEditor）按可用空间算成像素值。
    千万别在这里写 aspect-ratio 或 vh/dvh 上限：锚点编辑器那类小方块用 aspect-ratio 没问题，
    但配置源码的框一旦跟视口高度挂上钩，输入法弹出把布局视口压矮时会连宽度一起收
