@@ -1,9 +1,3 @@
-## 20261225-0437 (2026-12-25 04:37)
-
-- 按 0314 版本的写法重做顶部导航栏：只保留一层 `backdrop-filter`（栏体 `::before`，渐变遮罩），底色遮罩拆成独立的 `::after`，不被遮罩衰减，与 KernelSU 的 scrim 一致。
-- 顶栏圆钮改用纯色玻璃底（浅色 `rgba(252,252,252,.54)`，深色 `rgba(24,24,24,.52)`），阴影取 GlassShadows.Regular，按压叠 buttonPressedOverlay。圆钮不加 `backdrop-filter`，避免每个按钮多一层模糊。描边（SmallLight）本次未加入。
-- 无头验证：`test-ui-render` PASS 96，`appbar-glass` 无页面错误。滚动流畅度与按钮材质需要在真机上确认。未在真机验证
-
 ## 20261225-0335 (2026-12-25 03:35)
 
 - 配置编辑内容框获得焦点时不再显示蓝色描边：全局 `textarea:focus` 的 1.5px 强调色阴影与键盘焦点环 outline 只对 `#configSource` 关闭，其它文本框的焦点样式不变。无头验证：聚焦后 box-shadow 与 outline 均为 none，`test-ui-render` PASS 96。未在真机验证
