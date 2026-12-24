@@ -40,6 +40,8 @@
   --glass-bar: rgba(255, 255, 255, .62);
   --glass-edge: rgba(255, 255, 255, .1);
   --glass-rim-a: rgba(255, 255, 255, .5);   /* 左侧主光在内侧的高光（primary） */
+  --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
+  --ind-fill-press: rgba(0, 0, 0, .16);
   --glass-rim-b: rgba(255, 255, 255, .3);   /* 右下副光（secondary） */
   --glass-blur: 20px;
   --pill: #EAEFF5;
@@ -96,6 +98,8 @@ html[data-theme="dark"] {
   --glass-bar: rgba(34, 34, 38, .8);
   --glass-edge: rgba(255, 255, 255, .1);
   --glass-rim-a: rgba(255, 255, 255, .4);
+  --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
+  --ind-fill-press: rgba(255, 255, 255, .26);
   --glass-rim-b: rgba(255, 255, 255, .2);
   --pill: #2B2D38;
   --ink: #B4B6C0;
@@ -248,17 +252,18 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 }
 @keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* ---------- 底部导航：胶囊 + 流体滑块 ----------
-   一颗离屏滑块（#ind）垫在四个 tab 之下：换页时用 --liquid 曲线滑到新格（比 CSS 过渡更「跟手」），
-   按下时先「充气」再回弹（app.js 的 tickInflate），松手落位时带一点过冲。底栏本身在按压期间
-   会整体放大 2.4%/3.6%——这是示范站最明显的触感来源。 */
+/* ---------- 底部导航：胶囊滑块（仿 KernelSU 的 GlassNavigationBar） ----------
+   胶囊（#ind）垫在四个 tab 之下，颜色取 KernelSU 的 indicatorColor：深色白 12%、浅色黑 6%；
+   按住时换成按压色（白 26% / 黑 16%）。选中格的图标与文字仍是主题蓝色。
+   按住横向拖动时胶囊跟着手指走，两端夹住；松手选中手指所在的格（app.js 的 barEnd）。 */
 .tabbar {
   position: fixed; left: 50%; bottom: var(--nav-bottom);
   transform: translateX(-50%) scale(1);
   z-index: 90;
   display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
   width: min(100% - 48px, 400px); height: 54px;
-  padding: 6px;
+  padding: 0 8px;
+  touch-action: none;                 /* 横向拖动归底栏自己处理，不让浏览器接管成滚动或返回手势 */
   border-radius: 9999px;
   /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
      - 高 54dp 的胶囊（GlassNavigationBarDefaults.Height），不是更厚的 68px；
@@ -283,10 +288,18 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 }
 /* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
 .ind {
-  /* Selection background now belongs to the active tab itself; retain the legacy
-     node harmlessly so older markup/scripts cannot create a second, drifting pill. */
-  display: none;
+  /* 几何由 app.js 写入：宽 = 格宽 + 两侧各 5dp（IndicatorOverhang），左缘 = 8dp + 格序 × 格宽 − 5dp；
+     上下各收 3dp（IndicatorPaddingVertical）。 */
+  position: absolute; top: 3px; bottom: 3px; left: 0; z-index: 1;
+  width: 0;
+  border-radius: 9999px;
+  background: var(--ind-fill);
+  transition: transform .42s var(--spring), background-color .2s ease;
+  will-change: transform;
+  pointer-events: none;
 }
+.ind.dragging, .ind.snap { transition: none; }
+.tabbar.pressing .ind { background: var(--ind-fill-press); }
 .tab {
   position: relative; z-index: 2; height: 100%;
   display: flex; align-items: center; justify-content: center;
@@ -299,13 +312,12 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   transition: transform .45s var(--spring); will-change: transform;
 }
-.tab.press .ct { transition: none; }
+.tab.press .ct { transition: none; transform: scale(1.06) translateY(-1px); }
 .tab svg { width: 24px; height: 24px; }
 .tab span { display: block; font-size: 11.5px; line-height: 1.15; font-weight: 500; }
 .tab.active, .tab.on {
   color: var(--accent);
-  background: var(--pill);
-  transition: color .34s ease, background-color .34s ease;
+  transition: color .34s ease;
 }
 .tab.active span, .tab.on span { font-weight: 700; }
 
@@ -2491,6 +2503,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     border-right: .5px solid var(--hairline);
     box-shadow: none;                  /* 贴边整条，不再需要那层浮起阴影 */
   }
+  .ind { display: none; }                  /* 侧栏是竖排，横向胶囊滑块不适用 */
+  .tab.active, .tab.on { background: var(--pill); }
   .tab {
     flex: 0 0 68px; width: 100%; height: 68px; position: relative;
     padding: 11px 0 10px;
