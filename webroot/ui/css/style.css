@@ -33,6 +33,8 @@
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
+  /* 毛玻璃强度（外观弹窗可调，0–40px，默认 32px）：所有纯模糊表面共用 */
+  --glass-strength: 32px;
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
   --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
@@ -171,8 +173,8 @@ body {
   content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   z-index: -1; pointer-events: none;
   opacity: 0; transition: opacity .25s ease;
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength));
+  -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 .appbar.is-scrolled::before { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
@@ -2424,9 +2426,9 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70;
   display: flex; flex-direction: column; min-width: 214px; padding: 6px;
   border-radius: 14px;
-  /* 纯模糊质感，与顶栏、查找面板一致：无底色、无阴影与描边，只保留 blur(32px) */
+  /* 纯模糊质感，与顶栏、查找面板一致：无底色、无阴影与描边，只保留 blur(var(--glass-strength)) */
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
   box-shadow: none;
 }
 .proxy-menu[hidden] { display: none; }
@@ -2870,9 +2872,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   z-index: 120; width: min(100% - 20px, 440px); box-sizing: border-box;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   border-radius: 26px;
-  /* 纯模糊质感，与顶栏一致：无底色、无饱和度、无阴影与描边，只保留 blur(32px) */
+  /* 纯模糊质感，与顶栏一致：无底色、无饱和度、无阴影与描边，只保留 blur(var(--glass-strength)) */
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
   box-shadow: none; border: 0;
 }
 .src-find[hidden] { display: none; }
@@ -2938,14 +2940,14 @@ html[data-custom-bg] .appbar::before { opacity: 1; }
 /* 顶栏主题按钮：长按时不弹系统菜单、不选中文字 */
 #themeBtn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
-/* 外观弹窗：居中，与代理页「显示选项」菜单同为纯模糊（无底色、无阴影、无描边，blur(32px)） */
+/* 外观弹窗：居中，与代理页「显示选项」菜单同为纯模糊（无底色、无阴影、无描边，blur(var(--glass-strength))） */
 .theme-pop {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 75;
   width: min(100% - 40px, 320px); box-sizing: border-box; padding: 18px;
   display: flex; flex-direction: column; gap: 16px;
   border-radius: 18px;
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
   box-shadow: none;
 }
 .theme-pop[hidden] { display: none; }
@@ -2980,7 +2982,7 @@ html[data-custom-bg] .appbar::before { opacity: 1; }
 html[data-custom-bg] .code-wrap.src-editor {
   border-radius: 14px; overflow: hidden;
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 html[data-custom-bg] .code-wrap.src-editor > .code-gutter,
 html[data-custom-bg] .code-wrap.src-editor > .code-area,
@@ -3003,7 +3005,7 @@ html[data-custom-bg] .logbox,
 html[data-custom-bg] .dashboard-logbox > div,
 html[data-custom-bg] .proxy-node:not(.selected) {
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 html[data-custom-bg] .proxy-node.speed-press:not(.selected),
 html[data-custom-bg] .proxy-node.speed-press:active:not(.selected) {
@@ -3019,7 +3021,7 @@ html[data-custom-bg] input:focus:not(.src-find *),
 html[data-custom-bg] textarea:focus:not(.code-area):not(.src-find *),
 html[data-custom-bg] select:focus:not(.src-find *) {
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 
 /* 添加自定义背景图后：代理页里仍是实色的几处改为模糊——分段条（代理 / 代理提供商）、模式下拉（规则）、
@@ -3032,7 +3034,7 @@ html[data-custom-bg] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,
 html[data-custom-bg] .proxy-control-actions .proxy-test-all-btn,
 html[data-custom-bg] .proxy-group-delaytag {
   background: transparent;
-  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 html[data-custom-bg] .proxy-mode-select:active,
 html[data-custom-bg] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn:active,
