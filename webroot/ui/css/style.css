@@ -191,7 +191,9 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 /* contain 只留 style：layout containment 会把 .page 变成 fixed 后代的包含块，
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
-.page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
+/* 顶部内边距 11px：与卡片之间的间距（.card 的 margin-bottom 11px）保持一致，
+   顶栏底边到第一块内容的距离才和卡片间距同样宽，不会比卡片之间显得更挤或更松 */
+.page { padding: 11px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
