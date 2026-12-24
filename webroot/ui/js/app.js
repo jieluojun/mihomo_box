@@ -4140,6 +4140,8 @@ function ensureSrcEditor() {
   // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
   const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
   const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, mirror, area);
+  // 自动换行（工具行按钮切换，状态持久化）：开启后文本区与镜像层都按换行排版，行号列改为逐行高度
+  let wrapOn = false;
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4150,12 +4152,59 @@ function ensureSrcEditor() {
   // 旧实现在每次 scroll 事件里都全量 split('\n')——大文件高频滚动时正是编辑器卡顿的直接原因
   const syncGutter = (force) => {
     if (force) {
-      const n = area.value.split('\n').length;
-      if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      if (wrapOn) scheduleWrapGutter();   // 换行模式：行号按每行实际占用的视觉高度排（见 buildWrapGutter）
+      else {
+        const n = area.value.split('\n').length;
+        if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      }
       syncMirrorPad();   // 镜像层内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
   };
+  // ---------- 自动换行：行号与换行后的视觉行对齐 ----------
+  // 不换行时一行 = 一个行号，行号列是一整块文本。换行后一个逻辑行可能占好几行视觉行，
+  // 行号必须按「每个逻辑行的实际高度」排：用一块与文本区同宽、同字体、同内边距的隐藏测量块，
+  // 逐行量出高度（用 getBoundingClientRect 保留小数，避免字号为小数时逐行取整后累积漂移），
+  // 再为每个逻辑行生成一格行号，格高 = 该行的视觉高度。只在换行模式下、且内容/宽度/字号变化时重算，
+  // 合并到下一帧一次完成，不影响不换行时的路径。
+  const wrapMeasure = h('div', { class: 'src-wrap-measure wrap', 'aria-hidden': 'true' });
+  editorBox.appendChild(wrapMeasure);
+  let wrapRaf = 0;
+  const scheduleWrapGutter = () => {
+    if (wrapRaf) return;
+    wrapRaf = requestAnimationFrame(() => { wrapRaf = 0; buildWrapGutter(); });
+  };
+  function buildWrapGutter() {
+    if (!wrapOn) return;
+    const lines = area.value.split('\n');
+    const cs = getComputedStyle(area);
+    wrapMeasure.style.cssText = [
+      'width:' + area.clientWidth + 'px',
+      'font-family:' + cs.fontFamily, 'font-size:' + cs.fontSize, 'font-weight:' + cs.fontWeight,
+      'line-height:' + cs.lineHeight, 'letter-spacing:' + cs.letterSpacing, 'tab-size:' + cs.tabSize,
+      'padding:' + cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft,
+    ].join(';');
+    wrapMeasure.replaceChildren(...lines.map(t => h('div', { text: t || ' ' })));   // 空行放一个空格，保证占一行高
+    const kids = wrapMeasure.children;
+    const heights = new Array(lines.length);
+    for (let i = 0; i < lines.length; i++) heights[i] = kids[i].getBoundingClientRect().height;   // 先集中读，再写
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < lines.length; i++) {
+      const cell = document.createElement('div');
+      cell.style.height = heights[i] + 'px';
+      cell.textContent = String(i + 1);
+      frag.appendChild(cell);
+    }
+    gutter.replaceChildren(frag);
+    wrapMeasure.replaceChildren();
+    gutter.scrollTop = area.scrollTop;
+  }
+  // 宽度变化（旋转、弹层尺寸变化）会改变换行，只在宽度真的变了时重算，高度变化不触发
+  let wrapLastW = -1;
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    if (!wrapOn || area.clientWidth === wrapLastW) return;
+    wrapLastW = area.clientWidth; scheduleWrapGutter();
+  }).observe(area);
   // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
   function syncMirrorPad() {
     const cs = getComputedStyle(area);
@@ -4211,6 +4260,7 @@ function ensureSrcEditor() {
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
     mirror.style.fontSize = px;   // 查找高亮层同字号
     syncMirrorPad();
+    if (wrapOn) scheduleWrapGutter();   // 字号变了，换行位置随之变化
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {
@@ -4447,8 +4497,28 @@ function ensureSrcEditor() {
     html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     onclick: () => openFieldSearch(),
   });
+  // 自动换行：搜索按钮右侧。图标为「文字折行」（横线 + 折返箭头）；开启时整个圆形按钮变为强调色
+  const wrapBtn = h('button', {
+    class: 'btn sm circle src-wrap-btn', title: '自动换行', 'aria-label': '自动换行', 'aria-pressed': 'false',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h13a3 3 0 0 1 0 6h-4"/><path d="M13 15l-2 3 2 3"/><path d="M3 18h6"/></svg>',
+    onclick: () => setWrap(!wrapOn),
+  });
+  function setWrap(on, persist = true) {
+    wrapOn = !!on;
+    area.classList.toggle('wrap', wrapOn);
+    mirror.classList.toggle('wrap', wrapOn);
+    area.setAttribute('wrap', wrapOn ? 'soft' : 'off');
+    wrapBtn.setAttribute('aria-pressed', String(wrapOn));
+    wrapBtn.title = wrapOn ? '关闭自动换行' : '自动换行';
+    if (wrapOn) { area.scrollLeft = 0; mirror.scrollLeft = 0; }   // 换行后不再有横向滚动
+    syncGutter.n = -1;   // 行号列从另一种模式重新生成
+    syncGutter(true);
+    if (persist) { try { localStorage.setItem('mihomo-src-wrap', wrapOn ? '1' : '0'); } catch (_) {} }
+  }
   const tools = h('div', { class: 'src-tools' },
-    validBadge, undoBtn, searchBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    validBadge, undoBtn, searchBtn, wrapBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+  // 启动时恢复上次的换行状态（只读记忆，不再写回）
+  try { if (localStorage.getItem('mihomo-src-wrap') === '1') setWrap(true, false); } catch (_) {}
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
