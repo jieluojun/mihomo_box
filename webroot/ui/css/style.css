@@ -155,26 +155,39 @@ body {
   /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
      页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
 }
-.appbar::before, .appbar::after {
-  /* 与 KernelSU 的 GlassTopAppBar 渐进模糊带一致（见 miuix-glass 的 ProgressiveTopAppBarBand）：
-     - 带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），pseudo 元素 bottom:-10px 即这个高度；
-     - 只在页面滚动后出现（静止时透明）；
-     - 两层：::before 是模糊层，::after 是底色遮罩（scrim），与 KernelSU 一样遮罩不作用在 scrim 上。 */
+/* 顶栏的渐进模糊带（仿 KernelSU 的 GlassTopAppBar / ProgressiveBlur.Top，见 miuix-blur）。
+   KernelSU 的模糊半径沿带子逐点变化：radius = 32dp × (1 − t^0.6)，t 从栏顶 0 到带底 1，
+   带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），即 .appbar-band 的 bottom:-10px。
+   CSS 的 backdrop-filter 半径不能逐点变化，所以用 10 层叠加：第 j 层覆盖 [0, j/10]，
+   半径 s_j 满足 Σ_{k≥j} s_k² = radius(区间 j 的中点)²（模糊半径按方差相加）。
+   这样每个深度的合成模糊半径与 KernelSU 的曲线一致（台阶误差很小）。
+   - 只在页面滚动后出现（.is-scrolled），静止时透明；
+   - 底色遮罩 ::after 不参与模糊衰减，与 KernelSU 一样画在模糊之后。 */
+.appbar-band {
+  position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
+  z-index: -1; pointer-events: none;
+}
+.appbar-band > i {
+  position: absolute; left: 0; right: 0; top: 0; height: calc(var(--e) * 100%);
+  opacity: 0; transition: opacity .25s ease;
+  backdrop-filter: blur(var(--s)); -webkit-backdrop-filter: blur(var(--s));
+}
+.appbar-band > i:nth-child(1) { --e: 0.1; --s: 15.48px; }
+.appbar-band > i:nth-child(2) { --e: 0.2; --s: 12.10px; }
+.appbar-band > i:nth-child(3) { --e: 0.3; --s: 10.14px; }
+.appbar-band > i:nth-child(4) { --e: 0.4; --s: 8.68px; }
+.appbar-band > i:nth-child(5) { --e: 0.5; --s: 7.44px; }
+.appbar-band > i:nth-child(6) { --e: 0.6; --s: 6.32px; }
+.appbar-band > i:nth-child(7) { --e: 0.7; --s: 5.23px; }
+.appbar-band > i:nth-child(8) { --e: 0.8; --s: 4.11px; }
+.appbar-band > i:nth-child(9) { --e: 0.9; --s: 2.81px; }
+.appbar-band > i:nth-child(10) { --e: 1.0; --s: 0.97px; }
+.appbar.is-scrolled .appbar-band > i { opacity: 1; }
+.appbar::after {
   content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
   z-index: -1; pointer-events: none;
   opacity: 0; transition: opacity .25s ease;
-}
-/* 模糊层：KernelSU 的模糊半径为 ProgressiveBlur.Top（curve 0.6）：radius = 32dp × (1 − t^0.6)，
-   t 从栏顶 0 走到带底 1。CSS 不能让 backdrop-filter 的半径逐点变化，这里用 mask 的透明度近似：
-   遮罩 alpha = 1 − t^0.6，所以顶部保持满强度，越往下越清晰，带底为 0。 */
-.appbar::before {
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1.000) 0%, rgba(0, 0, 0, 0.749) 10%, rgba(0, 0, 0, 0.619) 20%, rgba(0, 0, 0, 0.514) 30%, rgba(0, 0, 0, 0.423) 40%, rgba(0, 0, 0, 0.340) 50%, rgba(0, 0, 0, 0.264) 60%, rgba(0, 0, 0, 0.193) 70%, rgba(0, 0, 0, 0.125) 80%, rgba(0, 0, 0, 0.061) 90%, rgba(0, 0, 0, 0.000) 100%);
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1.000) 0%, rgba(0, 0, 0, 0.749) 10%, rgba(0, 0, 0, 0.619) 20%, rgba(0, 0, 0, 0.514) 30%, rgba(0, 0, 0, 0.423) 40%, rgba(0, 0, 0, 0.340) 50%, rgba(0, 0, 0, 0.264) 60%, rgba(0, 0, 0, 0.193) 70%, rgba(0, 0, 0, 0.125) 80%, rgba(0, 0, 0, 0.061) 90%, rgba(0, 0, 0, 0.000) 100%);
-}
-/* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg，不随模糊衰减 */
-.appbar::after {
+  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg，不随模糊衰减 */
   background: linear-gradient(to bottom,
     color-mix(in srgb, var(--bg) 56%, transparent) 0%,
     color-mix(in srgb, var(--bg) 48%, transparent) 25%,
@@ -183,7 +196,7 @@ body {
     color-mix(in srgb, var(--bg) 5%, transparent) 90%,
     transparent 100%);
 }
-.appbar.is-scrolled::before, .appbar.is-scrolled::after { opacity: 1; }
+.appbar.is-scrolled::after { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
 .appbar h1 {
@@ -2598,7 +2611,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .appbar::before, .appbar::after { display: none; }
+  .appbar-band, .appbar::after { display: none; }
 
   /* ---- 底部浮动的保存条与回到顶部按钮 ----
      手机上两者都要给浮标底栏让位（保存条 bottom 86、回到顶部再往上）；桌面端没有浮标，

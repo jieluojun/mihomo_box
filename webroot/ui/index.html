@@ -79,6 +79,8 @@
 
   <!-- 大标题头 -->
   <header class="appbar" id="appbar">
+    <!-- 渐进模糊带：10 层 backdrop-filter，每层覆盖从栏顶到 e 的一段，叠加后的模糊半径与 KernelSU 的 ProgressiveBlur.Top 对齐（见 style.css） -->
+    <div class="appbar-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <!-- 第一行：返回键 + 页标题 + 页面专用按钮（代理页三键）+ 全局按钮。
          副标题单独成行（见 header 末尾），不再挤在标题窄列里换行。 -->
     <div class="appbar-row">
