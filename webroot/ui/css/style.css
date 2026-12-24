@@ -2937,6 +2937,8 @@ html[data-card-custom] #proxies-overview {
   display: none; background: center / cover no-repeat;
 }
 html[data-custom-bg] #customBg { display: block; }
+/* 有自定义背景时，顶栏的模糊层常驻显示：否则静止时它透明，标题和按钮直接压在图片上，看起来像「纯透明」 */
+html[data-custom-bg] .appbar::before { opacity: 1; }
 /* 顶栏主题按钮：长按时不弹系统菜单、不选中文字 */
 #themeBtn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 
