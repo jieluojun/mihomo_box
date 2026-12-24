@@ -2973,18 +2973,19 @@ html[data-custom-bg] .appbar::before { opacity: 1; }
 .theme-pop-hint { font-size: 12px; line-height: 1.45; color: var(--text-3); }
 .theme-pop input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 
-/* 配置编辑内容框：统一使用模糊背景（与顶栏同一质感）。
-   外层负责模糊并裁出圆角；行号列、文本区、查找镜像层全部透明，
-   所以点击聚焦、开启查找前后都是同一种背景，不再出现纯色 / 纯透明的切换。 */
-.code-wrap.src-editor {
+/* 配置编辑内容框：仅在设置了自定义背景图时使用统一的模糊背景（与顶栏同一质感）。
+   没有背景图时保持原来的样式（不改动）。
+   外层负责模糊；行号列、文本区、查找镜像层全部透明，
+   所以点击聚焦、开启查找前后都是同一种背景。 */
+html[data-custom-bg] .code-wrap.src-editor {
   border-radius: 14px; overflow: hidden;
   background: transparent;
   backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
 }
-.code-wrap.src-editor > .code-gutter,
-.code-wrap.src-editor > .code-area,
-.code-wrap.src-editor > .code-area:focus,
-.code-wrap.src-editor > .src-mirror,
-.code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) {
+html[data-custom-bg] .code-wrap.src-editor > .code-gutter,
+html[data-custom-bg] .code-wrap.src-editor > .code-area,
+html[data-custom-bg] .code-wrap.src-editor > .code-area:focus,
+html[data-custom-bg] .code-wrap.src-editor > .src-mirror,
+html[data-custom-bg] .code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) {
   background: transparent;
 }
