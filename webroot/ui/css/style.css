@@ -20,6 +20,9 @@
   --purple: #8C5CFF;
   --purple-soft: rgba(140, 92, 255, .14);
 
+  /* 底部浮层（底栏 / 保存条 / 回到顶部）共用的底边距：KernelSU 的底栏取 max(24dp, 导航栏插入高度)，
+     这里照搬，保证与 KernelSU 同一屏位置；系统导航栏更高时自动让开。 */
+  --nav-bottom: max(24px, env(safe-area-inset-bottom, 0px));
   --bg: #EEEFF3;
   --card: #FBFAFC;
   --card-2: #FFFFFF;
@@ -250,11 +253,11 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    按下时先「充气」再回弹（app.js 的 tickInflate），松手落位时带一点过冲。底栏本身在按压期间
    会整体放大 2.4%/3.6%——这是示范站最明显的触感来源。 */
 .tabbar {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  position: fixed; left: 50%; bottom: var(--nav-bottom);
   transform: translateX(-50%) scale(1);
   z-index: 90;
   display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
-  width: min(100% - 24px, 540px); height: 54px;
+  width: min(100% - 48px, 400px); height: 54px;
   padding: 6px;
   border-radius: 9999px;
   /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
@@ -1622,10 +1625,10 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 
 /* ---------- 保存条（Miuix 毛玻璃胶囊，与底栏同宽同风格） ---------- */
 .savebar {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px);
+  position: fixed; left: 50%; bottom: calc(var(--nav-bottom) + 82px);
   transform: translateX(-50%); z-index: 95;
   display: flex; align-items: center; gap: 10px;
-  width: min(100% - 24px, 560px);
+  width: min(100% - 48px, 400px);
   background: var(--nav-bg);
   backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
   -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
@@ -1638,7 +1641,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 
 /* ---------- 回到顶部（深滚动后右下角浮现；与胶囊栏同风格；让位保存条、拖拽期隐藏） ---------- */
 .to-top {
-  position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 93px);   /* 与右缘同款 14px 边距：导航胶囊高 ≈65、底 14，顶缘 ≈safe+79，79+14=93 */
+  position: fixed; right: 14px; bottom: calc(var(--nav-bottom) + 89px);   /* 底栏顶缘（底边距 + 54）之上 11px，与底栏右缘的 14px 同属一组间距 */
   z-index: 88;
   width: 44px; height: 44px; border-radius: 999px;
   display: grid; place-items: center;
@@ -1656,7 +1659,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 .to-top.on { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:active { transform: scale(.92); transition: none; }
 /* 保存条占同一带（bottom 86 起、胶囊含 padding 高约 64）：有它时整体上移一行让位 */
-#app:has(.savebar) .to-top { bottom: calc(env(safe-area-inset-bottom, 0px) + 153px); }   /* 保存条高 ≈52、底 86，顶缘 ≈safe+138，+14 同款边距 */
+#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 149px); }   /* 保存条高 52、底 82，顶缘 134，再上 15 */
 /* 拖拽排序进行态：浮动按钮不抢触点、不挡落点 */
 body:has(.dragging) .to-top { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
@@ -2463,7 +2466,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
      面板两侧会各留一条黑边，看着像没撑满。顶栏、正文、底部胶囊统一用 20px 页边距。 */
   #app { max-width: none; width: 100%; }
   .page { padding-left: 20px; padding-right: 20px; }
-  .tabbar, .savebar { width: calc(100% - 40px); }
+  .savebar { width: calc(100% - 40px); }
+  .tabbar { width: min(100% - 48px, 400px); }
 }
 
 @media (min-width: 1024px) {
