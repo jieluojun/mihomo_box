@@ -3059,3 +3059,16 @@ html[data-custom-bg] .note:not(.warn):not(.danger):not(.ok) {
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 html[data-custom-bg] .selctl:active { background: var(--ind-fill-press); }
+
+/* 添加自定义背景图后：主页上仍为纯色的小块也改为模糊——
+   #hero 内的统计芯片（运行时长/混合端口/代理模式）优先级高于上面的通用 .chip，这里单独提高优先级覆盖；
+   实时流量胶囊（累计/下载/上传/连接）、PID·CPU·MEM 标签、快捷按钮条（重启/校验/订阅/面板，非主色）、
+   工具页的内核特性徽章（Smart/eBPF/钉钉直连）。主色按钮与大卡片（.card）保持原样。 */
+html[data-custom-bg] #hero .chip,
+html[data-custom-bg] .tag,
+html[data-custom-bg] .bd,
+html[data-custom-bg] .badge,
+html[data-custom-bg] .qa button:not(.pri):not(.danger):not(.ok) {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
