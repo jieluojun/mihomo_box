@@ -4532,7 +4532,14 @@ function openFieldSearch() {
 // 文字透明，只把匹配处的底色与轮廓画出来；文本区本身照常输入、选中、滚动。
 function createSrcFind(ed) {
   const { area, mirror, editorBox } = ed;
-  const S = { open: false, mode: 'find', q: '', hits: [], cur: -1 };
+  const S = { open: false, mode: 'find', q: '', hits: [], cur: -1, err: '' };
+  // 查找选项（区分大小写 / 全词匹配 / 正则）：持久化到 localStorage，下次进入面板沿用
+  const OPT_KEY = 'mihomo-src-find-opts';
+  const opts = (() => {
+    try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); return { cs: !!o.cs, ww: !!o.ww, re: !!o.re }; }
+    catch (_) { return { cs: false, ww: false, re: false }; }
+  })();
+  const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (_) {} };
   const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
   const count = h('span', { class: 'src-find-count', text: '0/0' });
@@ -4551,7 +4558,15 @@ function createSrcFind(ed) {
   const segFind = h('button', { type: 'button', class: 'src-find-seg', text: '查找', onclick: () => setMode('find') });
   const segRep = h('button', { type: 'button', class: 'src-find-seg', text: '替换', onclick: () => setMode('replace') });
   const doneBtn = h('button', { type: 'button', class: 'src-find-done', text: '完成', onclick: () => close() });
-  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), doneBtn);
+  const mkOpt = (key, label, title) => h('button', { type: 'button', class: 'src-find-opt', text: label, title, 'aria-label': title, 'aria-pressed': opts[key] ? 'true' : 'false',
+    onclick: (ev) => {
+      opts[key] = !opts[key];
+      ev.currentTarget.setAttribute('aria-pressed', opts[key] ? 'true' : 'false');
+      saveOpts();
+      onOptsChanged();
+    } });
+  const optsWrap = h('div', { class: 'src-find-opts' }, mkOpt('cs', 'Aa', '区分大小写'), mkOpt('ww', 'ab', '全词匹配'), mkOpt('re', '.*', '正则表达式'));
+  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), optsWrap, doneBtn);
   const bar = h('div', { class: 'src-find', role: 'dialog', 'aria-label': '查找与替换' }, rowFind, rowRep, foot);
   bar.hidden = true;
   document.body.append(bar);
@@ -4567,28 +4582,57 @@ function createSrcFind(ed) {
     return w || 7;
   };
 
-  const computeHits = () => {
-    S.hits = [];
-    const q = S.q.toLowerCase();
-    if (!q) return;
-    const low = String(area.value || '').toLowerCase();
-    let i = low.indexOf(q);
-    while (i !== -1) { S.hits.push(i); i = low.indexOf(q, i + q.length); }
+  // 词边界：字母、数字、下划线与 CJK 等非 ASCII 字符都算「词」
+  const WORD = 'A-Za-z0-9_\\u00C0-\\uFFFF';
+  const buildRe = () => {
+    const q = S.q;
+    if (!q) return null;
+    let src = opts.re ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (opts.ww) src = `(?<![${WORD}])(?:${src})(?![${WORD}])`;
+    return new RegExp(src, 'gm' + (opts.cs ? '' : 'i'));
   };
-  const setCount = () => { count.textContent = `${S.hits.length && S.cur >= 0 ? S.cur + 1 : 0}/${S.hits.length}`; };
+  const computeHits = () => {
+    S.hits = []; S.err = '';
+    let re;
+    try { re = buildRe(); } catch (e) { S.err = String(e && e.message || e); return; }
+    if (!re) return;
+    const text = String(area.value || '');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }   // 零宽匹配不算一处，避免死循环
+      S.hits.push({ s: m.index, e: m.index + m[0].length, m });
+    }
+  };
+  // 替换文本：正则模式下展开 $& 与 $1…$99；普通模式原样替换
+  const expandRep = (rep, m) => {
+    if (!opts.re) return rep;
+    return rep.replace(/\$(\$|&|\d{1,2})/g, (x, t) => t === '$' ? '$' : t === '&' ? m[0] : (m[Number(t)] ?? ''));
+  };
+  const setCount = () => {
+    count.classList.toggle('bad', !!S.err);
+    count.textContent = S.err ? '正则错误' : `${S.hits.length && S.cur >= 0 ? S.cur + 1 : 0}/${S.hits.length}`;
+    count.title = S.err || '';
+  };
+  const onOptsChanged = () => {
+    if (!S.open) return;
+    computeHits();
+    S.cur = -1;
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { paint(); setCount(); }
+  };
   // 镜像层：整段文本（保证滚动范围与文本区一致）+ 匹配处包成 <mark>
   const paint = () => {
     if (!S.open) return;
     const text = String(area.value || '');
     const frag = document.createDocumentFragment();
     let pos = 0;
-    S.hits.forEach((st, k) => {
-      if (st > pos) frag.append(text.slice(pos, st));
+    S.hits.forEach((ht, k) => {
+      if (ht.s > pos) frag.append(text.slice(pos, ht.s));
       const m = document.createElement('mark');
       m.className = 'src-hit' + (k === S.cur ? ' cur' : '');
-      m.textContent = text.slice(st, st + S.q.length);
+      m.textContent = text.slice(ht.s, ht.e);
       frag.append(m);
-      pos = st + S.q.length;
+      pos = ht.e;
     });
     if (pos < text.length) frag.append(text.slice(pos));
     if (!text || text.endsWith('\n')) frag.append(' ');   // 末尾换行在 pre 里不占行，补一格与文本区的末行对齐
@@ -4598,8 +4642,8 @@ function createSrcFind(ed) {
   // 选中第 i 处（不抢焦点：搜索框保持输入），并把它滚到视口内
   const reveal = (i) => {
     S.cur = i;
-    const st = S.hits[i];
-    area.setSelectionRange(st, st + S.q.length);
+    const st = S.hits[i].s;
+    area.setSelectionRange(st, S.hits[i].e);
     const text = String(area.value || '');
     const before = text.slice(0, st);
     const ln = before.split('\n').length;
@@ -4610,7 +4654,7 @@ function createSrcFind(ed) {
     area.scrollLeft = Math.max(0, col * charWidth(cs) - 80);
     paint(); setCount();
   };
-  const firstHitFrom = (pos) => { const k = S.hits.findIndex(x => x >= pos); return k < 0 ? 0 : k; };
+  const firstHitFrom = (pos) => { const k = S.hits.findIndex(x => x.s >= pos); return k < 0 ? 0 : k; };
   const step = (d) => {
     const n = S.hits.length;
     if (!n) return;
@@ -4620,8 +4664,8 @@ function createSrcFind(ed) {
   const replaceOne = () => {
     if (!S.hits.length) return;
     const k = S.cur < 0 ? 0 : S.cur;
-    const st = S.hits[k], en = st + S.q.length;
-    const rep = repInput.value;
+    const hit = S.hits[k], st = hit.s, en = hit.e;
+    const rep = expandRep(repInput.value, hit.m);
     const v = String(area.value || '');
     area.value = v.slice(0, st) + rep + v.slice(en);
     area.dispatchEvent(new Event('input', { bubbles: true }));   // 与手工输入同一条路径：撤销、草稿、校验
@@ -4631,10 +4675,10 @@ function createSrcFind(ed) {
   };
   const replaceAll = () => {
     if (!S.hits.length) return;
-    const rep = repInput.value;
+    const rawRep = repInput.value;
     const v = String(area.value || '');
     let out = '', pos = 0;
-    S.hits.forEach(st => { out += v.slice(pos, st) + rep; pos = st + S.q.length; });
+    S.hits.forEach(ht => { out += v.slice(pos, ht.s) + expandRep(rawRep, ht.m); pos = ht.e; });
     out += v.slice(pos);
     const n = S.hits.length;
     area.value = out;

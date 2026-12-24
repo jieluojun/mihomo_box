@@ -2876,3 +2876,13 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer;
 }
 .src-find .src-find-done:active { background: var(--fill-2); }
+.src-find .src-find-opts { display: inline-flex; align-items: center; gap: 6px; }
+.src-find .src-find-opt {
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; box-sizing: border-box;
+  background: var(--fill); color: var(--text-2);
+  font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.src-find .src-find-opt[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.src-find .src-find-opt:active { background: var(--fill-2); }
+.src-find .src-find-count.bad { color: #FF5A5F; }
