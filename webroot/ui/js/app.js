@@ -4551,7 +4551,8 @@ function createSrcFind(ed) {
   const segFind = h('button', { type: 'button', class: 'src-find-seg', text: '查找', onclick: () => setMode('find') });
   const segRep = h('button', { type: 'button', class: 'src-find-seg', text: '替换', onclick: () => setMode('replace') });
   const doneBtn = h('button', { type: 'button', class: 'src-find-done', text: '完成', onclick: () => close() });
-  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), doneBtn);
+  const cancelBtn = h('button', { type: 'button', class: 'src-find-cancel', text: '取消', onclick: () => close() });
+  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), h('div', { class: 'src-find-acts' }, cancelBtn, doneBtn));
   const bar = h('div', { class: 'src-find', role: 'dialog', 'aria-label': '查找与替换' }, rowFind, rowRep, foot);
   bar.hidden = true;
   document.body.append(bar);

@@ -2876,3 +2876,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer;
 }
 .src-find .src-find-done:active { background: var(--fill-2); }
+.src-find .src-find-acts { display: inline-flex; align-items: center; gap: 8px; }
+.src-find .src-find-cancel {
+  border: 0; border-radius: 999px; padding: 10px 18px; background: transparent;
+  color: var(--text-3); font-size: 16px; font-weight: 500; cursor: pointer;
+}
+.src-find .src-find-cancel:active { background: var(--fill); }
