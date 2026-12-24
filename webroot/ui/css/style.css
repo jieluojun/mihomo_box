@@ -31,8 +31,12 @@
   --text-3: #9A9AA0;
   --sep: rgba(0, 0, 0, .07);
   --hairline: rgba(60, 60, 67, .08);
-  /* 底栏/顶栏实色底（新 UI 的胶囊底栏是实心白，不再用毛玻璃） */
+  /* 底栏材质（仿 KernelSU 管理器 miuix 的「纯净薄玻璃」）：半透明白 + 20px 模糊，
+     三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
+  --glass-bar: rgba(255, 255, 255, .62);
+  --glass-edge: rgba(255, 255, 255, .6);
+  --glass-blur: 20px;
   --pill: #EAEFF5;
   --ink: #374151;
   --nav-bg: #FFFFFF;
@@ -81,6 +85,9 @@ html[data-theme="dark"] {
   --sep: rgba(255, 255, 255, .08);
   --hairline: rgba(255, 255, 255, .08);
   --nav: #1C1C22;
+  /* 深色底栏材质：三层灰色叠加压暗后的近似，边缘高光比浅色弱 */
+  --glass-bar: rgba(58, 58, 64, .62);
+  --glass-edge: rgba(255, 255, 255, .14);
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
@@ -128,7 +135,27 @@ body {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
   padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
-  background: var(--bg);
+  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带）：栏体本身透明，页面静止时与背景融为一体；
+     内容滚到栏下时才被模糊 + 底色遮罩压住。模糊与遮罩都从上到下渐弱、底缘羽化到透明，
+     所以栏的下边没有硬线，内容像是从栏里慢慢「淡出」进入视野。
+     带子只覆盖栏体自身（bottom:0），不向下延伸——否则静止时会把卡片顶部也罩住。 */
+}
+.appbar::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  z-index: -1; pointer-events: none;
+  /* 底色遮罩：与 miuix 的 scrim 同形（顶部约 56% → 底部 0），取页面底色 --bg */
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--bg) 56%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 48%, transparent) 25%,
+    color-mix(in srgb, var(--bg) 34%, transparent) 50%,
+    color-mix(in srgb, var(--bg) 16%, transparent) 75%,
+    color-mix(in srgb, var(--bg) 5%, transparent) 90%,
+    transparent 100%);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  /* 模糊强度从顶到底渐弱：前 40% 满强度，之后线性衰减到 0 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
 }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
@@ -191,7 +218,9 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 /* contain 只留 style：layout containment 会把 .page 变成 fixed 后代的包含块，
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
-.page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
+/* 顶部内边距 11px：与卡片之间的间距（.card 的 margin-bottom 11px）保持一致，
+   顶栏底边到第一块内容的距离才和卡片间距同样宽，不会比卡片之间显得更挤或更松 */
+.page { padding: 11px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -217,7 +246,11 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   width: min(100% - 24px, 540px); height: 68px;
   padding: 6px;
   border-radius: 9999px;
-  background: var(--nav);
+  /* 底栏材质（仿 miuix 纯净薄玻璃）：半透明底 + 20px 模糊，外加 0.5px 边缘高光 */
+  background: var(--glass-bar);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: .5px solid var(--glass-edge);
   box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
@@ -1004,6 +1037,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
    与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
    三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
    格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+/* 说明文字位于格子列表之后：与上方格子留出与 .note 默认一致的 14px 间距（列表本身无下边距） */
+.cg.config-grid + .note { margin-top: 14px; }
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 /* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
@@ -2476,6 +2511,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  .appbar::before { display: none; }
 
   /* ---- 底部浮动的保存条与回到顶部按钮 ----
      手机上两者都要给浮标底栏让位（保存条 bottom 86、回到顶部再往上）；桌面端没有浮标，
