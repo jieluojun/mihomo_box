@@ -2833,7 +2833,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 
 /* ---------- 查找 / 替换面板（配置编辑页底部，贴在底栏上方，与截图一致） ---------- */
 .src-find {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--nav-bottom);   /* 与底栏的下边缘对齐：刚好盖住底栏 */
+  position: fixed; left: 50%; transform: translateX(-50%); /* 与底栏的下边缘对齐：刚好盖住底栏。浏览器模式输入法弹出时 core.js 把键盘高度写进 --kb-h，
+     这里把底边抬到键盘上沿（留 8px）；管理器模式 --kb-h 为 0，布局视口本身已压矮，行为不变 */
+  bottom: max(var(--nav-bottom), calc(var(--kb-h, 0px) + 8px));
   z-index: 120; width: min(100% - 20px, 440px); box-sizing: border-box;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
   border-radius: 26px; background: var(--nav-bg);
