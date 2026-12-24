@@ -7288,8 +7288,12 @@ function buildThemePop() {
     try { localStorage.setItem(UI_KEYS.glass, String(v)); } catch (_) {}
   });
 
+  // 右上角圆形关闭：与 Esc / 点击外部 / 短按主题按钮的收起走同一条路径
+  const closeBtn = h('button', { type: 'button', class: 'theme-pop-close', 'aria-label': '关闭外观设置', title: '关闭',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    onclick: () => closeThemePop() });
   const pop = h('div', { class: 'theme-pop', role: 'dialog', 'aria-label': '外观设置', hidden: true },
-    h('div', { class: 'theme-pop-title', text: '外观' }),
+    h('div', { class: 'theme-pop-head' }, h('div', { class: 'theme-pop-title', text: '外观' }), closeBtn),
     h('div', { class: 'theme-pop-sec' },
       h('div', { class: 'theme-pop-label', text: '自定义背景' }),
       h('div', { class: 'theme-pop-row' }, pickBtn, resetBtn),

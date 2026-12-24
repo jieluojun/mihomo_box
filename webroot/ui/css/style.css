@@ -3125,3 +3125,14 @@ html[data-custom-bg] .toast {
   background: rgba(30, 36, 43, .5);
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
+
+/* 外观弹窗右上角的圆形关闭按钮（与标题同一行）。无背景图时用 --fill，与弹窗内其他按钮一致；
+   添加背景图后改用顶栏圆形按钮同款的 --glass-btn 玻璃底。 */
+.theme-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme-pop-close {
+  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--fill); color: var(--text);
+}
+.theme-pop-close:active { background: var(--fill-2); transform: scale(.9); }
+html[data-custom-bg] .theme-pop-close { background: var(--glass-btn); }
