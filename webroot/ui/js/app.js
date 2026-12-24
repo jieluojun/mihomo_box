@@ -6569,6 +6569,10 @@ async function boot() {
       if (bootJ && bootJ.status) {
         if (bootJ.module_version) state.moduleVersion = bootJ.module_version;
         state.status = bootJ.status;
+        // 首屏已按这份状态绘制：同步记下签名，否则紧随其后的第一次 status 心跳会因为
+        // lastStatusSig 仍是空串而判为「变化」，整卡重建一次——大按钮的液体波动画
+        // 从 0 度重新开始（看起来就是「转一会儿又重置」），重建本身也会造成一次卡顿。
+        lastStatusSig = statusSig(state.status);
         state.running = !!Number(bootJ.status.running);
         syncUpStart(state.status);
         // 首屏这一份状态也走同一套「CPU 补读」排程：以前只有 status 心跳里有，
