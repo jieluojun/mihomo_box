@@ -44,11 +44,12 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
+  /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合在页面/卡片亮度范围内的单色拟合（最大偏差约 0.005） */
+  --glass-btn: rgba(252, 252, 252, .54);
+  --press-overlay: rgba(0, 0, 0, .10);   /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
   --glass-edge: rgba(255, 255, 255, .1);
-  --glass-rim-a: rgba(255, 255, 255, .5);   /* 左侧主光在内侧的高光（primary） */
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
-  --glass-rim-b: rgba(255, 255, 255, .3);   /* 右下副光（secondary） */
   --glass-blur: 20px;
   --pill: #EAEFF5;
   --ink: #374151;
@@ -102,11 +103,12 @@ html[data-theme="dark"] {
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
+  /* 顶栏圆钮底色：深色单色拟合（暗色页面上偏差约 0.03） */
+  --glass-btn: rgba(24, 24, 24, .52);
+  --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
   --glass-edge: rgba(255, 255, 255, .1);
-  --glass-rim-a: rgba(255, 255, 255, .4);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
-  --glass-rim-b: rgba(255, 255, 255, .2);
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
@@ -205,6 +207,23 @@ body {
   transition: transform .3s var(--spring), background .2s;
 }
 .icon-btn:active, .back-btn:active { transform: scale(.86); }
+/* 顶栏圆钮的玻璃质感（与 KernelSU 管理器的 GlassTopAppBar 按钮一致，只改按钮，不动顶栏）：
+   - 底色 --glass-btn：puredThinGlass 三层混合的单色拟合；不加 backdrop-filter（每个按钮再加模糊会增加滚动合成开销）；
+   - 阴影取 GlassShadows.Regular：黑色 0.05、纵向偏移 2、扩散 64；
+   - 边缘描边 SmallLight / SmallDark 由 app.js 的 paintBtnStroke 画在 canvas 上；
+   - 按住叠 buttonPressedOverlay。 */
+.appbar .icon-btn, .appbar .back-btn {
+  position: relative;
+  background: var(--glass-btn);
+  box-shadow: 0 2px 64px rgba(0, 0, 0, .05);
+}
+.appbar .icon-btn:hover, .appbar .back-btn:hover { background: var(--glass-btn); }
+.appbar .icon-btn:active, .appbar .back-btn:active {
+  background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
+}
+.appbar .icon-btn > canvas.glass-stroke, .appbar .back-btn > canvas.glass-stroke {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+}
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
    由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
@@ -274,21 +293,25 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
      - 高 54dp 的胶囊（GlassNavigationBarDefaults.Height），不是更厚的 68px；
      - 半透明底 + 20dp 模糊（PuredThinGlass）；
-     - 0.8dp 的白色描边（GlassEdgeStrokes 的 flat stroke），
-       外加从左上打光的内侧高光（primary/secondary 两路光）。着色器做的是逐像素法线光照，
-       这里用两道 inset 阴影近似，边缘的亮暗分布与源码一致；
+     - 0.8dp 的白色描边 + 两路光的内侧高光：由 app.js 的 renderTabbarStroke 逐像素复刻
+       GlassEdgeStrokes.MiddleLight/MiddleDark 与 EdgeStrokeShader 的公式，画在 canvas 上。
+       Vertical 峰值下上下两段弧被两路光照亮，左右两侧几乎不亮，所以左右对称；
      - 阴影取 GlassShadows.Float：黑色 0.05、模糊 24，无偏移，亮暗两个主题相同。 */
   background: var(--glass-bar);
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: .8px solid var(--glass-edge);
-  box-shadow: 0 0 24px rgba(0, 0, 0, .05),
-    inset 1.2px 0 1.2px -1px var(--glass-rim-a),
-    inset -0.6px -0.6px 1.2px -1px var(--glass-rim-b);
+  /* 边框只占位（保持几何不变），颜色由 canvas 的 0.8dp 描边负责 */
+  border: .8px solid transparent;
+  box-shadow: 0 0 24px rgba(0, 0, 0, .05);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
 }
 /* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
+/* 描边画布：由 renderTabbarStroke 写入像素，只负责边缘，不接收指针 */
+.tabbar > canvas.bar-stroke {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  pointer-events: none;
+}
 .tabbar.dock-press {
   transform: translateX(-50%) scale(1.024, 1.036);
 }
@@ -1645,8 +1668,9 @@ a { color: var(--accent); text-decoration: none; }
 code.inline { font-family: ui-monospace, monospace; background: var(--fill); border-radius: 6px; padding: 1px 6px; font-size: 12px; user-select: text; }
 
 /* ---------- 保存条（Miuix 毛玻璃胶囊，与底栏同宽同风格） ---------- */
+/* 手机端：保存条与底栏同一基线，盖在底栏上（刚好叠住底栏）；桌面端见下方的媒体查询 */
 .savebar {
-  position: fixed; left: 50%; bottom: calc(var(--nav-bottom) + 82px);
+  position: fixed; left: 50%; bottom: var(--nav-bottom);
   transform: translateX(-50%); z-index: 95;
   display: flex; align-items: center; gap: 10px;
   width: min(100% - 48px, 400px);
@@ -1680,7 +1704,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 .to-top.on { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:active { transform: scale(.92); transition: none; }
 /* 保存条占同一带（bottom 86 起、胶囊含 padding 高约 64）：有它时整体上移一行让位 */
-#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 149px); }   /* 保存条高 52、底 82，顶缘 134，再上 15 */
+#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 67px); }   /* 保存条高 52、与底栏同底，顶缘 nav-bottom+52，再上 15 */
 /* 拖拽排序进行态：浮动按钮不抢触点、不挡落点 */
 body:has(.dragging) .to-top { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
@@ -1735,16 +1759,15 @@ input, textarea, select { max-width: 100%; }
   background: rgba(52, 130, 255, .52);
   color: #fff;
 }
+/* 配置编辑内容框获得焦点时不显示蓝色描边（全局 textarea:focus 的 box-shadow 与键盘焦点环 outline 都关掉）。
+   只作用于 #configSource，不影响其它文本框的焦点样式。 */
+#configSource:focus, #configSource:focus-visible { outline: none; box-shadow: none; }
 
 /* ---------- 配置源码弹层（顶栏「配置源码」按钮） ---------- */
 /* 顶栏一排工具行：左边文件名，右边 YAML 校验徽标 + 整理字段按钮 + 上传按钮（图标）。 */
-.src-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.src-tools .src-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px; color: var(--text-3); min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.src-tools .badge { margin-left: auto; }
+.src-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+/* 徽标在最左（原文件名的位置），其余按钮靠右 */
+.src-tools .badge { margin-right: auto; }
 .src-tools .badge, .src-tools .btn { flex: none; }
 /* 圆形小按钮（源码弹窗的下载/诊断、代理页诊断共用）：30px 正圆 + 按压反馈 */
 .btn.circle {
@@ -1781,12 +1804,31 @@ input, textarea, select { max-width: 100%; }
    但配置源码的框一旦跟视口高度挂上钩，输入法弹出把布局视口压矮时会连宽度一起收
    （aspect-ratio 的转移尺寸），整块缩成小方块 = 肉眼看到的「内容框被缩放」。 */
 .code-wrap.src-editor { min-height: 180px; }
+/* 配置源码页：整页子页；操作条贴在编辑器下方，编辑器高度由 JS 占满剩余空间 */
+.src-foot { display: flex; gap: 10px; margin-top: 10px; }
+.src-foot .btn { flex: 1 1 0; }
 /* 双指捏合缩放源码字号（手势在 app.js ensureSrcEditor 里实现）：
    touch-action 只放开单指横/纵平移——浏览器在这块区域不再自行解释两指手势，
    touchmove 才能连续到达 JS 做平滑缩放；iOS Safari 不认 viewport 的 user-scalable=no，
    页面级 pinch-zoom 必须靠这条显式收掉。position:relative 供右上角字号徽标定位，
    徽标 pointer-events:none，不挡编辑与选区。 */
 .code-wrap.src-editor { position: relative; touch-action: pan-x pan-y; }
+/* 单行两列：第一列是行号列，第二列叠放文本区与查找镜像层（同一格，镜像在文本区下面） */
+.code-wrap.src-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.code-wrap.src-editor > .code-area { align-self: stretch; }
+/* 镜像层（查找高亮）：与文本区同格、同排版；默认不显示，查找时才叠出来，文本区背景变透明 */
+.code-wrap.src-editor > .code-area:not(.src-mirror) { grid-row: 1; grid-column: 2; position: relative; z-index: 1; }
+.src-mirror {
+  display: none; grid-row: 1; grid-column: 2; position: relative; z-index: 0;
+  overflow: hidden; color: transparent; background: var(--fill); pointer-events: none;
+}
+.code-wrap.src-editor.src-finding > .src-mirror { display: block; }
+.code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) { background: transparent; }
+.src-mirror mark.src-hit {
+  background: rgba(255, 170, 0, .14); color: transparent; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 0, .9);
+}
+.src-mirror mark.src-hit.cur { background: rgba(52, 130, 255, .30); box-shadow: inset 0 0 0 1.5px rgba(52, 130, 255, .95); }
 .src-zoom-badge {
   position: absolute; top: 8px; right: 10px; z-index: 2;
   padding: 4px 9px; border-radius: 999px;
@@ -2814,3 +2856,62 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-purity-value { min-width:0; color:var(--text); overflow-wrap:anywhere; word-break:break-word; }
 .proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1; margin:0 auto; padding:12px; display:grid; place-items:center; background:#fff; border-radius:16px; }
 .proxy-action-qr svg { display:block; width:100%; height:100%; max-width:100%; max-height:100%; }
+
+/* ---------- 查找 / 替换面板（配置编辑页底部，贴在底栏上方，与截图一致） ---------- */
+.src-find {
+  position: fixed; left: 50%; transform: translateX(-50%); /* 与底栏的下边缘对齐：刚好盖住底栏。浏览器模式输入法弹出时 core.js 把键盘高度写进 --kb-h，
+     这里把底边抬到键盘上沿（留 8px）；管理器模式 --kb-h 为 0，布局视口本身已压矮，行为不变 */
+  bottom: max(var(--nav-bottom), calc(var(--kb-h, 0px) + 8px));
+  z-index: 120; width: min(100% - 20px, 440px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border-radius: 26px; background: var(--nav-bg);
+  backdrop-filter: blur(var(--bar-blur)) saturate(1.6); -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
+  box-shadow: var(--shadow-pop); border: .5px solid var(--hairline);
+}
+.src-find[hidden] { display: none; }
+.src-find .src-find-row { display: flex; align-items: center; gap: 6px; }
+.src-find .src-find-row[hidden] { display: none; }
+.src-find .src-find-field {
+  position: relative; flex: 1 1 auto; min-width: 0; height: 56px; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; padding: 6px 14px;
+  border-radius: 16px; background: var(--fill); border: 1.5px solid transparent; cursor: text;
+}
+.src-find .src-find-field:focus-within { border-color: var(--accent); background: var(--fill-2); }
+.src-find .src-find-lbl { font-size: 12px; line-height: 1.2; color: var(--text-3); }
+.src-find .src-find-input {
+  width: 100%; min-width: 0; padding: 0; margin: 0; border: none; outline: none; box-shadow: none;
+  background: transparent; font-size: 18px; line-height: 1.3; color: var(--text);
+}
+.src-find .src-find-input:focus { background: transparent; box-shadow: none; }
+.src-find .src-find-count {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  font-size: 14px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.src-find .src-find-ico {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text); cursor: pointer;
+}
+.src-find .src-find-ico:active { background: var(--fill); }
+.src-find .src-find-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.src-find .src-find-seg-wrap { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); }
+.src-find .src-find-seg {
+  border: 0; border-radius: 999px; padding: 7px 18px; background: transparent;
+  color: var(--text-2); font-size: 15px; cursor: pointer;
+}
+.src-find .src-find-seg.on { background: var(--fill-2); color: var(--text); }
+.src-find .src-find-done {
+  border: 0; border-radius: 999px; padding: 10px 20px; background: var(--fill);
+  color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.src-find .src-find-done:active { background: var(--fill-2); }
+.src-find .src-find-opts { display: inline-flex; align-items: center; gap: 6px; }
+.src-find .src-find-opt {
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; box-sizing: border-box;
+  background: var(--fill); color: var(--text-2);
+  font: 600 13px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.src-find .src-find-opt[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.src-find .src-find-opt:active { background: var(--fill-2); }
+.src-find .src-find-count.bad { color: #FF5A5F; }

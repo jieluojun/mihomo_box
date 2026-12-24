@@ -160,6 +160,7 @@ function showPage(id) {
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
   current = id;
+  if (id !== 'page-c-source' && srcEditor && srcEditor.find) srcEditor.find.close();   // 离开配置编辑页：查找面板一并收起
   // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
   // 不依赖主页是否刚好触发一次重渲染。
   if (id === 'page-dashboard' && state.status) {
@@ -3243,7 +3244,7 @@ async function switchDashboardProxyMode(mode) {
       if (!setEbpfEnabled(mode === 'ebpf', { bothRoles: mode === 'ebpf' })
         || !setTunListenerEnabled(mode === 'tun')
         || set(state.cfg, 'tun.enable', mode === 'tun') === false) {
-        uiToast('代理配置未能准备，已保留草稿，请检查配置源码', 4200); return false;
+        uiToast('代理配置未能准备，已保留草稿，请检查配置编辑', 4200); return false;
       }
     }
     requestTransparentModeOnSave(mode);
@@ -3982,11 +3983,11 @@ function renderDashboardKeepingScroll(el) {
 let toolsCoreOpen = false, toolsAnchorOpen = false, toolsWebOpen = false, toolsNetMatchOpen = false;
 let toolsBackupOpen = false, toolsActionTraceOpen = false, toolsUiLogOpen = false;
 
-// ================= 配置源码弹层（顶栏「配置源码」按钮） =================
+// ================= 配置源码页（顶栏「配置源码」按钮） =================
 // 源码编辑器从「工具页里的一张折叠卡」提为全局单例：DOM 只建一次，反复开关弹层不丢
 // 输入中的内容、光标与滚动位置。锚点面板的「定位 / 引用行」也走同一个实例 —— 定位到
 // 没挂进文档的文本域等于什么都没发生，所以定位前会先把弹层打开。
-// 弹层复用全站同一套底部 sheet：遮罩点击关闭、底部固定操作条常驻「重新加载 / 保存」。
+// 现在是与配置页其它子页一样的整页切换（#page-c-source），底部操作条「重新加载 / 保存」在页面里。
 // 编辑器高度下限（px）：保证输入法弹出时仍有可读的编辑区。高度上限就是弹层自身的
 // CSS max-height —— 编辑器直接占满弹层可用空间。
 const SRC_MIN_H = 180;
@@ -4012,14 +4013,6 @@ let srcEditor = null;
 const sourceAreaValue = () => String(state.raw || '').replace(/\r\n?/g, '\n');
 // 编辑器没建过 = 还没打开过源码弹层：此时草稿 state.raw 就是唯一事实，没有「未提交的输入」。
 const srcArea = () => (srcEditor ? srcEditor.area : null);
-// 源码编辑器当前是否就「摆在最前层」：既要在 #sheetContent 里，弹层本身也得是打开的。
-// 只判 contains 会踩坑：core 的 mountSheet 关闭时（无父层）只隐藏 mask/sheet、不清空内容，
-// 编辑器节点会留在 #sheetContent 里 —— 于是「图标节点还在」被误判成已挂载，再次点顶栏
-// 按钮就跳过了重挂，弹层再也不出来（关一次之后就打不开的根因）。
-const srcSheetMounted = () => !!(srcEditor
-  && !document.getElementById('sheet').hidden
-  && document.getElementById('sheetContent').contains(srcEditor.editorBox));
-const sheetBusy = () => { const m = document.getElementById('sheetMask'); return !!(m && !m.hidden); };
 // 把文本域里还没进草稿的末尾输入补进草稿（锚点面板做手术式改写前必须先同步）。
 function flushSrcEditor() {
   if (srcEditor && srcEditor.area.value !== sourceAreaValue()) editConfigSource(srcEditor.area.value);
@@ -4140,7 +4133,9 @@ function ensureSrcEditor() {
   // 之前写成 `aspect-ratio:1/1; max-height:min(56vh,520px)`，一旦输入法弹出把布局视口压矮，
   // 上限（56vh）小于宽度，aspect-ratio 会把**宽度也一起收**（转移尺寸），编辑器变成一个小方块
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
-  const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, area);
+  // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
+  const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
+  const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, mirror, area);
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4153,9 +4148,16 @@ function ensureSrcEditor() {
     if (force) {
       const n = area.value.split('\n').length;
       if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      syncMirrorPad();   // 镜像层内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
   };
+  // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
+  function syncMirrorPad() {
+    const cs = getComputedStyle(area);
+    mirror.style.paddingTop = cs.paddingTop; mirror.style.paddingBottom = cs.paddingBottom;
+    mirror.style.paddingLeft = cs.paddingLeft; mirror.style.paddingRight = cs.paddingRight;
+  }
   // 可见时的滚动位置：弹层一隐藏，文本域的 scrollTop 会被浏览器钳成 0（display:none 后
   // 既读不回原值，也常在钳位时补发一个 scroll 事件），所以只在「确实还渲染着」的时候记一份，
   // 重挂后放回去 —— 关掉再打开仍停在刚才看的那一行。
@@ -4173,6 +4175,7 @@ function ensureSrcEditor() {
   area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
     gutter.scrollTop = area.scrollTop;
+    mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;   // 查找高亮层跟随
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
@@ -4202,6 +4205,8 @@ function ensureSrcEditor() {
     const px = srcFontPx + 'px';
     area.style.fontSize = px;
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
+    mirror.style.fontSize = px;   // 查找高亮层同字号
+    syncMirrorPad();
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {
@@ -4387,7 +4392,6 @@ function ensureSrcEditor() {
       if (err) { uiToast('下载内容不是有效配置：' + err, 4600); return; }
       if (!applyConfigDraft(body, { resetTransparentMode: true })) return;
       try { localStorage.setItem('mihomo-remote-cfg-url', url); } catch (_) {}
-      scheduleConfigPageRefresh();   // 源码弹层被叠层占着，草稿监听判不到它已挂载：这里显式刷新背后的配置页
       close();
       uiToast('✅ 远程配置已加入草稿，点「保存配置」写入文件', 3400);
     };
@@ -4431,12 +4435,16 @@ function ensureSrcEditor() {
     flushSrcEditor(); flushConfigSource();
     await saveConfig();      // 与顶部保存共用：备份、写入失败保留草稿、热重载询问
     if (!state.dirty) { undoHistory.length = 0; lastUndoValue = area.value; syncUndo(); }
-    // 保存流程可能弹出「热重载」确认（别的弹层占着 sheet）；只有没被占时才把源码弹层放回去。
-    if (!sheetBusy()) openSourceSheet();
   } });
 
+  // 搜索字段：放在「整理配置字段顺序」左侧；在源码里逐行查找，点一条跳到该行
+  const searchBtn = h('button', {
+    class: 'btn sm circle', title: '搜索字段', 'aria-label': '搜索字段',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    onclick: () => openFieldSearch(),
+  });
   const tools = h('div', { class: 'src-tools' },
-    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    validBadge, undoBtn, searchBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -4462,7 +4470,9 @@ function ensureSrcEditor() {
     requestAnimationFrame(() => requestAnimationFrame(placeAtStart));
   };
 
-  // 编辑器高度：宽度始终满宽，高度直接占满弹层可用空间（即原「二段展开」的满高效果）。
+  // 操作条：重新加载 / 保存（整页子页里贴在编辑器下方）
+  const footRow = h('div', { class: 'src-foot' }, reloadBtn, saveBtn);
+  // 编辑器高度：宽度始终满宽，高度占满页面剩余空间（底栏让位、操作条与输入法都计入）。
   // 可用高度必须按「弹层能长到多高」算，不能量当前内容区高度 —— 弹层是内容撑开的，
   // 编辑器一矮，弹层跟着矮、内容区也跟着矮，下一帧量出来还是矮的，编辑器就再也长不回去
   // （输入法收起后卡在小尺寸）。弹层上限优先读 .sheet 的 computed max-height：
@@ -4471,48 +4481,33 @@ function ensureSrcEditor() {
   // 老内核解析不出数字时回退同一公式换算：管理器模式布局视口本身被键盘压矮、--kb-h 恒 0；
   // 浏览器模式（resizes-visual 兜底）布局视口不变，键盘高度由 core.js 写进 --kb-h。
   const fit = () => {
-    const sheet = document.getElementById('sheet');
-    const content = document.getElementById('sheetContent');
-    if (!content || !content.contains(editorBox) || !sheet || sheet.hidden) return;
-    if (sheet._grabActive) return;   // 手指正按着横条拖：这时改高度会让弹层在指下自己长高/变矮
-    const cs = getComputedStyle(content);
-    const footer = document.getElementById('sheetFooter');
-    const grabber = sheet.querySelector('.sheet-grabber');
-    const heading = content.querySelector('h3');
-    const fixed = (grabber ? grabber.offsetHeight + (parseFloat(getComputedStyle(grabber).marginBottom) || 0) : 22)   // 抓条有负下边距，算净占高
-      + (heading ? heading.offsetHeight + 12 : 0)
-      + tools.offsetHeight + 10                                   // 文档名 + 校验徽标 + 上传那一行
-      + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-      + (footer && !footer.hidden ? footer.offsetHeight : 0);
+    const page = document.getElementById('page-c-source');
+    if (!page || page.hidden || !page.contains(editorBox)) return;
     const vh = document.documentElement.clientHeight || window.innerHeight || 0;
+    // 输入法弹出：浏览器模式由 core.js 把键盘高度写进 --kb-h（布局视口不变）；管理器模式布局视口本身已被压矮，--kb-h 为 0
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
-    let maxSheet = Math.min(vh * 0.96, vh - kb) || window.innerHeight;
-    const sheetMax = parseFloat(getComputedStyle(sheet).maxHeight);
-    if (Number.isFinite(sheetMax) && sheetMax > 0) maxSheet = Math.min(maxSheet, sheetMax);
-    const avail = Math.max(0, maxSheet - fixed);
-    const px = Math.round(Math.max(SRC_MIN_H, avail)) + 'px';
+    const top = editorBox.getBoundingClientRect().top;
+    // 最下面的操作条要贴着底栏（上方留 12px），不再按页面底部 padding 整块让位
+    let bottomLimit = vh - kb - 12;
+    const tb = document.querySelector('.tabbar');
+    if (tb && tb.getBoundingClientRect().height > 0) bottomLimit = Math.min(bottomLimit, tb.getBoundingClientRect().top - 12);
+    // 全局「未保存更改」保存条（fixed，悬在底栏上方）显示时，操作条必须落在它上面，不能被盖住
+    const sb = document.getElementById('saveBar');
+    if (sb && !sb.hidden) bottomLimit = Math.min(bottomLimit, sb.getBoundingClientRect().top - 8);
+    // 编辑框下方的工具行与操作条（含各自的上外边距）占用的高度
+    const below = tools.offsetHeight + footRow.offsetHeight
+      + (parseFloat(getComputedStyle(tools).marginTop) || 0) + (parseFloat(getComputedStyle(footRow).marginTop) || 0);
+    const px = Math.round(Math.max(SRC_MIN_H, bottomLimit - top - below)) + 'px';
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
-  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  const saveBarEl = document.getElementById('saveBar');
+  if (saveBarEl && typeof MutationObserver === 'function') new MutationObserver(scheduleSrcFit).observe(saveBarEl, { attributes: true, attributeFilter: ['hidden'] });
+  srcEditor = { area, gutter, mirror, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, footRow, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor.find = createSrcFind(srcEditor);
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
-  // 源码弹层里改配置：弹层后面的配置子页（代理集合 / 代理组 / 规则…）也要跟着刷新。
-  // 此前草稿只同步到内存，背后那一页不重绘，要切页再回来才看到变化。
-  onConfigDraftChange(() => { if (srcSheetMounted()) scheduleConfigPageRefresh(); });
   return srcEditor;
-}
-
-// 配置页跟随草稿刷新（防抖）：只重绘「配置」相关页——代理页是运行时数据，与草稿无关，
-// 重绘会白白重拉 /proxies；概览/工具页有各自的同步路径。
-let cfgPageRefreshT = 0;
-function scheduleConfigPageRefresh() {
-  clearTimeout(cfgPageRefreshT);
-  cfgPageRefreshT = setTimeout(() => {
-    cfgPageRefreshT = 0;
-    if (!/^page-(c-|f-|config$)/.test(current)) return;
-    rerenderCurrent();
-  }, 250);
 }
 
 // 弹层内的确认框：与 confirmSheet 同款外观，但走 openChildSheet —— 关闭后原样恢复父层。
@@ -4528,23 +4523,243 @@ function confirmOnTop(title, msg, okText, onOk, cancelText = '取消', danger = 
   return close;
 }
 
-// 打开源码弹层。opts.line：打开后定位到该行（锚点面板的定位入口）。
+// 搜索字段：点工具行的放大镜，打开底部「查找 / 替换」面板（与截图一致）。
+function openFieldSearch() {
+  ensureSrcEditor().find.open('find');
+}
+
+// 查找 / 替换面板的全部状态与界面。匹配项高亮靠镜像层（ed.mirror）：与文本区同排版、同滚动，
+// 文字透明，只把匹配处的底色与轮廓画出来；文本区本身照常输入、选中、滚动。
+function createSrcFind(ed) {
+  const { area, mirror, editorBox } = ed;
+  const S = { open: false, mode: 'find', q: '', hits: [], cur: -1, err: '' };
+  // 查找选项（区分大小写 / 全词匹配 / 正则）：持久化到 localStorage，下次进入面板沿用
+  const OPT_KEY = 'mihomo-src-find-opts';
+  const opts = (() => {
+    try { const o = JSON.parse(localStorage.getItem(OPT_KEY) || '{}'); return { cs: !!o.cs, ww: !!o.ww, re: !!o.re }; }
+    catch (_) { return { cs: false, ww: false, re: false }; }
+  })();
+  const saveOpts = () => { try { localStorage.setItem(OPT_KEY, JSON.stringify(opts)); } catch (_) {} };
+  const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+  const count = h('span', { class: 'src-find-count', text: '0/0' });
+  const findInput = h('input', { type: 'text', class: 'src-find-input', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': '查找内容' });
+  const fieldFind = h('label', { class: 'src-find-field' }, h('span', { class: 'src-find-lbl', text: '查找内容' }), findInput, count);
+  const btnUp = h('button', { type: 'button', class: 'src-find-ico', title: '上一个', 'aria-label': '上一个', html: svg('<path d="M6 15l6-6 6 6"/>'), onclick: () => step(-1) });
+  const btnDown = h('button', { type: 'button', class: 'src-find-ico', title: '下一个', 'aria-label': '下一个', html: svg('<path d="M6 9l6 6 6-6"/>'), onclick: () => step(1) });
+  const rowFind = h('div', { class: 'src-find-row' }, fieldFind, btnUp, btnDown);
+
+  const repInput = h('input', { type: 'text', class: 'src-find-input', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': '替换为' });
+  const fieldRep = h('label', { class: 'src-find-field' }, h('span', { class: 'src-find-lbl', text: '替换为' }), repInput);
+  const btnRepOne = h('button', { type: 'button', class: 'src-find-ico', title: '替换', 'aria-label': '替换', html: svg('<path d=\"M6.2 2.8L4 5.7l2.2 2.9\"/><path d=\"M4 5.7h11a4.6 4.6 0 0 1 4.6 4.6\"/><path d=\"M17.8 15.4L20 18.3l-2.2 2.9\"/><path d=\"M20 18.3H9a4.6 4.6 0 0 1-4.6-4.6\"/>'), onclick: () => replaceOne() });
+  const btnRepAll = h('button', { type: 'button', class: 'src-find-ico', title: '全部替换', 'aria-label': '全部替换', html: svg('<path d=\"M6.2 2.8L4 5.7l2.2 2.9\"/><path d=\"M4 5.7h11a4.6 4.6 0 0 1 4.6 4.6\"/><path d=\"M17.8 15.4L20 18.3l-2.2 2.9\"/><path d=\"M20 18.3H9a4.6 4.6 0 0 1-4.6-4.6\"/><path d=\"M9.4 10.4h6.2\"/><path d=\"M9.4 13.6h6.2\"/>'), onclick: () => replaceAll() });
+  const rowRep = h('div', { class: 'src-find-row' }, fieldRep, btnRepOne, btnRepAll);
+
+  const segFind = h('button', { type: 'button', class: 'src-find-seg', text: '查找', onclick: () => setMode('find') });
+  const segRep = h('button', { type: 'button', class: 'src-find-seg', text: '替换', onclick: () => setMode('replace') });
+  const doneBtn = h('button', { type: 'button', class: 'src-find-done', text: '完成', onclick: () => close() });
+  const mkOpt = (key, label, title) => h('button', { type: 'button', class: 'src-find-opt', text: label, title, 'aria-label': title, 'aria-pressed': opts[key] ? 'true' : 'false',
+    onclick: (ev) => {
+      opts[key] = !opts[key];
+      ev.currentTarget.setAttribute('aria-pressed', opts[key] ? 'true' : 'false');
+      saveOpts();
+      onOptsChanged();
+    } });
+  const optsWrap = h('div', { class: 'src-find-opts' }, mkOpt('cs', 'Aa', '区分大小写'), mkOpt('ww', 'ab', '全词匹配'), mkOpt('re', '.*', '正则表达式'));
+  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), optsWrap, doneBtn);
+  const bar = h('div', { class: 'src-find', role: 'dialog', 'aria-label': '查找与替换' }, rowFind, rowRep, foot);
+  bar.hidden = true;
+  document.body.append(bar);
+
+  // 字符宽度（等宽字体）：用于把匹配列滚到视口内
+  const charWidth = cs => {
+    const p = document.createElement('span');
+    p.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-family:${cs.fontFamily};font-size:${cs.fontSize}`;
+    p.textContent = 'M'.repeat(50);
+    document.body.append(p);
+    const w = p.getBoundingClientRect().width / 50;
+    p.remove();
+    return w || 7;
+  };
+
+  // 词边界：字母、数字、下划线与 CJK 等非 ASCII 字符都算「词」
+  const WORD = 'A-Za-z0-9_\\u00C0-\\uFFFF';
+  const buildRe = () => {
+    const q = S.q;
+    if (!q) return null;
+    let src = opts.re ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (opts.ww) src = `(?<![${WORD}])(?:${src})(?![${WORD}])`;
+    return new RegExp(src, 'gm' + (opts.cs ? '' : 'i'));
+  };
+  const computeHits = () => {
+    S.hits = []; S.err = '';
+    let re;
+    try { re = buildRe(); } catch (e) { S.err = String(e && e.message || e); return; }
+    if (!re) return;
+    const text = String(area.value || '');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }   // 零宽匹配不算一处，避免死循环
+      S.hits.push({ s: m.index, e: m.index + m[0].length, m });
+    }
+  };
+  // 替换文本：正则模式下展开 $& 与 $1…$99；普通模式原样替换
+  const expandRep = (rep, m) => {
+    if (!opts.re) return rep;
+    return rep.replace(/\$(\$|&|\d{1,2})/g, (x, t) => t === '$' ? '$' : t === '&' ? m[0] : (m[Number(t)] ?? ''));
+  };
+  const setCount = () => {
+    count.classList.toggle('bad', !!S.err);
+    count.textContent = S.err ? '正则错误' : `${S.hits.length && S.cur >= 0 ? S.cur + 1 : 0}/${S.hits.length}`;
+    count.title = S.err || '';
+  };
+  const onOptsChanged = () => {
+    if (!S.open) return;
+    computeHits();
+    S.cur = -1;
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { paint(); setCount(); }
+  };
+  // 镜像层：整段文本（保证滚动范围与文本区一致）+ 匹配处包成 <mark>
+  const paint = () => {
+    if (!S.open) return;
+    const text = String(area.value || '');
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    S.hits.forEach((ht, k) => {
+      if (ht.s > pos) frag.append(text.slice(pos, ht.s));
+      const m = document.createElement('mark');
+      m.className = 'src-hit' + (k === S.cur ? ' cur' : '');
+      m.textContent = text.slice(ht.s, ht.e);
+      frag.append(m);
+      pos = ht.e;
+    });
+    if (pos < text.length) frag.append(text.slice(pos));
+    if (!text || text.endsWith('\n')) frag.append(' ');   // 末尾换行在 pre 里不占行，补一格与文本区的末行对齐
+    mirror.replaceChildren(frag);
+    mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;
+  };
+  // 选中第 i 处（不抢焦点：搜索框保持输入），并把它滚到视口内
+  const reveal = (i) => {
+    S.cur = i;
+    const st = S.hits[i].s;
+    area.setSelectionRange(st, S.hits[i].e);
+    const text = String(area.value || '');
+    const before = text.slice(0, st);
+    const ln = before.split('\n').length;
+    const col = st - (before.lastIndexOf('\n') + 1);
+    const cs = getComputedStyle(area);
+    const lh = parseFloat(cs.lineHeight) || 20;
+    area.scrollTop = Math.max(0, (ln - 4) * lh);
+    area.scrollLeft = Math.max(0, col * charWidth(cs) - 80);
+    paint(); setCount();
+  };
+  const firstHitFrom = (pos) => { const k = S.hits.findIndex(x => x.s >= pos); return k < 0 ? 0 : k; };
+  const step = (d) => {
+    const n = S.hits.length;
+    if (!n) return;
+    const next = S.cur < 0 ? (d > 0 ? 0 : n - 1) : (S.cur + d + n) % n;
+    reveal(next);
+  };
+  const replaceOne = () => {
+    if (!S.hits.length) return;
+    const k = S.cur < 0 ? 0 : S.cur;
+    const hit = S.hits[k], st = hit.s, en = hit.e;
+    const rep = expandRep(repInput.value, hit.m);
+    const v = String(area.value || '');
+    area.value = v.slice(0, st) + rep + v.slice(en);
+    area.dispatchEvent(new Event('input', { bubbles: true }));   // 与手工输入同一条路径：撤销、草稿、校验
+    computeHits();
+    if (!S.hits.length) { S.cur = -1; paint(); setCount(); return; }
+    reveal(firstHitFrom(st + rep.length));
+  };
+  const replaceAll = () => {
+    if (!S.hits.length) return;
+    const rawRep = repInput.value;
+    const v = String(area.value || '');
+    let out = '', pos = 0;
+    S.hits.forEach(ht => { out += v.slice(pos, ht.s) + expandRep(rawRep, ht.m); pos = ht.e; });
+    out += v.slice(pos);
+    const n = S.hits.length;
+    area.value = out;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    computeHits(); S.cur = -1; paint(); setCount();
+    uiToast(`已替换 ${n} 处`, 2000);
+  };
+  const setMode = (m) => {
+    S.mode = m;
+    rowRep.hidden = m !== 'replace';
+    segFind.classList.toggle('on', m === 'find');
+    segRep.classList.toggle('on', m === 'replace');
+  };
+  // 查找内容变化：算出全部匹配，并定位到光标之后的第一处
+  findInput.addEventListener('input', () => {
+    S.q = findInput.value;
+    computeHits();
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { S.cur = -1; paint(); setCount(); }
+  });
+  findInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') close();
+  });
+  repInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); replaceOne(); }
+    else if (e.key === 'Escape') close();
+  });
+  // 文本区被改动（输入、替换、撤销）时同步匹配与高亮；不滚动，免得打字时视口乱跳
+  area.addEventListener('input', () => {
+    if (!S.open) return;
+    computeHits();
+    if (S.cur >= S.hits.length) S.cur = S.hits.length - 1;
+    paint(); setCount();
+  });
+
+  function open(mode) {
+    if (mode) setMode(mode);
+    S.open = true;
+    bar.hidden = false;
+    editorBox.classList.add('src-finding');
+    // 文本区里选中了一小段文字：当作查找内容预填（单行、不太长）
+    const sel = String(area.value || '').slice(area.selectionStart, area.selectionEnd);
+    if (sel && !sel.includes('\n') && sel.length <= 80) findInput.value = sel;
+    S.q = findInput.value;
+    computeHits();
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { S.cur = -1; paint(); setCount(); }
+    try { findInput.focus({ preventScroll: true }); } catch (_) { findInput.focus(); }
+  }
+  function close() {
+    if (!S.open) return;
+    S.open = false;
+    bar.hidden = true;
+    editorBox.classList.remove('src-finding');
+    mirror.replaceChildren();
+    S.hits = []; S.cur = -1;
+  }
+  return { open, close, isOpen: () => S.open };
+}
+
+// 把编辑器挂进配置源码页（幂等：已挂着就不动，文本域内容、光标与滚动都保留）。
+function mountSrcPage(el) {
+  const ed = ensureSrcEditor();
+  const page = el || document.getElementById('page-c-source');
+  if (!page || ed.editorBox.parentNode === page) return;
+  page.replaceChildren(ed.editorBox, ed.tools, ed.footRow);   // 编辑框在上；其下：YAML 合规 + 工具按钮；最下：重新加载 / 保存
+}
+// 打开配置源码页。opts.line：打开后定位到该行（锚点面板的定位入口）。
+// 与配置页其它子页一样整页切换：切走前文本域的滚动位置已记在 savedTop，切回后补回。
 function openSourceSheet(opts = {}) {
   const ed = ensureSrcEditor();
   let keepTop = null;
-  if (!srcSheetMounted()) {
-    // 弹层被别处占用 / 已关闭（内容节点可能还留在 #sheetContent 里）：重新挂载一层，
-    // 由 openSheet 负责清内容、重挂节点并让 mask/sheet 显示出来。
-    // 重挂会把文本域的滚动位置归零，稍后补回（关着的时候 scrollTop 已被浏览器钳成 0，
-    // 所以取的是「可见时记下的那一份」）。
+  if (current !== 'page-c-source') {
     keepTop = ed.savedTop() || ed.area.scrollTop || 0;
-    openSheet('配置源码', ed.tools, ed.editorBox);
-    setSheetFooter(ed.reloadBtn, ed.saveBtn);
+    navTo('page-c-source');
   }
-  syncSrcEditor();          // 关闭期间别处可能改过草稿（恢复备份 / 放弃更改 / 面板改写）
+  mountSrcPage();
+  syncSrcEditor();          // 切走期间别处可能改过草稿（恢复备份 / 放弃更改 / 面板改写）
   if (opts.line) ed.jumpToLine(opts.line);
-  // 挂进文档后 scrollHeight 才有值：行号列跟着内容对齐要等一帧。
-  ed.fit();                                  // 先按当前可用高度排一次（避免用旧高度闪一下）
+  ed.fit();                 // 页面刚显示：先按当前剩余高度排一次
   requestAnimationFrame(() => {
     ed.fit();
     ed.syncGutter(true);
@@ -4606,7 +4821,7 @@ function renderTools(el) {
 
 
   // ---- 锚点可视化：只修改当前草稿，确认后面板与源码同步，保存负责落盘 ----
-  // 面板里的定位/引用行走顶栏的配置源码弹层（openSourceSheet），编辑则改草稿后立即同步
+  // 面板里的定位/引用行走配置源码页（openSourceSheet），编辑则改草稿后立即同步
   const anchorCard = card();
   // 锚点卡：卡头（h3 + 开关）只建一次、绝不重建。
   // 之前每次展开都 anchorCard.innerHTML='' 整卡重建，正被按着的按钮节点先摘除再插回，
@@ -4657,7 +4872,7 @@ function renderTools(el) {
     const graph = scanAnchorGraph(state.raw);
     anchorCount.textContent = `${graph.anchors.length} 个锚点`;
     const jumpTo = (ln) => {
-      // 源码已搬进顶栏的配置源码弹层：定位前先把它打开，否则光标设在没挂进文档的
+      // 源码已搬进顶栏的配置源码页：定位前先把它打开，否则光标设在没挂进文档的
       // 文本域里（display:none / 已关闭），用户点了「定位/引用行」什么都看不到。
       openSourceSheet({ line: ln });
     };
@@ -5300,7 +5515,7 @@ function renderTools(el) {
               // 源码文本级查重：同时拦截刚录入、尚未完成防抖校验的同名顶层键
               const kEsc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
               if (sourceAreaValue().split('\n').some(l => new RegExp('^' + kEsc + '\\s*:(\\s|$|#)').test(l))) {
-                ntoast(`配置源码里已有顶层键「${k}」（可能来自未保存的手工编辑），请换个名`); return;
+                ntoast(`配置编辑里已有顶层键「${k}」（可能来自未保存的手工编辑），请换个名`); return;
               }
               if (!commitConfigEdit(cfg => { cfg[k] = deepClone(obj); },
                 [{ kind: 'newtop', key: k, anchor: nm, value: obj }])) return;
@@ -5410,7 +5625,7 @@ function renderTools(el) {
     });
   };
   const syncToolsDraft = () => {
-    syncSrcEditor();                                          // 源码弹层（全局单例）跟草稿对齐
+    syncSrcEditor();                                          // 配置源码页（全局单例）跟草稿对齐
     if (toolsAnchorOpen) renderKeepScroll(renderAnchorBody);   // 收起时不白扫锚点
   };
   // 内核管理展开后直接在本卡内显示完整管理页面，不再跳转子页。
@@ -6321,6 +6536,7 @@ PAGE_RENDER['page-c-subrules'] = renderSubRules;
 PAGE_RENDER['page-c-tunnels'] = renderTunnels;
 PAGE_RENDER['page-c-ntp'] = renderNtp;
 PAGE_RENDER['page-c-experimental'] = renderExperimental;
+PAGE_RENDER['page-c-source'] = (el) => mountSrcPage(el);
 PAGE_RENDER['page-c-sniff'] = renderSniff;
 PAGE_RENDER['page-f-proxies'] = renderProxies;
 PAGE_RENDER['page-f-subs'] = renderSubs;
@@ -6648,3 +6864,225 @@ async function boot() {
     }
   }
 }
+
+// ---------- 底栏描边：按 KernelSU 的 GlassNavigationBar（miuix glass）描边算法逐像素绘制 ----------
+// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 的贴边实线 + 1.2dp 的内侧法线高光。
+// 玻璃底栏的 EdgePeak 是 Vertical：公式为 dot(n, L) * (-n.y)，上下两段弧都会被两路光照亮，
+// 左右两侧的法线几乎不与光向相交，所以几乎不亮，左右对称。这里用同一套公式在 CPU 上算出一张透明度画布，
+// 叠在底栏内侧（白色，按 alpha 叠加）。
+// 参数取自 GlassEdgeStrokes.MiddleLight / MiddleDark；光向 = normalize(x-0.5, y-0.7, z)，强度 = 颜色 alpha。
+const BAR_STROKE_PARAMS = {
+  light: { a1: 0.5, a2: 0.3 },   // MiddleLight：主光 / 副光
+  dark: { a1: 0.4, a2: 0.2 },    // MiddleDark
+};
+const BAR_STROKE_WIDTH = 0.8, BAR_STROKE_BEVEL = 1.2, BAR_STROKE_COLOR_A = 0.1;
+const BAR_LIGHT1 = (() => { const x = 0.2 - 0.5, y = 0.5 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+const BAR_LIGHT2 = (() => { const x = 0.7 - 0.5, y = 0.8 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+function barSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+// 圆角矩形符号距离（负数在内）：与 AGSL 的 roundedBoxSdf 一致
+function barSdf(cx, cy, hx, hy, r) {
+  const px = Math.abs(cx - hx), py = Math.abs(cy - hy);
+  const dx = px - hx + r, dy = py - hy + r;
+  return Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - r;
+}
+// 内侧法线：与 AGSL 的 rimNormal 逐行对应
+function barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
+  const ox = cx - fx0, oy = cy - fy0;
+  const fx = Math.abs(ox), fy = Math.abs(oy);
+  const depth = barSmoothstep(-inner, 0, sdf);
+  const pz = -Math.sqrt(Math.max(inner * inner - depth * depth, 0));
+  const bevel = Math.max(radius, inner);
+  let rx = Math.min(hx - bevel, fx), ry = Math.min(hy - bevel, fy);
+  const tx = fx - rx, ty = fy - ry;
+  const len = Math.hypot(tx, ty);
+  const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
+  rx += ux * (bevel - inner); ry += uy * (bevel - inner);
+  if (fx < rx || fy < ry) return [0, 0, -1];
+  let nx = fx - rx, ny = fy - ry, nz = pz;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx = nx / nl * Math.sign(ox); ny = ny / nl * Math.sign(oy); nz = nz / nl;
+  return [nx, ny, nz];
+}
+function renderTabbarStroke() {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  // 宽屏（>=1024px）底栏变成贴边的竖向侧栏，不是胶囊，不画这层描边
+  const old = bar.querySelector(':scope > canvas.bar-stroke');
+  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+    if (old) old.remove();
+    return;
+  }
+  const w = bar.clientWidth, h = bar.clientHeight;
+  if (!w || !h) return;
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const key = [w, h, dpr, dark].join('|');
+  let cv = bar.querySelector(':scope > canvas.bar-stroke');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.className = 'bar-stroke';
+    cv.setAttribute('aria-hidden', 'true');
+    bar.prepend(cv);
+  }
+  if (cv._key === key) return;
+  cv._key = key;
+  const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+  cv.width = W; cv.height = H;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const hx = w / 2, hy = h / 2;
+  const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
+  const radius = Math.min(0.5 * Math.min(w, h), Math.min(hx, hy));   // 圆角 50% 取短边
+  const band = Math.max(BAR_STROKE_WIDTH + 0.5, 0.75);                 // 原生 width = band + 0.5
+  const inner = Math.max(BAR_STROKE_BEVEL + 0.5, 0.5);                 // 原生 inner = bevel + 0.5
+  const pm = dark ? BAR_STROKE_PARAMS.dark : BAR_STROKE_PARAMS.light;
+  const L1 = BAR_LIGHT1, L2 = BAR_LIGHT2;
+  for (let py = 0; py < H; py++) {
+    const cy = (py + 0.5) / dpr;
+    for (let px = 0; px < W; px++) {
+      const cx = (px + 0.5) / dpr;
+      const idx = (py * W + px) * 4;
+      const ax = Math.abs(cx - hx), ay = Math.abs(cy - hy);
+      if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;   // 内部无边
+      const sdf = barSdf(cx, cy, hx, hy, radius);
+      const bandT = barSmoothstep(-band, -band + 1, sdf);
+      let v = BAR_STROKE_COLOR_A * bandT * bandT;
+      const n = barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
+      const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
+      const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
+      v += pm.a1 * lit1 * lit1 + pm.a2 * lit2 * lit2;
+      const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
+      const out = Math.min(1, Math.max(0, v * coverage));
+      if (out <= 0) continue;
+      data[idx] = 255; data[idx + 1] = 255; data[idx + 2] = 255;
+      data[idx + 3] = Math.round(out * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+(function initTabbarStroke() {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  renderTabbarStroke();
+  if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
+  window.addEventListener('resize', renderTabbarStroke);
+  if (window.matchMedia) window.matchMedia('(min-width: 1024px)').addEventListener?.('change', renderTabbarStroke);
+  new MutationObserver(() => renderTabbarStroke()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
+
+// ---------- 顶栏圆钮描边（仅圆钮）----------
+// 与 KernelSU 的 GlassTopAppBarDefaults.buttonStroke → GlassEdgeStrokes.SmallLight / SmallDark 一致。
+// 算法同 miuix 的 EdgeStrokeShader：0.8dp 贴边描边 + 1.2dp 内侧法线高光，两路光；参数取自 EdgeStroke.kt。
+// 光向 = normalize(x-0.5, y-0.7, z)；强度 = 光的颜色 alpha。底栏的描边代码不在此处改动。
+const BTN_STROKE = {
+  light: { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.35, s: [0.5, 0.95, -0.5] },
+  dark:  { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.25, s: [0.5, 0.95, -0.36] },
+};
+const BTN_WIDTH = 0.8, BTN_BEVEL = 1.2;
+function btnLightDir(l) {
+  const x = l[0] - 0.5, y = l[1] - 0.7, z = l[2];
+  const len = Math.hypot(x, y, z) || 1;
+  return [x / len, y / len, z / len];
+}
+function btnSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+function btnSdf(cx, cy, hx, hy, r) {
+  const px = Math.abs(cx - hx), py = Math.abs(cy - hy);
+  const dx = px - hx + r, dy = py - hy + r;
+  return Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - r;
+}
+function btnRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
+  const ox = cx - fx0, oy = cy - fy0;
+  const fx = Math.abs(ox), fy = Math.abs(oy);
+  const depth = btnSmoothstep(-inner, 0, sdf);
+  const pz = -Math.sqrt(Math.max(inner * inner - depth * depth, 0));
+  const bevel = Math.max(radius, inner);
+  let rx = Math.min(hx - bevel, fx), ry = Math.min(hy - bevel, fy);
+  const tx = fx - rx, ty = fy - ry;
+  const len = Math.hypot(tx, ty);
+  const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
+  rx += ux * (bevel - inner); ry += uy * (bevel - inner);
+  if (fx < rx || fy < ry) return [0, 0, -1];
+  const nx = fx - rx, ny = fy - ry;
+  const nl = Math.hypot(nx, ny, pz) || 1;
+  return [nx / nl * Math.sign(ox), ny / nl * Math.sign(oy), pz / nl];
+}
+function paintBtnStroke(el) {
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const sp = BTN_STROKE[dark ? 'dark' : 'light'];
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const key = [w, h, dpr, dark].join('|');
+  let cv = el.querySelector(':scope > canvas.glass-stroke');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.className = 'glass-stroke';
+    cv.setAttribute('aria-hidden', 'true');
+    el.prepend(cv);
+  }
+  if (cv._key === key) return;
+  cv._key = key;
+  const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+  cv.width = W; cv.height = H;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const hx = w / 2, hy = h / 2;
+  const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
+  const radius = Math.min(hx, hy);                  // 圆：圆角取半径
+  const band = Math.max(BTN_WIDTH + 0.5, 0.75);
+  const inner = Math.max(BTN_BEVEL + 0.5, 0.5);
+  const L1 = btnLightDir(sp.p), L2 = btnLightDir(sp.s);
+  for (let py = 0; py < H; py++) {
+    const cy = (py + 0.5) / dpr;
+    for (let px = 0; px < W; px++) {
+      const cx = (px + 0.5) / dpr;
+      const idx = (py * W + px) * 4;
+      const ax = Math.abs(cx - hx), ay = Math.abs(cy - hy);
+      if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;
+      const sdf = btnSdf(cx, cy, hx, hy, radius);
+      const bandT = btnSmoothstep(-band, -band + 1, sdf);
+      let v = sp.colorA * bandT * bandT;
+      const n = btnRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
+      const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
+      const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
+      v += sp.pa * lit1 * lit1 + sp.sa * lit2 * lit2;
+      const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
+      const out = Math.min(1, Math.max(0, v * coverage));
+      if (out <= 0) continue;
+      data[idx] = 255; data[idx + 1] = 255; data[idx + 2] = 255;
+      data[idx + 3] = Math.round(out * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+let appbarBtnRaf = 0;
+function renderAppbarBtnStrokes() {
+  if (appbarBtnRaf) return;
+  appbarBtnRaf = requestAnimationFrame(() => {
+    appbarBtnRaf = 0;
+    document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(paintBtnStroke);
+  });
+}
+(function initAppbarBtnStrokes() {
+  renderAppbarBtnStrokes();
+  window.addEventListener('resize', renderAppbarBtnStrokes);
+  new MutationObserver(() => renderAppbarBtnStrokes())
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const appbar = document.getElementById('appbar');
+  if (appbar) {
+    // 页面切换会替换顶栏按钮：子节点变化时重画；canvas 自己的插入由尺寸缓存挡住，不会循环
+    new MutationObserver((muts) => {
+      if (muts.some(m => !(m.target && m.target.tagName === 'CANVAS'))) renderAppbarBtnStrokes();
+    }).observe(appbar, { childList: true, subtree: true });
+  }
+})();

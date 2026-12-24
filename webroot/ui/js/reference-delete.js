@@ -14,7 +14,7 @@ function showBlocked(kind, name, result) {
   setSheetFooter(h('button', { class: 'btn pri block', text: '知道了', onclick: close }));
 }
 export function requestReferenceDelete(kind, name, refresh) {
-  if (!flushConfigSource()) { uiToast('配置源码有错误，请先修正后再删除');return; }
+  if (!flushConfigSource()) { uiToast('配置编辑有错误，请先修正后再删除');return; }
   const initial = deletionState(state.cfg, kind, name);
   if (initial.error || initial.references.length || initial.issues.length) { showBlocked(kind, name, initial);return; }
   confirmSheet('删除' + DELETE_LABELS[kind], `当前草稿未发现「${name}」的引用，确定删除？确认时将再次检查。`, '删除', () => {
