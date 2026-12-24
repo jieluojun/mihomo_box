@@ -3072,3 +3072,22 @@ html[data-custom-bg] .qa button:not(.pri):not(.danger):not(.ok) {
   background: transparent;
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
+
+/* 添加自定义背景图后：配置编辑的查找/替换面板（.src-find）内的小块改为玻璃底。
+   --fill / --fill-2 是不透明色，面板本身已是模糊，这些小块仍会显示为纯色；
+   这里改用 --glass-btn（与顶栏按钮同款半透明玻璃底），透出下方的模糊背景。
+   开启态（区分大小写 / 全词 / 正则的蓝色按钮、选中的查找/替换分段）保留原样。 */
+html[data-custom-bg] .src-find .src-find-field,
+html[data-custom-bg] .src-find .src-find-field:focus-within,
+html[data-custom-bg] .src-find .src-find-seg-wrap,
+html[data-custom-bg] .src-find .src-find-seg.on,
+html[data-custom-bg] .src-find .src-find-done,
+html[data-custom-bg] .src-find .src-find-opt:not([aria-pressed="true"]) {
+  background: var(--glass-btn);
+}
+html[data-custom-bg] .src-find .src-find-field:focus-within { border-color: var(--accent); }
+html[data-custom-bg] .src-find .src-find-ico:active,
+html[data-custom-bg] .src-find .src-find-done:active,
+html[data-custom-bg] .src-find .src-find-opt:not([aria-pressed="true"]):active {
+  background: var(--fill-2);
+}
