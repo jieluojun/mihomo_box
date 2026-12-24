@@ -20,7 +20,8 @@ export function animateCollapseBody(body, open, beforeOpen) {
   const view = body.ownerDocument?.defaultView;
   const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fromHeight = body.hidden ? 0 : body.getBoundingClientRect().height;
-  const fromOpacity = body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1);
+  // 添加背景图后透明度恒为 1（见 glassBackdrop）：1→1 不会让节点失去背景采样
+  const fromOpacity = glassBackdrop(body) ? 1 : (body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1));
   const id = (body._collapseMotionId || 0) + 1;
   body._collapseMotionId = id;
   body._collapseAnimations?.forEach(animation => animation.cancel());
@@ -49,14 +50,10 @@ export function animateCollapseBody(body, open, beforeOpen) {
   body.style.opacity = glassBackdrop(body) ? '' : String(fromOpacity);
   void body.offsetHeight;
   const targetHeight = isOpen ? body.scrollHeight : 0;
-  const targetOpacity = isOpen ? 1 : 0;
+  const targetOpacity = isOpen || glassBackdrop(body) ? 1 : 0;
   const duration = 260;
   const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
-  const glass = glassBackdrop(body);
-  const animation = body.animate(glass ? [
-    { height: `${fromHeight}px` },
-    { height: `${targetHeight}px` },
-  ] : [
+  const animation = body.animate([
     { height: `${fromHeight}px`, opacity: fromOpacity },
     { height: `${targetHeight}px`, opacity: targetOpacity },
   ], { duration, easing, fill: 'both' });
