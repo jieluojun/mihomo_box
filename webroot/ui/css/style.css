@@ -2989,3 +2989,35 @@ html[data-custom-bg] .code-wrap.src-editor > .src-mirror,
 html[data-custom-bg] .code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) {
   background: transparent;
 }
+
+/* 添加自定义背景图后：弹窗、卡内的小块（节点、锚点行、日志块）、输入框统一改为模糊（透明底 + backdrop-filter）。
+   没有背景图时不生效，保持原样；页面上的大卡片保持实色（仍受卡片透明度控制）。
+   选中的节点、测速按压态保留原底色；查找面板（.src-find）与配置编辑器文本区已是模糊，不重复叠加。 */
+html[data-custom-bg] .sheet,
+html[data-custom-bg] .sheet-footer,
+html[data-custom-bg] .sel-pop,
+html[data-custom-bg] .zconn-tab-menu,
+html[data-custom-bg] .gate-card,
+html[data-custom-bg] .anc-item,
+html[data-custom-bg] .logbox,
+html[data-custom-bg] .dashboard-logbox > div,
+html[data-custom-bg] .proxy-node:not(.selected) {
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+}
+html[data-custom-bg] .proxy-node.speed-press:not(.selected),
+html[data-custom-bg] .proxy-node.speed-press:active:not(.selected) {
+  background: transparent !important;
+}
+html[data-custom-bg] input[type="text"]:not(.src-find *),
+html[data-custom-bg] input[type="url"]:not(.src-find *),
+html[data-custom-bg] input[type="number"]:not(.src-find *),
+html[data-custom-bg] input[type="password"]:not(.src-find *),
+html[data-custom-bg] textarea:not(.code-area):not(.src-find *),
+html[data-custom-bg] select:not(.src-find *),
+html[data-custom-bg] input:focus:not(.src-find *),
+html[data-custom-bg] textarea:focus:not(.code-area):not(.src-find *),
+html[data-custom-bg] select:focus:not(.src-find *) {
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+}
