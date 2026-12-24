@@ -22,7 +22,13 @@
 
   /* 底部浮层（底栏 / 保存条 / 回到顶部）共用的底边距：KernelSU 的底栏取 max(24dp, 导航栏插入高度)，
      这里照搬，保证与 KernelSU 同一屏位置；系统导航栏更高时自动让开。 */
-  --nav-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  /* 系统栏内边距（沉浸式时才有值）。两个来源取大的：
+     · env()：标准的 safe-area，WebView 开启 viewport-fit=cover 且画到系统栏下面时由系统给出；
+     · --safe-area-inset-*：KernelSU 管理器在 enableEdgeToEdge 之后，把系统栏高度注入页面（见其 Insets.kt）。
+     普通浏览器两者都是 0，行为不变。 */
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --nav-bottom: max(24px, var(--sab));
   --bg: #EEEFF3;
   --card: #FBFAFC;
   --card-2: #FFFFFF;
@@ -147,7 +153,7 @@ body {
 .appbar {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
-  padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
+  padding: calc(var(--sat) + 18px) 20px 10px;
   /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
      页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
 }
@@ -238,7 +244,7 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
 /* 顶部内边距 11px：与卡片之间的间距（.card 的 margin-bottom 11px）保持一致，
    顶栏底边到第一块内容的距离才和卡片间距同样宽，不会比卡片之间显得更挤或更松 */
-.page { padding: 11px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
+.page { padding: 11px 16px calc(var(--sab) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -1195,7 +1201,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
    弹出、可用高度被压矮后）顶边会钻到状态栏下面，按在抓条上其实是按在状态栏上 —— 系统拿去
    下拉通知栏，弹层纹丝不动。这里取 CSS env() 与宿主注入变量（KernelSU / WebUI X 的
    --safe-area-inset-top、--window-inset-top）里最大的一个；普通 WebView/浏览器下全为 0，不改变现状。 */
-:root { --sheet-safe-top: max(0px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--window-inset-top, 0px)); }
+:root { --sheet-safe-top: max(0px, var(--sat), var(--safe-area-inset-top, 0px), var(--window-inset-top, 0px)); }
 .sheet-mask {
   position: fixed; inset: 0; z-index: 120;
   background: rgba(0, 0, 0, .38);
@@ -1283,13 +1289,13 @@ button.xp:active, button.card:active { transform: scale(.985); }
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .sheet-grabber:active { cursor: grabbing; }
-.sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+.sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(var(--sab) + 24px); }
 .sheet h3 { font-size: 18px; font-weight: 800; margin: 10px 0 12px; }
 /* 底部固定操作条（取消 / 保存）：不随内容滚动，长表单也能随时保存 */
 .sheet-footer {
   flex: none;
   display: flex; gap: 10px;
-  padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  padding: 10px 20px calc(var(--sab) + 12px);
   background: var(--card);
   border-top: .5px solid var(--hairline);
 }
@@ -1326,7 +1332,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .pembed-frame.pembed-wide { inset: auto; max-width: none; transform-origin: top left; }
 /* 悬浮圆钮：不占版面，压在面板内容之上（左下返回、右下刷新） */
 .pembed-tool {
-  position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 2;
+  position: absolute; bottom: calc(var(--sab) + 80px); z-index: 2;
   width: 42px; height: 42px; padding: 0; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; border: .5px solid var(--hairline);
@@ -1351,7 +1357,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .pembed-hint {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 62px);
+  padding: 10px 14px calc(var(--sab) + 62px);
   font-size: 12px; line-height: 1.55; color: var(--text-2);
   background: var(--card); border-top: .5px solid var(--hairline);
 }
@@ -1394,7 +1400,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
   box-shadow: var(--shadow-pop);
   animation: sheetUp .26s cubic-bezier(.32,.72,.35,1);
   display: flex; flex-direction: column;
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding-bottom: calc(var(--sab) + 16px);
 }
 .sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
 .sel-pop.grab-pressed::before { transform:scaleX(1.22) scaleY(1.25); background:var(--accent); box-shadow:0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -1408,7 +1414,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
 
 /* ---------- Toast（移到顶部，避开底部导航与操作区） ---------- */
 .toast {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px);
+  position: fixed; left: 50%; top: calc(var(--sat) + 14px);
   transform: translateX(-50%);
   z-index: 200;
   /* 深色药丸 + 白字（新 UI 规格）：在任何页面底色上都同一条，不再随主题换底 */

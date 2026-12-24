@@ -6545,7 +6545,14 @@ async function boot() {
     setUnauthorizedHandler(() => tokenGate(() => window.location.reload()));
     initPWA();
   }
-  // 不调用 fullScreen/enableEdgeToEdge —— 保留系统状态栏与导航栏，非全屏体验更自然
+  // 沉浸式（仅管理器内）：管理器的 WebUI 默认给内容加系统栏内边距，页面到不了小白条下面，
+  // 底栏因此比管理器自带的底栏高出一截，底部也留着一条白。开启 edge-to-edge 后页面画到系统栏下面，
+  // 管理器会把系统栏高度注入为 --safe-area-inset-*，由 style.css 的 --sab / --sat 读取。
+  // 状态栏颜色与图标没有桥接接口可设，由管理器的 Activity 决定，这里管不到。
+  // 没有 ksu 对象（浏览器远程访问）就什么都不做，行为与之前一致。
+  try {
+    if (window.ksu && typeof window.ksu.enableEdgeToEdge === 'function') window.ksu.enableEdgeToEdge(true);
+  } catch (_) { /* 桥异常时保持默认布局 */ }
 
   // 单次高效聚合拉取 boot-data（聚合状态、配置、版本、日志，省去 4 次连续或并发 bridge/CGI 往返）
   if (DEMO) {
