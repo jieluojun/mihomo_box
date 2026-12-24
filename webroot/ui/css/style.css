@@ -83,8 +83,6 @@
   --bolt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M13.2 2.8 5 13h5.5l-.8 8.2L19 10.4h-5.6z'/%3E%3C/svg%3E");
   color-scheme: light;
 }
-/* 沉浸式关闭（app.js 的 syncEdgeToEdge）：管理器不再注入系统栏高度，回退到 env() */
-html.ete-off { --sab: env(safe-area-inset-bottom, 0px); --sat: env(safe-area-inset-top, 0px); }
 
 html[data-theme="dark"] {
   --bg: #0C0C0F;
