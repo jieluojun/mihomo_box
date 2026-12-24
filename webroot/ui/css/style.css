@@ -1811,6 +1811,13 @@ input, textarea, select { max-width: 100%; }
   box-shadow: inset 0 0 0 1px rgba(255, 170, 0, .9);
 }
 .src-mirror mark.src-hit.cur { background: rgba(52, 130, 255, .30); box-shadow: inset 0 0 0 1.5px rgba(52, 130, 255, .95); }
+/* 自动换行测量块：与文本区同宽同字体同内边距，移出可见区，只用来量每个逻辑行的视觉高度 */
+.src-wrap-measure {
+  position: absolute; left: -99999px; top: 0; visibility: hidden; pointer-events: none;
+  box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* 自动换行按钮开启态：与查找面板的选项开关一致，圆形整体强调色 */
+.src-tools .src-wrap-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .src-zoom-badge {
   position: absolute; top: 8px; right: 10px; z-index: 2;
   padding: 4px 9px; border-radius: 999px;
