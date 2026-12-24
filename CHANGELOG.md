@@ -1,3 +1,7 @@
+## 20261225-0410 (2026-12-25 04:10)
+
+- 顶部标题栏的材质对齐 KernelSU 管理器的 GlassTopAppBar（progressiveBlur）：模糊层的强度改为 KernelSU 的 ProgressiveBlur.Top（curve 0.6，半径 = 32dp × (1 − t^0.6)，t 从栏顶到带底），顶部保持满强度、越往下越清晰、带底为 0；此前是栏体内恒定 32px 模糊，只在 10px overhang 段衰减。底色遮罩拆成独立的 ::after 层，与 KernelSU 一样不随模糊衰减。CSS 无法让 backdrop-filter 半径逐点变化，这里用 mask 透明度近似。无头验证：样式计算值正确（mask 为 1 − t^0.6 的 11 个停点，两层均在滚动后显示），`test-ui-render` PASS 96。未在真机验证；像素级对比因无头环境的面板遮挡未能完成
+
 ## 20261225-0335 (2026-12-25 03:35)
 
 - 配置编辑内容框获得焦点时不再显示蓝色描边：全局 `textarea:focus` 的 1.5px 强调色阴影与键盘焦点环 outline 只对 `#configSource` 关闭，其它文本框的焦点样式不变。无头验证：聚焦后 box-shadow 与 outline 均为 none，`test-ui-render` PASS 96。未在真机验证
