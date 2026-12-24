@@ -1779,6 +1779,17 @@ input, textarea, select { max-width: 100%; }
 .code-wrap.src-editor { min-height: 180px; }
 /* 配置源码页：整页子页；操作条贴在编辑器下方，编辑器高度由 JS 占满剩余空间 */
 .src-foot { display: flex; gap: 10px; margin-top: 10px; }
+/* 搜索字段弹层：匹配行列表，可滚动；行号列固定宽，内容单行省略 */
+.src-search-list { max-height: 52vh; overflow-y: auto; border-radius: 12px; }
+.src-search-item {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 9px 10px; border: 0; border-bottom: .5px solid var(--hairline);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
+  font: inherit;
+}
+.src-search-item:active { background: var(--fill); }
+.src-search-ln { flex: none; min-width: 3em; text-align: right; color: var(--text-3); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.src-search-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .src-foot .btn { flex: 1 1 0; }
 /* 双指捏合缩放源码字号（手势在 app.js ensureSrcEditor 里实现）：
    touch-action 只放开单指横/纵平移——浏览器在这块区域不再自行解释两指手势，

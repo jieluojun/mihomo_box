@@ -4424,8 +4424,14 @@ function ensureSrcEditor() {
     if (!state.dirty) { undoHistory.length = 0; lastUndoValue = area.value; syncUndo(); }
   } });
 
+  // 搜索字段：放在「整理配置字段顺序」左侧；在源码里逐行查找，点一条跳到该行
+  const searchBtn = h('button', {
+    class: 'btn sm circle', title: '搜索字段', 'aria-label': '搜索字段',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    onclick: () => openFieldSearch(),
+  });
   const tools = h('div', { class: 'src-tools' },
-    validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    validBadge, undoBtn, searchBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -4501,6 +4507,35 @@ function confirmOnTop(title, msg, okText, onOk, cancelText = '取消', danger = 
     h('button', { class: `btn block ${danger ? 'danger' : 'pri'}`, text: okText, onclick: () => { close(); onOk && onOk(); } }),
   );
   return close;
+}
+
+// 搜索字段弹层：在编辑器当前文本里逐行匹配（不区分大小写），列出行号与行内容，点一条跳到该行。
+function openFieldSearch() {
+  const ed = ensureSrcEditor();
+  const input = h('input', { type: 'search', placeholder: '输入字段名或内容，如 dns、nameserver', autocomplete: 'off', spellcheck: false, style: 'width:100%' });
+  const note = h('div', { class: 'f-desc', style: 'margin:8px 0', text: '输入关键字，列出源码中匹配的行' });
+  const list = h('div', { class: 'src-search-list' });
+  let close = () => {};
+  const jump = (ln) => { close(); ed.jumpToLine(ln); };
+  const run = () => {
+    list.replaceChildren();
+    const q = input.value.trim().toLowerCase();
+    if (!q) { note.textContent = '输入关键字，列出源码中匹配的行'; return; }
+    const lines = String(ed.area.value || '').split('\n');
+    const LIMIT = 200;
+    let n = 0;
+    lines.forEach((line, i) => {
+      if (!line.toLowerCase().includes(q)) return;
+      n++;
+      if (n > LIMIT) return;
+      list.append(h('button', { type: 'button', class: 'src-search-item', onclick: () => jump(i + 1) },
+        h('span', { class: 'src-search-ln', text: String(i + 1) }),
+        h('span', { class: 'src-search-txt', text: line.trim() || '（空行）' })));
+    });
+    note.textContent = n ? `共 ${n} 处匹配${n > LIMIT ? `，仅列出前 ${LIMIT} 处` : ''}` : '没有匹配的行';
+  };
+  input.addEventListener('input', run);
+  close = openSheet('搜索字段', input, note, list);
 }
 
 // 把编辑器挂进配置源码页（幂等：已挂着就不动，文本域内容、光标与滚动都保留）。
