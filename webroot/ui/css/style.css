@@ -282,9 +282,10 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
   border: .8px solid var(--glass-edge);
+  /* 左右两侧描边粗细一致（同为 1.2px 横向偏移）；亮度差仍由两路光的颜色体现 */
   box-shadow: 0 0 24px rgba(0, 0, 0, .05),
     inset 1.2px 0 1.2px -1px var(--glass-rim-a),
-    inset -0.6px -0.6px 1.2px -1px var(--glass-rim-b);
+    inset -1.2px 0 1.2px -1px var(--glass-rim-b);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
 }
