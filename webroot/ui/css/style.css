@@ -51,9 +51,6 @@
   --press: cubic-bezier(.22, 1, .36, 1);       /* 按压/进场：起步快收尖 */
   --liquid: cubic-bezier(.22, 1, .32, 1);      /* 底栏滑块流体位移 */
   --radius: 26px;
-  /* 卡片之间、顶栏与首张卡片之间共用的间距：卡片下间距、页面顶部内边距都引用它，
-     保证每页顶栏到第一块内容的距离与卡片和卡片之间的距离一致 */
-  --card-gap: 11px;
   --radius-m: 22px;
   --radius-s: 14px;
   --radius-xs: 10px;
@@ -194,7 +191,7 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 /* contain 只留 style：layout containment 会把 .page 变成 fixed 后代的包含块，
    双排展开浮层（.proxy-modal，position:fixed）就得相对页面而非视口定位了。
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
-.page { padding: var(--card-gap) 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
+.page { padding: 6px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -270,7 +267,7 @@ html[data-theme="dark"] .tabbar.dock-press {
   border-radius: var(--radius);
   box-shadow: var(--shadow-hero);
   padding: 14px 16px;
-  margin-bottom: var(--card-gap);
+  margin-bottom: 11px;
   overflow: hidden;
 }
 .card.tight { padding: 0; }
@@ -290,7 +287,7 @@ html[data-theme="dark"] .tabbar.dock-press {
   font-size: 13px; font-weight: 700; color: var(--text-3);
   margin: 16px 8px 8px; letter-spacing: .2px;
 }
-.group-title:first-child { margin-top: 0; }
+.group-title:first-child { margin-top: 2px; }
 
 /* 卡片内列表行 */
 .rows { list-style: none; }
@@ -1928,8 +1925,6 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 .proxy-summary { min-width: 0; color: var(--text-2); font-size: 13px; }
 /* 工具栏只剩状态行（按钮已搬进顶栏）：没有提示文字时 JS 收起整条，不留空白带 */
 .proxy-toolbar[hidden] { display: none; }
-/* 作为页面首项时不再额外下移 2px，让顶栏到第一块内容的距离与卡片间距一致（见 --card-gap） */
-.proxy-toolbar:first-child { margin-top: 0; }
 .proxy-groups { display: flex; flex-direction: column; gap: 12px; }
 /* ---------- 双排布局（zashboard 同款「双列显示代理组」） ----------
    组卡左右两列交错排布；展开在卡片原位进行（节点网格在窄列内排布），
