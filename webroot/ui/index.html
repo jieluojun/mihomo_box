@@ -32,13 +32,6 @@
   document.getElementById('themeColor').setAttribute('content', dark ? '#0C0C0F' : '#F5F6FA');
 })();
 </script>
-<!-- 首帧底色（与 style.css 的 --bg 一致）：样式表未到达时就按面板主题上色，不露出宿主底色。 -->
-<style id="bootPaint">
-  html { background: #EEEFF3; }
-  html[data-theme="dark"] { background: #0C0C0F; }
-  /* 样式表到达前隐藏内容区，只留底色，避免未着样式的骨架文字闪一下 */
-  html:not(.css-ready) body > * { visibility: hidden; }
-</style>
 <meta name="application-name" content="Mihomo Box">
 <!-- iOS 走私有 meta，不认 manifest -->
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -48,11 +41,7 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 
-<!-- 样式表不阻塞首帧：WebView 在 CSS 到达前会露出宿主窗口底色（管理器里表现为闪一下）。
-     首帧靠上面的内联底色按主题上色；样式表到达后（onload）再切到 all 并加 css-ready，
-     让内容显示。3 秒兜底：样式表迟迟不来也要显示。 -->
-<link rel="stylesheet" href="css/style.css?v=__PANEL_VER__" media="print" onload="this.media='all';document.documentElement.classList.add('css-ready')">
-<script>setTimeout(function () { document.documentElement.classList.add('css-ready'); }, 3000);</script>
+<link rel="stylesheet" href="css/style.css?v=__PANEL_VER__">
 </head>
 <body>
 
