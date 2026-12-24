@@ -33,6 +33,10 @@
   --hairline: rgba(60, 60, 67, .08);
   /* 底栏/顶栏实色底（新 UI 的胶囊底栏是实心白，不再用毛玻璃） */
   --nav: #FFFFFF;
+  /* 毛玻璃：顶栏 / 底栏 / 页面卡片用的半透明底色 + 模糊半径（backdrop-filter） */
+  --glass-nav: rgba(255, 255, 255, .58);
+  --glass-card: rgba(251, 250, 252, .62);
+  --glass-blur: 18px;
   --pill: #EAEFF5;
   --ink: #374151;
   --nav-bg: #FFFFFF;
@@ -84,6 +88,8 @@ html[data-theme="dark"] {
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
+  --glass-nav: rgba(28, 28, 34, .58);
+  --glass-card: rgba(26, 26, 31, .62);
   --accent-soft: rgba(10, 124, 255, .22);
   --node-bg: #26262C;
   --node-bg-hover: #303038;
@@ -123,12 +129,14 @@ body {
 /* ---------- 顶部标题栏 ----------
    新 UI 版式：大标题（30px/800）压在左，右侧一排圆形悬浮按钮（38px，独立白卡阴影）；
    副标题作为标题下的一行小字（13px），不再单独占一行横条；返回键在最左侧同规格圆形。
-   整条栏是滚动内容的底层（不做毛玻璃），滚动时内容从它下面过——与示范站一致。 */
+   整条栏是毛玻璃：半透明底 + backdrop-filter 模糊，滚动内容从它下面透过去时被虚化。 */
 .appbar {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
   padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
-  background: var(--bg);
+  background: var(--glass-nav);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
 }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
@@ -217,7 +225,9 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   width: min(100% - 24px, 540px); height: 68px;
   padding: 6px;
   border-radius: 9999px;
-  background: var(--nav);
+  background: var(--glass-nav);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
   box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
@@ -261,9 +271,12 @@ html[data-theme="dark"] .tabbar.dock-press {
 .tab.active span, .tab.on span { font-weight: 700; }
 
 /* ---------- 全站统一卡片 ----------
-   所有页面共用主页承载卡的圆角、底色与三层阴影，保证视觉质感一致。 */
+   所有页面共用主页承载卡的圆角、底色与三层阴影，保证视觉质感一致。
+   底色半透明 + backdrop-filter 模糊：卡片下方的内容（背景装饰、滚动经过的其它卡片）透出虚化的毛玻璃质感。 */
 .card {
-  background: var(--card);
+  background: var(--glass-card);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
   border-radius: var(--radius);
   box-shadow: var(--shadow-hero);
   padding: 14px 16px;
@@ -921,6 +934,8 @@ button.xp, button.card {
   transition: transform .25s var(--press);
 }
 button.xp:active, button.card:active { transform: scale(.985); }
+/* 按钮形态的卡片（button.card）与 .card 同款毛玻璃底；button.xp 不是卡片，保持实色 */
+button.card { background: var(--glass-card); backdrop-filter: blur(var(--glass-blur)) saturate(1.6); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6); }
 .xp .top { display: flex; align-items: center; gap: 8px; }
 .xp .top > div { flex: 1; min-width: 0; }
 .xp .tt { font-size: 15.5px; font-weight: 750; }
