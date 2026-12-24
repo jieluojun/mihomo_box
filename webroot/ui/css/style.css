@@ -45,10 +45,8 @@
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
   --glass-edge: rgba(255, 255, 255, .1);
-  --glass-rim-a: rgba(255, 255, 255, .5);   /* 左侧主光在内侧的高光（primary） */
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
-  --glass-rim-b: rgba(255, 255, 255, .3);   /* 右下副光（secondary） */
   --glass-blur: 20px;
   --pill: #EAEFF5;
   --ink: #374151;
@@ -103,10 +101,8 @@ html[data-theme="dark"] {
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
   --glass-edge: rgba(255, 255, 255, .1);
-  --glass-rim-a: rgba(255, 255, 255, .4);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
-  --glass-rim-b: rgba(255, 255, 255, .2);
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
@@ -274,22 +270,25 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
      - 高 54dp 的胶囊（GlassNavigationBarDefaults.Height），不是更厚的 68px；
      - 半透明底 + 20dp 模糊（PuredThinGlass）；
-     - 0.8dp 的白色描边（GlassEdgeStrokes 的 flat stroke），
-       外加从左上打光的内侧高光（primary/secondary 两路光）。着色器做的是逐像素法线光照，
-       这里用两道 inset 阴影近似，边缘的亮暗分布与源码一致；
+     - 0.8dp 的白色描边 + 两路光的内侧高光：由 app.js 的 renderTabbarStroke 逐像素复刻
+       GlassEdgeStrokes.MiddleLight/MiddleDark 与 EdgeStrokeShader 的公式，画在 canvas 上。
+       Vertical 峰值下上下两段弧被两路光照亮，左右两侧几乎不亮，所以左右对称；
      - 阴影取 GlassShadows.Float：黑色 0.05、模糊 24，无偏移，亮暗两个主题相同。 */
   background: var(--glass-bar);
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: .8px solid var(--glass-edge);
-  /* 左右两侧描边粗细一致（同为 1.2px 横向偏移）；亮度差仍由两路光的颜色体现 */
-  box-shadow: 0 0 24px rgba(0, 0, 0, .05),
-    inset 1.2px 0 1.2px -1px var(--glass-rim-a),
-    inset -1.2px 0 1.2px -1px var(--glass-rim-b);
+  /* 边框只占位（保持几何不变），颜色由 canvas 的 0.8dp 描边负责 */
+  border: .8px solid transparent;
+  box-shadow: 0 0 24px rgba(0, 0, 0, .05);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
 }
 /* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
+/* 描边画布：由 renderTabbarStroke 写入像素，只负责边缘，不接收指针 */
+.tabbar > canvas.bar-stroke {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  pointer-events: none;
+}
 .tabbar.dock-press {
   transform: translateX(-50%) scale(1.024, 1.036);
 }

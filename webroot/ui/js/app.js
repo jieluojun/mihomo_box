@@ -6864,3 +6864,113 @@ async function boot() {
     }
   }
 }
+
+// ---------- 底栏描边：按 KernelSU 的 GlassNavigationBar（miuix glass）描边算法逐像素绘制 ----------
+// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 的贴边实线 + 1.2dp 的内侧法线高光。
+// 玻璃底栏的 EdgePeak 是 Vertical：公式为 dot(n, L) * (-n.y)，上下两段弧都会被两路光照亮，
+// 左右两侧的法线几乎不与光向相交，所以几乎不亮，左右对称。这里用同一套公式在 CPU 上算出一张透明度画布，
+// 叠在底栏内侧（白色，按 alpha 叠加）。
+// 参数取自 GlassEdgeStrokes.MiddleLight / MiddleDark；光向 = normalize(x-0.5, y-0.7, z)，强度 = 颜色 alpha。
+const BAR_STROKE_PARAMS = {
+  light: { a1: 0.5, a2: 0.3 },   // MiddleLight：主光 / 副光
+  dark: { a1: 0.4, a2: 0.2 },    // MiddleDark
+};
+const BAR_STROKE_WIDTH = 0.8, BAR_STROKE_BEVEL = 1.2, BAR_STROKE_COLOR_A = 0.1;
+const BAR_LIGHT1 = (() => { const x = 0.2 - 0.5, y = 0.5 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+const BAR_LIGHT2 = (() => { const x = 0.7 - 0.5, y = 0.8 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+function barSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+// 圆角矩形符号距离（负数在内）：与 AGSL 的 roundedBoxSdf 一致
+function barSdf(cx, cy, hx, hy, r) {
+  const px = Math.abs(cx - hx), py = Math.abs(cy - hy);
+  const dx = px - hx + r, dy = py - hy + r;
+  return Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - r;
+}
+// 内侧法线：与 AGSL 的 rimNormal 逐行对应
+function barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
+  const ox = cx - fx0, oy = cy - fy0;
+  const fx = Math.abs(ox), fy = Math.abs(oy);
+  const depth = barSmoothstep(-inner, 0, sdf);
+  const pz = -Math.sqrt(Math.max(inner * inner - depth * depth, 0));
+  const bevel = Math.max(radius, inner);
+  let rx = Math.min(hx - bevel, fx), ry = Math.min(hy - bevel, fy);
+  const tx = fx - rx, ty = fy - ry;
+  const len = Math.hypot(tx, ty);
+  const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
+  rx += ux * (bevel - inner); ry += uy * (bevel - inner);
+  if (fx < rx || fy < ry) return [0, 0, -1];
+  let nx = fx - rx, ny = fy - ry, nz = pz;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx = nx / nl * Math.sign(ox); ny = ny / nl * Math.sign(oy); nz = nz / nl;
+  return [nx, ny, nz];
+}
+function renderTabbarStroke() {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  // 宽屏（>=1024px）底栏变成贴边的竖向侧栏，不是胶囊，不画这层描边
+  const old = bar.querySelector(':scope > canvas.bar-stroke');
+  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+    if (old) old.remove();
+    return;
+  }
+  const w = bar.clientWidth, h = bar.clientHeight;
+  if (!w || !h) return;
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const key = [w, h, dpr, dark].join('|');
+  let cv = bar.querySelector(':scope > canvas.bar-stroke');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.className = 'bar-stroke';
+    cv.setAttribute('aria-hidden', 'true');
+    bar.prepend(cv);
+  }
+  if (cv._key === key) return;
+  cv._key = key;
+  const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+  cv.width = W; cv.height = H;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const hx = w / 2, hy = h / 2;
+  const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
+  const radius = Math.min(0.5 * Math.min(w, h), Math.min(hx, hy));   // 圆角 50% 取短边
+  const band = Math.max(BAR_STROKE_WIDTH + 0.5, 0.75);                 // 原生 width = band + 0.5
+  const inner = Math.max(BAR_STROKE_BEVEL + 0.5, 0.5);                 // 原生 inner = bevel + 0.5
+  const pm = dark ? BAR_STROKE_PARAMS.dark : BAR_STROKE_PARAMS.light;
+  const L1 = BAR_LIGHT1, L2 = BAR_LIGHT2;
+  for (let py = 0; py < H; py++) {
+    const cy = (py + 0.5) / dpr;
+    for (let px = 0; px < W; px++) {
+      const cx = (px + 0.5) / dpr;
+      const idx = (py * W + px) * 4;
+      const ax = Math.abs(cx - hx), ay = Math.abs(cy - hy);
+      if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;   // 内部无边
+      const sdf = barSdf(cx, cy, hx, hy, radius);
+      const bandT = barSmoothstep(-band, -band + 1, sdf);
+      let v = BAR_STROKE_COLOR_A * bandT * bandT;
+      const n = barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
+      const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
+      const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
+      v += pm.a1 * lit1 * lit1 + pm.a2 * lit2 * lit2;
+      const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
+      const out = Math.min(1, Math.max(0, v * coverage));
+      if (out <= 0) continue;
+      data[idx] = 255; data[idx + 1] = 255; data[idx + 2] = 255;
+      data[idx + 3] = Math.round(out * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+(function initTabbarStroke() {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  renderTabbarStroke();
+  if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
+  window.addEventListener('resize', renderTabbarStroke);
+  if (window.matchMedia) window.matchMedia('(min-width: 1024px)').addEventListener?.('change', renderTabbarStroke);
+  new MutationObserver(() => renderTabbarStroke()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+})();
