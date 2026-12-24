@@ -3136,3 +3136,8 @@ html[data-custom-bg] .toast {
 }
 .theme-pop-close:active { background: var(--fill-2); transform: scale(.9); }
 html[data-custom-bg] .theme-pop-close { background: var(--glass-btn); }
+
+/* 添加自定义背景图后：外观弹窗里的「选择图片」「恢复默认」按钮改为玻璃底（与关闭按钮一致），
+   原底色为不透明的 --fill，在弹窗上显得是纯黑。按压态保留 --fill-2 反馈。 */
+html[data-custom-bg] .theme-pop-btn { background: var(--glass-btn); }
+html[data-custom-bg] .theme-pop-btn:active { background: var(--fill-2); }
