@@ -1067,25 +1067,19 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c.xp:not(.open) { min-height: 70px; display: flex; flex-direction: column; justify-content: center; }
 .cg > .c.xp.open { grid-column: span 6; }
 
-/* ---------- 配置中心：入口栅格 ----------
-   与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
-   三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
-   格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+/* ---------- 配置中心：入口单排 ----------
+   与工具页共用 .cg > .c 卡片，但配置页改为单排：每个入口独占一行。
+   格子里只有标题 + 副标题，不放右侧箭头（整格可点）；标题与副标题不滚动，放不下时省略。 */
 /* 说明文字位于格子列表之后：与上方格子留出与 .note 默认一致的 14px 间距（列表本身无下边距） */
 .cg.config-grid + .note { margin-top: 14px; }
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
-/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
-.cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
-.cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
-/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（见下面的长文本横向滚动一节），
-   没溢出则保持省略号，格子不会因为换行而变高。 */
-/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
-@media (max-width: 340px) {
-  .cg.config-grid { grid-template-columns: minmax(0, 1fr); }
-  .cg.config-grid > .c.s2,
-  .cg.config-grid > .c.s6 { grid-column: auto; }
-}
+/* 单排：每个入口独占整行，宽度跟随页面，不再需要并排时的字号收档与极窄屏兜底 */
+.cg.config-grid { grid-template-columns: minmax(0, 1fr); }
+.cg.config-grid > .c { min-width: 0; }
+/* 标题与副标题不滚动：放不下时截断成省略号 */
+.cg.config-grid > .c .tt,
+.cg.config-grid > .c .ss { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 日志 */
 .logbox {
