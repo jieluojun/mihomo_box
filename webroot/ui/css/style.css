@@ -32,6 +32,7 @@
   --bg: #EEEFF3;
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
+  --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
   --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
@@ -90,6 +91,7 @@ html[data-theme="dark"] {
   --bg: #0C0C0F;
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 26 26 31;      /* --card 的 RGB 分量（深色） */
+  --card-opaque: #1A1A1F;
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 35 35 41;
   --fill: #26262C;
   --fill-2: rgba(120, 120, 128, .3);
@@ -787,7 +789,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-tabs { position:relative; display:inline-flex; align-self:flex-start; gap:3px; padding:3px; border-radius:12px; background:var(--fill); }
 .zconn-tab { min-width:76px; padding:6px 12px; border:0; border-radius:9px; background:transparent; color:var(--text-2); font:inherit; font-size:13px; }
 .zconn-tab.active { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.14); }
-.zconn-tab-menu { position:absolute; z-index:8; margin-top:42px; min-width:150px; padding:4px; border:1px solid var(--sep); border-radius:12px; background:var(--card); box-shadow:var(--shadow-pop); }
+.zconn-tab-menu { position:absolute; z-index:8; margin-top:42px; min-width:150px; padding:4px; border:1px solid var(--sep); border-radius:12px; background:var(--card-opaque); box-shadow:var(--shadow-pop); }
 .zconn-tab-menu[hidden] { display:none; }
 .zconn-tab-menu button { display:block; width:100%; padding:9px 12px; border:0; border-radius:8px; background:transparent; color:var(--text); text-align:left; font:inherit; }
 .zconn-tab-menu button:active { background:var(--fill); }
@@ -1240,7 +1242,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
      的下移量 --kb-top（浏览器为露出光标把可见区往下平移时，弹层按「布局视口高 − 键盘」排高会
      多出这一段，顶边连同抓条被推到屏幕外）。默认情况下这一行与上一行结果相同。 */
   max-height: min(96dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
-  background: var(--card);
+  background: var(--card-opaque);
   border-radius: 26px 26px 0 0;
   box-shadow: var(--shadow-pop);
   animation: sheetUp .26s cubic-bezier(.32,.72,.35,1);
@@ -1308,7 +1310,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
   flex: none;
   display: flex; gap: 10px;
   padding: 10px 20px calc(var(--sab) + 12px);
-  background: var(--card);
+  background: var(--card-opaque);
   border-top: .5px solid var(--hairline);
 }
 .sheet-footer .btn { flex: 1 1 0; min-width: 0; }
@@ -1412,7 +1414,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
   bottom: var(--kb-h, 0px);
   max-height: min(70dvh, calc(100dvh - var(--kb-h, 0px)));
   max-height: min(70dvh, calc(100dvh - var(--kb-h, 0px) - var(--kb-top, 0px) - var(--sheet-safe-top, 0px) - 8px));
-  background: var(--card); border-radius: 26px 26px 0 0;
+  background: var(--card-opaque); border-radius: 26px 26px 0 0;
   box-shadow: var(--shadow-pop);
   animation: sheetUp .26s cubic-bezier(.32,.72,.35,1);
   display: flex; flex-direction: column;
@@ -1497,7 +1499,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
 }
 .gate-card {
   width: 100%; max-width: 340px;
-  background: var(--card); border-radius: 20px; padding: 26px 20px 20px;
+  background: var(--card-opaque); border-radius: 20px; padding: 26px 20px 20px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, .14);
   text-align: center;
 }
@@ -2970,3 +2972,19 @@ html[data-custom-bg] .appbar::before { opacity: 1; }
 .theme-pop-btn:active { background: var(--fill-2); }
 .theme-pop-hint { font-size: 12px; line-height: 1.45; color: var(--text-3); }
 .theme-pop input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
+
+/* 配置编辑内容框：统一使用模糊背景（与顶栏同一质感）。
+   外层负责模糊并裁出圆角；行号列、文本区、查找镜像层全部透明，
+   所以点击聚焦、开启查找前后都是同一种背景，不再出现纯色 / 纯透明的切换。 */
+.code-wrap.src-editor {
+  border-radius: 14px; overflow: hidden;
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+}
+.code-wrap.src-editor > .code-gutter,
+.code-wrap.src-editor > .code-area,
+.code-wrap.src-editor > .code-area:focus,
+.code-wrap.src-editor > .src-mirror,
+.code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) {
+  background: transparent;
+}
