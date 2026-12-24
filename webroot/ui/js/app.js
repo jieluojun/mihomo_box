@@ -7342,7 +7342,12 @@ function closeThemePop() {
 themeBtn.addEventListener('pointerdown', () => {
   themeLongFired = false;
   clearTimeout(themePressTimer);
-  themePressTimer = setTimeout(() => { themeLongFired = true; openThemePop(); }, 480);
+  themePressTimer = setTimeout(() => {
+    themeLongFired = true;
+    // 弹窗已开着：再次长按收起（与短按收起一致），不重复打开
+    if (themePop && !themePop.hidden) { closeThemePop(); return; }
+    openThemePop();
+  }, 480);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(t =>
   themeBtn.addEventListener(t, () => clearTimeout(themePressTimer)));
