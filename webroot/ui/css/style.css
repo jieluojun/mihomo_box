@@ -1779,17 +1779,6 @@ input, textarea, select { max-width: 100%; }
 .code-wrap.src-editor { min-height: 180px; }
 /* 配置源码页：整页子页；操作条贴在编辑器下方，编辑器高度由 JS 占满剩余空间 */
 .src-foot { display: flex; gap: 10px; margin-top: 10px; }
-/* 搜索字段弹层：匹配行列表，可滚动；行号列固定宽，内容单行省略 */
-.src-search-list { max-height: 52vh; overflow-y: auto; border-radius: 12px; }
-.src-search-item {
-  display: flex; align-items: baseline; gap: 10px; width: 100%;
-  padding: 9px 10px; border: 0; border-bottom: .5px solid var(--hairline);
-  background: transparent; color: var(--text); text-align: left; cursor: pointer;
-  font: inherit;
-}
-.src-search-item:active { background: var(--fill); }
-.src-search-ln { flex: none; min-width: 3em; text-align: right; color: var(--text-3); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.src-search-txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .src-foot .btn { flex: 1 1 0; }
 /* 双指捏合缩放源码字号（手势在 app.js ensureSrcEditor 里实现）：
    touch-action 只放开单指横/纵平移——浏览器在这块区域不再自行解释两指手势，
@@ -1801,6 +1790,19 @@ input, textarea, select { max-width: 100%; }
    左上角与行号列同在第一列，列宽由行号列撑开，所以两列天然对齐。 */
 .code-wrap.src-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .code-wrap.src-editor > .code-area { align-self: stretch; }
+/* 镜像层（查找高亮）：与文本区同格、同排版；默认不显示，查找时才叠出来，文本区背景变透明 */
+.code-wrap.src-editor > .code-area:not(.src-mirror) { grid-row: 2; grid-column: 2; position: relative; z-index: 1; }
+.src-mirror {
+  display: none; grid-row: 2; grid-column: 2; position: relative; z-index: 0;
+  overflow: hidden; color: transparent; background: var(--fill); pointer-events: none;
+}
+.code-wrap.src-editor.src-finding > .src-mirror { display: block; }
+.code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) { background: transparent; }
+.src-mirror mark.src-hit {
+  background: rgba(255, 170, 0, .14); color: transparent; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 0, .9);
+}
+.src-mirror mark.src-hit.cur { background: rgba(52, 130, 255, .30); box-shadow: inset 0 0 0 1.5px rgba(52, 130, 255, .95); }
 .code-corner {
   background: var(--fill-2); border-right: 1px solid var(--fill); border-bottom: 1px solid var(--fill);
   border-radius: var(--radius-xs) 0 0 0;
@@ -2841,3 +2843,50 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-purity-value { min-width:0; color:var(--text); overflow-wrap:anywhere; word-break:break-word; }
 .proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1; margin:0 auto; padding:12px; display:grid; place-items:center; background:#fff; border-radius:16px; }
 .proxy-action-qr svg { display:block; width:100%; height:100%; max-width:100%; max-height:100%; }
+
+/* ---------- 查找 / 替换面板（配置编辑页底部，贴在底栏上方，与截图一致） ---------- */
+.src-find {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 10px);
+  z-index: 120; width: min(100% - 20px, 440px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border-radius: 26px; background: var(--nav-bg);
+  backdrop-filter: blur(var(--bar-blur)) saturate(1.6); -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
+  box-shadow: var(--shadow-pop); border: .5px solid var(--hairline);
+}
+.src-find[hidden] { display: none; }
+.src-find .src-find-row { display: flex; align-items: center; gap: 6px; }
+.src-find .src-find-row[hidden] { display: none; }
+.src-find .src-find-field {
+  position: relative; flex: 1 1 auto; min-width: 0; height: 56px; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; padding: 6px 14px;
+  border-radius: 16px; background: var(--fill); border: 1.5px solid transparent; cursor: text;
+}
+.src-find .src-find-field:focus-within { border-color: var(--accent); background: var(--fill-2); }
+.src-find .src-find-lbl { font-size: 12px; line-height: 1.2; color: var(--text-3); }
+.src-find .src-find-input {
+  width: 100%; min-width: 0; padding: 0; margin: 0; border: none; outline: none; box-shadow: none;
+  background: transparent; font-size: 18px; line-height: 1.3; color: var(--text);
+}
+.src-find .src-find-input:focus { background: transparent; box-shadow: none; }
+.src-find .src-find-count {
+  position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+  font-size: 14px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.src-find .src-find-ico {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text); cursor: pointer;
+}
+.src-find .src-find-ico:active { background: var(--fill); }
+.src-find .src-find-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.src-find .src-find-seg-wrap { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--fill); }
+.src-find .src-find-seg {
+  border: 0; border-radius: 999px; padding: 7px 18px; background: transparent;
+  color: var(--text-2); font-size: 15px; cursor: pointer;
+}
+.src-find .src-find-seg.on { background: var(--fill-2); color: var(--text); }
+.src-find .src-find-done {
+  border: 0; border-radius: 999px; padding: 10px 20px; background: var(--fill);
+  color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.src-find .src-find-done:active { background: var(--fill-2); }

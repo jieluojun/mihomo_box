@@ -160,6 +160,7 @@ function showPage(id) {
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
   current = id;
+  if (id !== 'page-c-source' && srcEditor && srcEditor.find) srcEditor.find.close();   // 离开配置编辑页：查找面板一并收起
   // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
   // 不依赖主页是否刚好触发一次重渲染。
   if (id === 'page-dashboard' && state.status) {
@@ -4135,7 +4136,9 @@ function ensureSrcEditor() {
   // 之前写成 `aspect-ratio:1/1; max-height:min(56vh,520px)`，一旦输入法弹出把布局视口压矮，
   // 上限（56vh）小于宽度，aspect-ratio 会把**宽度也一起收**（转移尺寸），编辑器变成一个小方块
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
-  const editorBox = h('div', { class: 'code-wrap src-editor' }, colCorner, colRuler, gutter, area);
+  // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
+  const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
+  const editorBox = h('div', { class: 'code-wrap src-editor' }, colCorner, colRuler, gutter, mirror, area);
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4179,6 +4182,9 @@ function ensureSrcEditor() {
     const padR = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0);
     colRuler.style.paddingLeft = padL + 'px';
     colRuler.style.paddingRight = padR + 'px';
+    // 镜像层排版必须与文本区逐像素一致：内边距整套照抄
+    mirror.style.paddingTop = cs.paddingTop; mirror.style.paddingBottom = cs.paddingBottom;
+    mirror.style.paddingLeft = cs.paddingLeft; mirror.style.paddingRight = cs.paddingRight;
   }
   // 可见时的滚动位置：弹层一隐藏，文本域的 scrollTop 会被浏览器钳成 0（display:none 后
   // 既读不回原值，也常在钳位时补发一个 scroll 事件），所以只在「确实还渲染着」的时候记一份，
@@ -4198,6 +4204,7 @@ function ensureSrcEditor() {
   area.addEventListener('scroll', () => {
     gutter.scrollTop = area.scrollTop;
     colRuler.scrollLeft = area.scrollLeft;   // 列号标尺随横向滚动
+    mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;   // 查找高亮层跟随
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
@@ -4228,6 +4235,7 @@ function ensureSrcEditor() {
     area.style.fontSize = px;
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
     colRuler.style.fontSize = px; // 列号标尺同字号：列宽才与文本逐列对齐
+    mirror.style.fontSize = px;   // 查找高亮层同字号
     syncColRulerPad();
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
@@ -4525,7 +4533,8 @@ function ensureSrcEditor() {
 
   const saveBarEl = document.getElementById('saveBar');
   if (saveBarEl && typeof MutationObserver === 'function') new MutationObserver(scheduleSrcFit).observe(saveBarEl, { attributes: true, attributeFilter: ['hidden'] });
-  srcEditor = { area, gutter, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, footRow, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor = { area, gutter, mirror, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, footRow, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor.find = createSrcFind(srcEditor);
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
   return srcEditor;
@@ -4544,33 +4553,177 @@ function confirmOnTop(title, msg, okText, onOk, cancelText = '取消', danger = 
   return close;
 }
 
-// 搜索字段弹层：在编辑器当前文本里逐行匹配（不区分大小写），列出行号与行内容，点一条跳到该行。
+// 搜索字段：点工具行的放大镜，打开底部「查找 / 替换」面板（与截图一致）。
 function openFieldSearch() {
-  const ed = ensureSrcEditor();
-  const input = h('input', { type: 'search', placeholder: '输入字段名或内容，如 dns、nameserver', autocomplete: 'off', spellcheck: false, style: 'width:100%' });
-  const note = h('div', { class: 'f-desc', style: 'margin:8px 0', text: '输入关键字，列出源码中匹配的行' });
-  const list = h('div', { class: 'src-search-list' });
-  let close = () => {};
-  const jump = (ln) => { close(); ed.jumpToLine(ln); };
-  const run = () => {
-    list.replaceChildren();
-    const q = input.value.trim().toLowerCase();
-    if (!q) { note.textContent = '输入关键字，列出源码中匹配的行'; return; }
-    const lines = String(ed.area.value || '').split('\n');
-    const LIMIT = 200;
-    let n = 0;
-    lines.forEach((line, i) => {
-      if (!line.toLowerCase().includes(q)) return;
-      n++;
-      if (n > LIMIT) return;
-      list.append(h('button', { type: 'button', class: 'src-search-item', onclick: () => jump(i + 1) },
-        h('span', { class: 'src-search-ln', text: String(i + 1) }),
-        h('span', { class: 'src-search-txt', text: line.trim() || '（空行）' })));
-    });
-    note.textContent = n ? `共 ${n} 处匹配${n > LIMIT ? `，仅列出前 ${LIMIT} 处` : ''}` : '没有匹配的行';
+  ensureSrcEditor().find.open('find');
+}
+
+// 查找 / 替换面板的全部状态与界面。匹配项高亮靠镜像层（ed.mirror）：与文本区同排版、同滚动，
+// 文字透明，只把匹配处的底色与轮廓画出来；文本区本身照常输入、选中、滚动。
+function createSrcFind(ed) {
+  const { area, mirror, editorBox } = ed;
+  const S = { open: false, mode: 'find', q: '', hits: [], cur: -1 };
+  const svg = d => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+
+  const count = h('span', { class: 'src-find-count', text: '0/0' });
+  const findInput = h('input', { type: 'text', class: 'src-find-input', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': '查找内容' });
+  const fieldFind = h('label', { class: 'src-find-field' }, h('span', { class: 'src-find-lbl', text: '查找内容' }), findInput, count);
+  const btnUp = h('button', { type: 'button', class: 'src-find-ico', title: '上一个', 'aria-label': '上一个', html: svg('<path d="M6 15l6-6 6 6"/>'), onclick: () => step(-1) });
+  const btnDown = h('button', { type: 'button', class: 'src-find-ico', title: '下一个', 'aria-label': '下一个', html: svg('<path d="M6 9l6 6 6-6"/>'), onclick: () => step(1) });
+  const rowFind = h('div', { class: 'src-find-row' }, fieldFind, btnUp, btnDown);
+
+  const repInput = h('input', { type: 'text', class: 'src-find-input', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': '替换为' });
+  const fieldRep = h('label', { class: 'src-find-field' }, h('span', { class: 'src-find-lbl', text: '替换为' }), repInput);
+  const btnRepOne = h('button', { type: 'button', class: 'src-find-ico', title: '替换', 'aria-label': '替换', html: svg('<path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/>'), onclick: () => replaceOne() });
+  const btnRepAll = h('button', { type: 'button', class: 'src-find-ico', title: '全部替换', 'aria-label': '全部替换', html: svg('<path d="M3 8h13l-3-3"/><path d="M21 16H8l3 3"/>'), onclick: () => replaceAll() });
+  const rowRep = h('div', { class: 'src-find-row' }, fieldRep, btnRepOne, btnRepAll);
+
+  const segFind = h('button', { type: 'button', class: 'src-find-seg', text: '查找', onclick: () => setMode('find') });
+  const segRep = h('button', { type: 'button', class: 'src-find-seg', text: '替换', onclick: () => setMode('replace') });
+  const doneBtn = h('button', { type: 'button', class: 'src-find-done', text: '完成', onclick: () => close() });
+  const foot = h('div', { class: 'src-find-foot' }, h('div', { class: 'src-find-seg-wrap' }, segFind, segRep), doneBtn);
+  const bar = h('div', { class: 'src-find', role: 'dialog', 'aria-label': '查找与替换' }, rowFind, rowRep, foot);
+  bar.hidden = true;
+  document.body.append(bar);
+
+  // 字符宽度（等宽字体）：用于把匹配列滚到视口内
+  const charWidth = cs => {
+    const p = document.createElement('span');
+    p.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font-family:${cs.fontFamily};font-size:${cs.fontSize}`;
+    p.textContent = 'M'.repeat(50);
+    document.body.append(p);
+    const w = p.getBoundingClientRect().width / 50;
+    p.remove();
+    return w || 7;
   };
-  input.addEventListener('input', run);
-  close = openSheet('搜索字段', input, note, list);
+
+  const computeHits = () => {
+    S.hits = [];
+    const q = S.q.toLowerCase();
+    if (!q) return;
+    const low = String(area.value || '').toLowerCase();
+    let i = low.indexOf(q);
+    while (i !== -1) { S.hits.push(i); i = low.indexOf(q, i + q.length); }
+  };
+  const setCount = () => { count.textContent = `${S.hits.length && S.cur >= 0 ? S.cur + 1 : 0}/${S.hits.length}`; };
+  // 镜像层：整段文本（保证滚动范围与文本区一致）+ 匹配处包成 <mark>
+  const paint = () => {
+    if (!S.open) return;
+    const text = String(area.value || '');
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    S.hits.forEach((st, k) => {
+      if (st > pos) frag.append(text.slice(pos, st));
+      const m = document.createElement('mark');
+      m.className = 'src-hit' + (k === S.cur ? ' cur' : '');
+      m.textContent = text.slice(st, st + S.q.length);
+      frag.append(m);
+      pos = st + S.q.length;
+    });
+    if (pos < text.length) frag.append(text.slice(pos));
+    if (!text || text.endsWith('\n')) frag.append(' ');   // 末尾换行在 pre 里不占行，补一格与文本区的末行对齐
+    mirror.replaceChildren(frag);
+    mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;
+  };
+  // 选中第 i 处（不抢焦点：搜索框保持输入），并把它滚到视口内
+  const reveal = (i) => {
+    S.cur = i;
+    const st = S.hits[i];
+    area.setSelectionRange(st, st + S.q.length);
+    const text = String(area.value || '');
+    const before = text.slice(0, st);
+    const ln = before.split('\n').length;
+    const col = st - (before.lastIndexOf('\n') + 1);
+    const cs = getComputedStyle(area);
+    const lh = parseFloat(cs.lineHeight) || 20;
+    area.scrollTop = Math.max(0, (ln - 4) * lh);
+    area.scrollLeft = Math.max(0, col * charWidth(cs) - 80);
+    paint(); setCount();
+  };
+  const firstHitFrom = (pos) => { const k = S.hits.findIndex(x => x >= pos); return k < 0 ? 0 : k; };
+  const step = (d) => {
+    const n = S.hits.length;
+    if (!n) return;
+    const next = S.cur < 0 ? (d > 0 ? 0 : n - 1) : (S.cur + d + n) % n;
+    reveal(next);
+  };
+  const replaceOne = () => {
+    if (!S.hits.length) return;
+    const k = S.cur < 0 ? 0 : S.cur;
+    const st = S.hits[k], en = st + S.q.length;
+    const rep = repInput.value;
+    const v = String(area.value || '');
+    area.value = v.slice(0, st) + rep + v.slice(en);
+    area.dispatchEvent(new Event('input', { bubbles: true }));   // 与手工输入同一条路径：撤销、草稿、校验
+    computeHits();
+    if (!S.hits.length) { S.cur = -1; paint(); setCount(); return; }
+    reveal(firstHitFrom(st + rep.length));
+  };
+  const replaceAll = () => {
+    if (!S.hits.length) return;
+    const rep = repInput.value;
+    const v = String(area.value || '');
+    let out = '', pos = 0;
+    S.hits.forEach(st => { out += v.slice(pos, st) + rep; pos = st + S.q.length; });
+    out += v.slice(pos);
+    const n = S.hits.length;
+    area.value = out;
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    computeHits(); S.cur = -1; paint(); setCount();
+    uiToast(`已替换 ${n} 处`, 2000);
+  };
+  const setMode = (m) => {
+    S.mode = m;
+    rowRep.hidden = m !== 'replace';
+    segFind.classList.toggle('on', m === 'find');
+    segRep.classList.toggle('on', m === 'replace');
+  };
+  // 查找内容变化：算出全部匹配，并定位到光标之后的第一处
+  findInput.addEventListener('input', () => {
+    S.q = findInput.value;
+    computeHits();
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { S.cur = -1; paint(); setCount(); }
+  });
+  findInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') close();
+  });
+  repInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); replaceOne(); }
+    else if (e.key === 'Escape') close();
+  });
+  // 文本区被改动（输入、替换、撤销）时同步匹配与高亮；不滚动，免得打字时视口乱跳
+  area.addEventListener('input', () => {
+    if (!S.open) return;
+    computeHits();
+    if (S.cur >= S.hits.length) S.cur = S.hits.length - 1;
+    paint(); setCount();
+  });
+
+  function open(mode) {
+    if (mode) setMode(mode);
+    S.open = true;
+    bar.hidden = false;
+    editorBox.classList.add('src-finding');
+    // 文本区里选中了一小段文字：当作查找内容预填（单行、不太长）
+    const sel = String(area.value || '').slice(area.selectionStart, area.selectionEnd);
+    if (sel && !sel.includes('\n') && sel.length <= 80) findInput.value = sel;
+    S.q = findInput.value;
+    computeHits();
+    if (S.hits.length) reveal(firstHitFrom(area.selectionEnd || 0));
+    else { S.cur = -1; paint(); setCount(); }
+    try { findInput.focus({ preventScroll: true }); } catch (_) { findInput.focus(); }
+  }
+  function close() {
+    if (!S.open) return;
+    S.open = false;
+    bar.hidden = true;
+    editorBox.classList.remove('src-finding');
+    mirror.replaceChildren();
+    S.hits = []; S.cur = -1;
+  }
+  return { open, close, isOpen: () => S.open };
 }
 
 // 把编辑器挂进配置源码页（幂等：已挂着就不动，文本域内容、光标与滚动都保留）。
