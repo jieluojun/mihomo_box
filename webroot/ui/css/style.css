@@ -156,31 +156,19 @@ body {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
   padding: calc(var(--sat) + 18px) 20px 10px;
-  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
-     页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
+  /* 顶栏材质：纯模糊（见下方 ::before）。栏体本身透明，页面静止时与背景融为一体；
+     页面滚动后模糊层淡入，内容从栏下经过时被模糊。 */
 }
 .appbar::before {
-  /* 与 KernelSU 的 GlassTopAppBar 渐进模糊带对齐（见 miuix-glass 的 ProgressiveTopAppBarBand）：
-     - 只在页面滚动后出现（bandProgress）：静止时栏体与背景融为一体，透明不显形；
-     - 带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），向下羽化；
-     - 模糊在栏体内保持满强度，只在 overhang 段衰减——之前从栏体 40% 处就开始衰减，
-       导致栏的上半截模糊、下半截清晰，看起来「一半透明一半半透明」。 */
-  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
+  /* 顶栏纯模糊：只有一层 backdrop-filter，没有底色渐变，也没有渐隐的遮罩。
+     - 只在页面滚动后出现（is-scrolled）：静止时透明，与背景融为一体；
+     - 带子与栏体同高（bottom: 0），模糊强度处处相同；
+     - 单层模糊，每帧只重算一次，滚动负担最小。 */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   z-index: -1; pointer-events: none;
   opacity: 0; transition: opacity .25s ease;
-  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg */
-  background: linear-gradient(to bottom,
-    color-mix(in srgb, var(--bg) 56%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 48%, transparent) 25%,
-    color-mix(in srgb, var(--bg) 34%, transparent) 50%,
-    color-mix(in srgb, var(--bg) 16%, transparent) 75%,
-    color-mix(in srgb, var(--bg) 5%, transparent) 90%,
-    transparent 100%);
   backdrop-filter: blur(32px);
   -webkit-backdrop-filter: blur(32px);
-  /* 模糊强度：栏体（前 H 像素，即 100% - 10px）满强度，overhang 段线性衰减到 0 */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
 }
 .appbar.is-scrolled::before { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
