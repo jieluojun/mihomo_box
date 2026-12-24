@@ -2412,8 +2412,11 @@ html.proxy-modal-open, html.proxy-modal-open body { overflow: hidden; }
 .proxy-menu {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70;
   display: flex; flex-direction: column; min-width: 214px; padding: 6px;
-  border-radius: 14px; background: var(--card);
-  box-shadow: var(--shadow-pop), 0 0 0 .5px var(--sep);
+  border-radius: 14px;
+  /* 纯模糊质感，与顶栏、查找面板一致：无底色、无阴影与描边，只保留 blur(32px) */
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  box-shadow: none;
 }
 .proxy-menu[hidden] { display: none; }
 .proxy-menu.is-opening { animation: proxy-menu-in .26s cubic-bezier(.2,.8,.2,1) both; }
