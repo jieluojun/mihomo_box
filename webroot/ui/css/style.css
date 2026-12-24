@@ -2832,10 +2832,10 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 
 /* ---------- 查找 / 替换面板（配置编辑页底部，贴在底栏上方，与截图一致） ---------- */
 .src-find {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 10px);
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 0;   /* 贴底：盖住底栏即可，系统手势条区域由下内边距让出 */
   z-index: 120; width: min(100% - 20px, 440px); box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 10px; padding: 12px;
-  border-radius: 26px; background: var(--nav-bg);
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 12px calc(12px + var(--sab));
+  border-radius: 26px 26px 0 0; background: var(--nav-bg);
   backdrop-filter: blur(var(--bar-blur)) saturate(1.6); -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
   box-shadow: var(--shadow-pop); border: .5px solid var(--hairline);
 }
