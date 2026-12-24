@@ -44,7 +44,6 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
-  --press-overlay: rgba(0, 0, 0, .10);     /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -101,7 +100,6 @@ html[data-theme="dark"] {
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
-  --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -155,34 +153,16 @@ body {
   /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
      页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
 }
-/* 顶栏的渐进模糊带（仿 KernelSU 的 GlassTopAppBar / ProgressiveBlur.Top，见 miuix-blur）。
-   KernelSU 的模糊半径沿带子逐点变化：radius = 32dp × (1 − t^0.6)，t 从栏顶 0 到带底 1，
-   带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），即 .appbar-band 的 bottom:-10px。
-   CSS 的 backdrop-filter 半径不能逐点变化，所以用 4 层叠加：第 j 层覆盖 [0, e_j]，
-   半径 s_j 满足 Σ_{k≥j} s_k² = 该区间目标方差（模糊半径按方差相加）。
-   层数是性能与精度的折中：每一层都是一次 backdrop 模糊，每帧滚动都要重算。
-   10 层时精度最高，但滚动掉帧，故收敛到 4 层（最大偏差约 0.18，单层遮罩约 0.47）。
-   - 只在页面滚动后出现（.is-scrolled），静止时透明；
-   - 底色遮罩 ::after 不参与模糊衰减，与 KernelSU 一样画在模糊之后。 */
-.appbar-band {
-  position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
-  z-index: -1; pointer-events: none;
-}
-.appbar-band > i {
-  position: absolute; left: 0; right: 0; top: 0; height: calc(var(--e) * 100%);
-  opacity: 0; transition: opacity .25s ease;
-  backdrop-filter: blur(var(--s)); -webkit-backdrop-filter: blur(var(--s));
-}
-.appbar-band > i:nth-child(1) { --e: 0.45; --s: 21.82px; }
-.appbar-band > i:nth-child(2) { --e: 0.60; --s: 7.83px; }
-.appbar-band > i:nth-child(3) { --e: 0.75; --s: 5.97px; }
-.appbar-band > i:nth-child(4) { --e: 1.00; --s: 3.59px; }
-.appbar.is-scrolled .appbar-band > i { opacity: 1; }
-.appbar::after {
+.appbar::before {
+  /* 与 KernelSU 的 GlassTopAppBar 渐进模糊带对齐（见 miuix-glass 的 ProgressiveTopAppBarBand）：
+     - 只在页面滚动后出现（bandProgress）：静止时栏体与背景融为一体，透明不显形；
+     - 带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），向下羽化；
+     - 模糊在栏体内保持满强度，只在 overhang 段衰减——之前从栏体 40% 处就开始衰减，
+       导致栏的上半截模糊、下半截清晰，看起来「一半透明一半半透明」。 */
   content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
   z-index: -1; pointer-events: none;
   opacity: 0; transition: opacity .25s ease;
-  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg，不随模糊衰减 */
+  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg */
   background: linear-gradient(to bottom,
     color-mix(in srgb, var(--bg) 56%, transparent) 0%,
     color-mix(in srgb, var(--bg) 48%, transparent) 25%,
@@ -190,8 +170,13 @@ body {
     color-mix(in srgb, var(--bg) 16%, transparent) 75%,
     color-mix(in srgb, var(--bg) 5%, transparent) 90%,
     transparent 100%);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  /* 模糊强度：栏体（前 H 像素，即 100% - 10px）满强度，overhang 段线性衰减到 0 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
 }
-.appbar.is-scrolled::after { opacity: 1; }
+.appbar.is-scrolled::before { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
 .appbar h1 {
@@ -216,20 +201,6 @@ body {
   transition: transform .3s var(--spring), background .2s;
 }
 .icon-btn:active, .back-btn:active { transform: scale(.86); }
-/* 顶栏圆钮的玻璃材质（与 KernelSU 的 GlassTopAppBar 按钮一致）：
-   - 底色同底栏的 puredThinGlass 近似（--glass-bar），20dp 模糊，不再是实心白卡；
-   - 边缘描边由 renderAppbarStrokes 画的 SmallLight / SmallDark canvas 提供；
-   - 阴影取 GlassShadows.Regular：黑色 0.05、纵向偏移 2、扩散 64；
-   - 按住时叠 KernelSU 的 buttonPressedOverlay（浅色黑 10%、深色白 14%）。 */
-.appbar .icon-btn, .appbar .back-btn {
-  position: relative;
-  background: var(--glass-bar);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 2px 64px rgba(0, 0, 0, .05);
-}
-.appbar .icon-btn:active, .appbar .back-btn:active {
-  background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
-}
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
    由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
@@ -313,8 +284,8 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   will-change: transform;
 }
 /* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
-/* 玻璃描边画布（底栏 / 顶栏圆钮共用）：由 paintGlassStroke 写入像素，只负责边缘，不接收指针 */
-canvas.glass-stroke {
+/* 描边画布：由 renderTabbarStroke 写入像素，只负责边缘，不接收指针 */
+.tabbar > canvas.bar-stroke {
   position: absolute; left: 0; top: 0; z-index: 0;
   pointer-events: none;
 }
@@ -1835,13 +1806,6 @@ input, textarea, select { max-width: 100%; }
   box-shadow: inset 0 0 0 1px rgba(255, 170, 0, .9);
 }
 .src-mirror mark.src-hit.cur { background: rgba(52, 130, 255, .30); box-shadow: inset 0 0 0 1.5px rgba(52, 130, 255, .95); }
-/* 自动换行测量块：与文本区同宽同字体同内边距，移出可见区，只用来量每个逻辑行的视觉高度 */
-.src-wrap-measure {
-  position: absolute; left: -99999px; top: 0; visibility: hidden; pointer-events: none;
-  box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere;
-}
-/* 自动换行按钮开启态：与查找面板的选项开关一致，圆形整体强调色 */
-.src-tools .src-wrap-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .src-zoom-badge {
   position: absolute; top: 8px; right: 10px; z-index: 2;
   padding: 4px 9px; border-radius: 999px;
@@ -2606,7 +2570,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .appbar-band, .appbar::after { display: none; }
+  .appbar::before { display: none; }
 
   /* ---- 底部浮动的保存条与回到顶部按钮 ----
      手机上两者都要给浮标底栏让位（保存条 bottom 86、回到顶部再往上）；桌面端没有浮标，

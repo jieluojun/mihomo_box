@@ -4136,8 +4136,6 @@ function ensureSrcEditor() {
   // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
   const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
   const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, mirror, area);
-  // 自动换行（工具行按钮切换，状态持久化）：开启后文本区与镜像层都按换行排版，行号列改为逐行高度
-  let wrapOn = false;
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4148,59 +4146,12 @@ function ensureSrcEditor() {
   // 旧实现在每次 scroll 事件里都全量 split('\n')——大文件高频滚动时正是编辑器卡顿的直接原因
   const syncGutter = (force) => {
     if (force) {
-      if (wrapOn) scheduleWrapGutter();   // 换行模式：行号按每行实际占用的视觉高度排（见 buildWrapGutter）
-      else {
-        const n = area.value.split('\n').length;
-        if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
-      }
+      const n = area.value.split('\n').length;
+      if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
       syncMirrorPad();   // 镜像层内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
   };
-  // ---------- 自动换行：行号与换行后的视觉行对齐 ----------
-  // 不换行时一行 = 一个行号，行号列是一整块文本。换行后一个逻辑行可能占好几行视觉行，
-  // 行号必须按「每个逻辑行的实际高度」排：用一块与文本区同宽、同字体、同内边距的隐藏测量块，
-  // 逐行量出高度（用 getBoundingClientRect 保留小数，避免字号为小数时逐行取整后累积漂移），
-  // 再为每个逻辑行生成一格行号，格高 = 该行的视觉高度。只在换行模式下、且内容/宽度/字号变化时重算，
-  // 合并到下一帧一次完成，不影响不换行时的路径。
-  const wrapMeasure = h('div', { class: 'src-wrap-measure wrap', 'aria-hidden': 'true' });
-  editorBox.appendChild(wrapMeasure);
-  let wrapRaf = 0;
-  const scheduleWrapGutter = () => {
-    if (wrapRaf) return;
-    wrapRaf = requestAnimationFrame(() => { wrapRaf = 0; buildWrapGutter(); });
-  };
-  function buildWrapGutter() {
-    if (!wrapOn) return;
-    const lines = area.value.split('\n');
-    const cs = getComputedStyle(area);
-    wrapMeasure.style.cssText = [
-      'width:' + area.clientWidth + 'px',
-      'font-family:' + cs.fontFamily, 'font-size:' + cs.fontSize, 'font-weight:' + cs.fontWeight,
-      'line-height:' + cs.lineHeight, 'letter-spacing:' + cs.letterSpacing, 'tab-size:' + cs.tabSize,
-      'padding:' + cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft,
-    ].join(';');
-    wrapMeasure.replaceChildren(...lines.map(t => h('div', { text: t || ' ' })));   // 空行放一个空格，保证占一行高
-    const kids = wrapMeasure.children;
-    const heights = new Array(lines.length);
-    for (let i = 0; i < lines.length; i++) heights[i] = kids[i].getBoundingClientRect().height;   // 先集中读，再写
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < lines.length; i++) {
-      const cell = document.createElement('div');
-      cell.style.height = heights[i] + 'px';
-      cell.textContent = String(i + 1);
-      frag.appendChild(cell);
-    }
-    gutter.replaceChildren(frag);
-    wrapMeasure.replaceChildren();
-    gutter.scrollTop = area.scrollTop;
-  }
-  // 宽度变化（旋转、弹层尺寸变化）会改变换行，只在宽度真的变了时重算，高度变化不触发
-  let wrapLastW = -1;
-  if (window.ResizeObserver) new ResizeObserver(() => {
-    if (!wrapOn || area.clientWidth === wrapLastW) return;
-    wrapLastW = area.clientWidth; scheduleWrapGutter();
-  }).observe(area);
   // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
   function syncMirrorPad() {
     const cs = getComputedStyle(area);
@@ -4256,7 +4207,6 @@ function ensureSrcEditor() {
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
     mirror.style.fontSize = px;   // 查找高亮层同字号
     syncMirrorPad();
-    if (wrapOn) scheduleWrapGutter();   // 字号变了，换行位置随之变化
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {
@@ -4493,28 +4443,8 @@ function ensureSrcEditor() {
     html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     onclick: () => openFieldSearch(),
   });
-  // 自动换行：搜索按钮右侧。图标为「文字折行」（横线 + 折返箭头）；开启时整个圆形按钮变为强调色
-  const wrapBtn = h('button', {
-    class: 'btn sm circle src-wrap-btn', title: '自动换行', 'aria-label': '自动换行', 'aria-pressed': 'false',
-    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h13a3 3 0 0 1 0 6h-4"/><path d="M13 15l-2 3 2 3"/><path d="M3 18h6"/></svg>',
-    onclick: () => setWrap(!wrapOn),
-  });
-  function setWrap(on, persist = true) {
-    wrapOn = !!on;
-    area.classList.toggle('wrap', wrapOn);
-    mirror.classList.toggle('wrap', wrapOn);
-    area.setAttribute('wrap', wrapOn ? 'soft' : 'off');
-    wrapBtn.setAttribute('aria-pressed', String(wrapOn));
-    wrapBtn.title = wrapOn ? '关闭自动换行' : '自动换行';
-    if (wrapOn) { area.scrollLeft = 0; mirror.scrollLeft = 0; }   // 换行后不再有横向滚动
-    syncGutter.n = -1;   // 行号列从另一种模式重新生成
-    syncGutter(true);
-    if (persist) { try { localStorage.setItem('mihomo-src-wrap', wrapOn ? '1' : '0'); } catch (_) {} }
-  }
   const tools = h('div', { class: 'src-tools' },
-    validBadge, undoBtn, searchBtn, wrapBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
-  // 启动时恢复上次的换行状态（只读记忆，不再写回）
-  try { if (localStorage.getItem('mihomo-src-wrap') === '1') setWrap(true, false); } catch (_) {}
+    validBadge, undoBtn, searchBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -6935,28 +6865,19 @@ async function boot() {
   }
 }
 
-// ---------- 玻璃描边：按 KernelSU 的 miuix GlassEdgeStrokes 逐像素复刻 ----------
-// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 贴边描边 + 1.2dp 内侧法线高光，两路光。
-// 这里用同一套公式在 CPU 上算出一张透明度画布，叠在元素内侧（白色，按 alpha 叠加）。
-//   tab：底栏（GlassNavigationBarDefaults.stroke → MiddleLight / MiddleDark）
-//   btn：顶栏圆钮（GlassTopAppBarDefaults.buttonStroke → SmallLight / SmallDark）
-// 光向 = normalize(x-0.5, y-0.7, z)，强度 = 光的颜色 alpha；参数逐项取自 miuix-material 的 EdgeStroke.kt。
-const GLASS_STROKES = {
-  tab: {
-    light: { colorA: 0.1,  pa: 0.5, p: [0.2, 0.5, 0], sa: 0.3,  s: [0.7, 0.8, 0] },
-    dark:  { colorA: 0.1,  pa: 0.4, p: [0.2, 0.5, 0], sa: 0.2,  s: [0.7, 0.8, 0] },
-  },
-  btn: {
-    light: { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.35, s: [0.5, 0.95, -0.5] },
-    dark:  { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.25, s: [0.5, 0.95, -0.36] },
-  },
+// ---------- 底栏描边：按 KernelSU 的 GlassNavigationBar（miuix glass）描边算法逐像素绘制 ----------
+// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 的贴边实线 + 1.2dp 的内侧法线高光。
+// 玻璃底栏的 EdgePeak 是 Vertical：公式为 dot(n, L) * (-n.y)，上下两段弧都会被两路光照亮，
+// 左右两侧的法线几乎不与光向相交，所以几乎不亮，左右对称。这里用同一套公式在 CPU 上算出一张透明度画布，
+// 叠在底栏内侧（白色，按 alpha 叠加）。
+// 参数取自 GlassEdgeStrokes.MiddleLight / MiddleDark；光向 = normalize(x-0.5, y-0.7, z)，强度 = 颜色 alpha。
+const BAR_STROKE_PARAMS = {
+  light: { a1: 0.5, a2: 0.3 },   // MiddleLight：主光 / 副光
+  dark: { a1: 0.4, a2: 0.2 },    // MiddleDark
 };
-const GLASS_WIDTH = 0.8, GLASS_BEVEL = 1.2;
-function glassLightDir(l) {
-  const x = l[0] - 0.5, y = l[1] - 0.7, z = l[2];
-  const len = Math.hypot(x, y, z) || 1;
-  return [x / len, y / len, z / len];
-}
+const BAR_STROKE_WIDTH = 0.8, BAR_STROKE_BEVEL = 1.2, BAR_STROKE_COLOR_A = 0.1;
+const BAR_LIGHT1 = (() => { const x = 0.2 - 0.5, y = 0.5 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+const BAR_LIGHT2 = (() => { const x = 0.7 - 0.5, y = 0.8 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
 function barSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
 // 圆角矩形符号距离（负数在内）：与 AGSL 的 roundedBoxSdf 一致
 function barSdf(cx, cy, hx, hy, r) {
@@ -6977,24 +6898,31 @@ function barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
   const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
   rx += ux * (bevel - inner); ry += uy * (bevel - inner);
   if (fx < rx || fy < ry) return [0, 0, -1];
-  const nx = fx - rx, ny = fy - ry;
-  const nl = Math.hypot(nx, ny, pz) || 1;
-  return [nx / nl * Math.sign(ox), ny / nl * Math.sign(oy), pz / nl];
+  let nx = fx - rx, ny = fy - ry, nz = pz;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx = nx / nl * Math.sign(ox); ny = ny / nl * Math.sign(oy); nz = nz / nl;
+  return [nx, ny, nz];
 }
-// 把描边画进 el 的一个 canvas 子元素。kind 决定参数组；只在尺寸 / dpr / 主题变化时重画。
-function paintGlassStroke(el, kind) {
-  const w = el.clientWidth, h = el.clientHeight;
+function renderTabbarStroke() {
+  const bar = document.getElementById('tabbar');
+  if (!bar) return;
+  // 宽屏（>=1024px）底栏变成贴边的竖向侧栏，不是胶囊，不画这层描边
+  const old = bar.querySelector(':scope > canvas.bar-stroke');
+  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+    if (old) old.remove();
+    return;
+  }
+  const w = bar.clientWidth, h = bar.clientHeight;
   if (!w || !h) return;
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  const sp = GLASS_STROKES[kind][dark ? 'dark' : 'light'];
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const key = [w, h, dpr, dark].join('|');
-  let cv = el.querySelector(':scope > canvas.glass-stroke');
+  let cv = bar.querySelector(':scope > canvas.bar-stroke');
   if (!cv) {
     cv = document.createElement('canvas');
-    cv.className = 'glass-stroke';
+    cv.className = 'bar-stroke';
     cv.setAttribute('aria-hidden', 'true');
-    el.prepend(cv);
+    bar.prepend(cv);
   }
   if (cv._key === key) return;
   cv._key = key;
@@ -7007,10 +6935,11 @@ function paintGlassStroke(el, kind) {
   const data = img.data;
   const hx = w / 2, hy = h / 2;
   const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
-  const radius = Math.min(hx, hy);                 // 胶囊 / 圆：圆角取短边的一半
-  const band = Math.max(GLASS_WIDTH + 0.5, 0.75);   // 原生 in_strokeBand.x = width + 0.5（不小于 0.75）
-  const inner = Math.max(GLASS_BEVEL + 0.5, 0.5);   // 原生 in_strokeBand.y = bevel + 0.5
-  const L1 = glassLightDir(sp.p), L2 = glassLightDir(sp.s);
+  const radius = Math.min(0.5 * Math.min(w, h), Math.min(hx, hy));   // 圆角 50% 取短边
+  const band = Math.max(BAR_STROKE_WIDTH + 0.5, 0.75);                 // 原生 width = band + 0.5
+  const inner = Math.max(BAR_STROKE_BEVEL + 0.5, 0.5);                 // 原生 inner = bevel + 0.5
+  const pm = dark ? BAR_STROKE_PARAMS.dark : BAR_STROKE_PARAMS.light;
+  const L1 = BAR_LIGHT1, L2 = BAR_LIGHT2;
   for (let py = 0; py < H; py++) {
     const cy = (py + 0.5) / dpr;
     for (let px = 0; px < W; px++) {
@@ -7020,13 +6949,13 @@ function paintGlassStroke(el, kind) {
       if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;   // 内部无边
       const sdf = barSdf(cx, cy, hx, hy, radius);
       const bandT = barSmoothstep(-band, -band + 1, sdf);
-      let v = sp.colorA * bandT * bandT;
+      let v = BAR_STROKE_COLOR_A * bandT * bandT;
       const n = barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
       const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
       const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
-      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));   // Vertical 峰值：dot(n,L) * (-n.y)
-      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));    //   与 n.y 成对，上下两段弧都被照亮
-      v += sp.pa * lit1 * lit1 + sp.sa * lit2 * lit2;
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
+      v += pm.a1 * lit1 * lit1 + pm.a2 * lit2 * lit2;
       const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
       const out = Math.min(1, Math.max(0, v * coverage));
       if (out <= 0) continue;
@@ -7036,42 +6965,12 @@ function paintGlassStroke(el, kind) {
   }
   ctx.putImageData(img, 0, 0);
 }
-// 底栏：宽屏（>=1024px）是贴边侧栏，不是胶囊，不画这层描边
-function renderTabbarStroke() {
+(function initTabbarStroke() {
   const bar = document.getElementById('tabbar');
   if (!bar) return;
-  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
-    const old = bar.querySelector(':scope > canvas.glass-stroke');
-    if (old) old.remove();
-    return;
-  }
-  paintGlassStroke(bar, 'tab');
-}
-// 顶栏圆钮（齿轮 / 主题 / 返回等）：与 KernelSU 的 GlassTopAppBar 按钮一样画描边
-let appbarBtnRaf = 0;
-function renderAppbarStrokes() {
-  if (appbarBtnRaf) return;
-  appbarBtnRaf = requestAnimationFrame(() => {
-    appbarBtnRaf = 0;
-    document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(b => paintGlassStroke(b, 'btn'));
-  });
-}
-(function initGlassStrokes() {
-  const bar = document.getElementById('tabbar');
-  if (bar) {
-    renderTabbarStroke();
-    if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
-  }
-  window.addEventListener('resize', () => { renderTabbarStroke(); renderAppbarStrokes(); });
+  renderTabbarStroke();
+  if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
+  window.addEventListener('resize', renderTabbarStroke);
   if (window.matchMedia) window.matchMedia('(min-width: 1024px)').addEventListener?.('change', renderTabbarStroke);
-  const appbar = document.getElementById('appbar');
-  if (appbar) {
-    // 页面切换会替换顶栏里的按钮：子节点变化时重画（canvas 自己的插入会被 key 缓存挡掉，不会循环）
-    new MutationObserver((muts) => {
-      if (muts.some(m => !(m.target && m.target.tagName === 'CANVAS'))) renderAppbarStrokes();
-    }).observe(appbar, { childList: true, subtree: true });
-  }
-  new MutationObserver(() => { renderTabbarStroke(); renderAppbarStrokes(); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  renderAppbarStrokes();
+  new MutationObserver(() => renderTabbarStroke()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
