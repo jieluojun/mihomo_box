@@ -3117,3 +3117,11 @@ html[data-custom-bg] .proxy-node.is-skeleton {
   background: transparent;
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
+
+/* 添加自定义背景图后：toast 通知（.toast）改为毛玻璃。原底色是写死的不透明 #1E242B，盖住了背景。
+   文字是白色，所以玻璃底用半透明深色（而非 --glass-btn：亮色下它是浅色玻璃，白字会看不清），
+   再叠 blur(var(--glass-strength))。没有背景图时保持原样。 */
+html[data-custom-bg] .toast {
+  background: rgba(30, 36, 43, .5);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
