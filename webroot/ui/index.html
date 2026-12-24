@@ -32,6 +32,31 @@
   document.getElementById('themeColor').setAttribute('content', dark ? '#0C0C0F' : '#F5F6FA');
 })();
 </script>
+<!-- 管理器内打开面板：页面先于管理器注入系统栏 insets 绘制，首帧按非沉浸式布局画完，
+     随后 WebView 内边距切换、insets 到位，整页会上跳再回落一次。这里在 insets 到位之前先隐藏
+     页面内容（背景保留），到位后再过两帧显示；1.5 秒兜底，注入迟迟不来也一定会显示。
+     只有存在 ksu 桥（管理器内）时才生效，普通浏览器不受影响。 -->
+<style>html.ksu-hold body > * { visibility: hidden; }</style>
+<script id="ksuHold">
+(() => {
+  if (!('ksu' in window)) return;
+  const root = document.documentElement;
+  root.classList.add('ksu-hold');
+  let done = false;
+  const ready = () => root.style.getPropertyValue('--safe-area-inset-bottom') !== '';
+  const reveal = () => {
+    if (done) return;
+    done = true;
+    mo.disconnect();
+    clearTimeout(timer);
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('ksu-hold')));
+  };
+  const mo = new MutationObserver(() => { if (ready()) reveal(); });
+  mo.observe(root, { attributes: true, attributeFilter: ['style'] });
+  const timer = setTimeout(reveal, 1500);
+  if (ready()) reveal();
+})();
+</script>
 <meta name="application-name" content="Mihomo Box">
 <!-- iOS 走私有 meta，不认 manifest -->
 <meta name="apple-mobile-web-app-capable" content="yes">
