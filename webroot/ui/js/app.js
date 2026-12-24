@@ -7176,11 +7176,8 @@ function readCardAlpha() {
   return Number.isFinite(v) ? Math.min(100, Math.max(CARD_ALPHA_MIN, v)) : 100;
 }
 function applyCardAlpha(v) {
-  const root = document.documentElement;
-  root.style.setProperty('--card-alpha', (v / 100).toFixed(2));
-  // 默认 100% 时不挂标记，卡片保持原样式；调低后才启用透明底色
-  if (v < 100) root.setAttribute('data-card-custom', '');
-  else root.removeAttribute('data-card-custom');
+  // 所有纯色背景（卡片、弹窗、底栏等）都乘这个透明度；100% 时与原样式一致
+  document.documentElement.style.setProperty('--card-alpha', (v / 100).toFixed(2));
 }
 function applyCustomBg(dataUrl) {
   const root = document.documentElement;

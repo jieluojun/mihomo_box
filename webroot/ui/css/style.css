@@ -30,9 +30,9 @@
   --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --nav-bottom: max(24px, var(--sab));
   --bg: #EEEFF3;
-  --card: #FBFAFC;
+  --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
-  --card-2: #FFFFFF;
+  --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
   --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
   --fill-3: rgba(118, 118, 128, .14);
@@ -44,7 +44,7 @@
   /* 底栏材质（仿 KernelSU 管理器 miuix 的「纯净薄玻璃」）：半透明白 + 20px 模糊，
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
-  --glass-bar: rgba(255, 255, 255, .62);
+  --glass-bar: rgb(var(--glass-bar-rgb) / calc(var(--glass-bar-a) * var(--card-alpha, 1))); --glass-bar-rgb: 255 255 255; --glass-bar-a: .62;
   /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合在页面/卡片亮度范围内的单色拟合（最大偏差约 0.005） */
   --glass-btn: rgba(252, 252, 252, .54);
   --press-overlay: rgba(0, 0, 0, .10);   /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
@@ -77,10 +77,10 @@
   --node-bg: #EDEDF3;
   --node-bg-hover: #E3E3EC;
   /* 卡片悬停底（桌面端鼠标悬停用）：比卡片的纯白深一档，又比 --fill-2 浅 */
-  --card-hover: #F7F7FB;
+  --card-hover: rgb(var(--card-hover-rgb) / var(--card-alpha, 1)); --card-hover-rgb: 247 247 251;
   /* 顶栏 / 侧栏的实色底：--nav-bg 是半透明 + backdrop-filter 的毛玻璃，这里给出
      「半透明色压在同色背景上」的近似实色，供桌面端替换（见下面的桌面端适配一节）。 */
-  --nav-solid: #F9F9FB;
+  --nav-solid: rgb(var(--nav-solid-rgb) / var(--card-alpha, 1)); --nav-solid-rgb: 249 249 251;
   --node-tag-bg: #FFFFFF;
   --bolt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M13.2 2.8 5 13h5.5l-.8 8.2L19 10.4h-5.6z'/%3E%3C/svg%3E");
   color-scheme: light;
@@ -88,9 +88,9 @@
 
 html[data-theme="dark"] {
   --bg: #0C0C0F;
-  --card: #1A1A1F;
+  --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 26 26 31;      /* --card 的 RGB 分量（深色） */
-  --card-2: #232329;
+  --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 35 35 41;
   --fill: #26262C;
   --fill-2: rgba(120, 120, 128, .3);
   /* 锚点卡内层（引用清单/行号角标）：深色模式用黑压暗而非灰提亮，避免「偏白」 */
@@ -104,7 +104,7 @@ html[data-theme="dark"] {
   /* 深色底栏材质：按 KernelSU 深色底栏实测取色（纯黑页面上约 #202020）回调——
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
-  --glass-bar: rgba(34, 34, 38, .8);
+  --glass-bar: rgb(var(--glass-bar-rgb) / calc(var(--glass-bar-a) * var(--card-alpha, 1))); --glass-bar-rgb: 34 34 38; --glass-bar-a: .8;
   /* 顶栏圆钮底色：深色单色拟合（暗色页面上偏差约 0.03） */
   --glass-btn: rgba(24, 24, 24, .52);
   --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
@@ -117,8 +117,8 @@ html[data-theme="dark"] {
   --accent-soft: rgba(10, 124, 255, .22);
   --node-bg: #26262C;
   --node-bg-hover: #303038;
-  --card-hover: #21212A;
-  --nav-solid: #111114;
+  --card-hover: rgb(var(--card-hover-rgb) / var(--card-alpha, 1)); --card-hover-rgb: 33 33 42;
+  --nav-solid: rgb(var(--nav-solid-rgb) / var(--card-alpha, 1)); --nav-solid-rgb: 17 17 20;
   --node-tag-bg: #16161A;
   --shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 5px 16px -7px rgba(0, 0, 0, .6);
   --shadow-hero: 0 0 0 .5px rgba(255, 255, 255, .075),
@@ -2922,15 +2922,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .src-find .src-find-count.bad { color: #FF5A5F; }
 
 /* ---------- 外观设置（长按顶栏主题按钮）：卡片透明度 + 自定义背景 ----------
-   卡片透明度：只在用户把它调低时（html[data-card-custom]）才改卡片底色，默认 100% 时完全不改变原样式。 */
-html[data-card-custom] .card,
-html[data-card-custom] .cg > .c,
-html[data-card-custom] .proxy-group-card.card,
-html[data-card-custom] .proxy-provider-card,
-html[data-card-custom] .proxy-controls,
-html[data-card-custom] #proxies-overview {
-  background-color: rgb(var(--card-rgb) / var(--card-alpha, 1));
-}
+   卡片透明度见下方 --card-alpha 的说明；默认 100% 时完全不改变原样式。 */
+/* 卡片透明度 --card-alpha 由 --card / --card-2 / --card-hover / --nav-solid / --glass-bar 统一乘上，
+   所以卡片、弹窗、底栏等所有纯色背景同时生效；100% 时与原样式一致。 */
 /* 自定义背景：固定在视口底下，内容与顶栏的模糊都叠在它上面 */
 #customBg {
   position: fixed; inset: 0; z-index: -1; pointer-events: none;
