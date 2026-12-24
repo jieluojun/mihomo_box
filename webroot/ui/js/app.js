@@ -4124,6 +4124,9 @@ async function runSrcDiagnostics() {
 function ensureSrcEditor() {
   if (srcEditor) return srcEditor;
   const gutter = h('div', { class: 'code-gutter', text: '1' });
+  // 列号标尺：顶部一行，与行号列（左侧）对齐；左上角空白块与行号列同宽（网格列宽由行号列撑开）
+  const colCorner = h('div', { class: 'code-corner', 'aria-hidden': 'true' });
+  const colRuler = h('div', { class: 'code-colruler', 'aria-hidden': 'true' });
   const area = h('textarea', { id: 'configSource', rows: 24, class: 'code-area', 'data-no-autogrow': '1', spellcheck: false,
     wrap: 'off', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off',
     style: 'flex:1 1 auto;width:auto;min-width:0;user-select:text' });
@@ -4132,7 +4135,7 @@ function ensureSrcEditor() {
   // 之前写成 `aspect-ratio:1/1; max-height:min(56vh,520px)`，一旦输入法弹出把布局视口压矮，
   // 上限（56vh）小于宽度，aspect-ratio 会把**宽度也一起收**（转移尺寸），编辑器变成一个小方块
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
-  const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, area);
+  const editorBox = h('div', { class: 'code-wrap src-editor' }, colCorner, colRuler, gutter, area);
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4143,11 +4146,40 @@ function ensureSrcEditor() {
   // 旧实现在每次 scroll 事件里都全量 split('\n')——大文件高频滚动时正是编辑器卡顿的直接原因
   const syncGutter = (force) => {
     if (force) {
-      const n = area.value.split('\n').length;
+      const lines = area.value.split('\n');
+      const n = lines.length;
       if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      // 标尺宽度跟最长一行走：只在最长行变化时重建文本（每次输入都要算，但只是一次遍历）
+      let cols = 0;
+      for (let i = 0; i < n; i++) if (lines[i].length > cols) cols = lines[i].length;
+      if (syncGutter.cols !== cols) { syncGutter.cols = cols; colRuler.textContent = buildColRuler(cols); }
+      syncColRulerPad();   // 内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
+    colRuler.scrollLeft = area.scrollLeft;   // 标尺随文本区横向滚动
   };
+  // 标尺文本：第 c 列（从 1 开始）对应字符下标 c-1；每 10 列在该列下方写上列号（数字右端对齐到该列）。
+  function buildColRuler(cols) {
+    const n = Math.max(cols, 1);
+    const chars = new Array(n).fill(' ');
+    chars[0] = '1';
+    for (let c = 10; c <= n; c += 10) {
+      const str = String(c);
+      for (let k = 0; k < str.length; k++) {
+        const idx = c - str.length + k;
+        if (idx >= 0 && idx < n) chars[idx] = str[k];
+      }
+    }
+    return chars.join('');
+  }
+  // 标尺左右内边距与文本区一致（含边框），文字才能与列对齐
+  function syncColRulerPad() {
+    const cs = getComputedStyle(area);
+    const padL = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
+    const padR = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    colRuler.style.paddingLeft = padL + 'px';
+    colRuler.style.paddingRight = padR + 'px';
+  }
   // 可见时的滚动位置：弹层一隐藏，文本域的 scrollTop 会被浏览器钳成 0（display:none 后
   // 既读不回原值，也常在钳位时补发一个 scroll 事件），所以只在「确实还渲染着」的时候记一份，
   // 重挂后放回去 —— 关掉再打开仍停在刚才看的那一行。
@@ -4165,6 +4197,7 @@ function ensureSrcEditor() {
   area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
     gutter.scrollTop = area.scrollTop;
+    colRuler.scrollLeft = area.scrollLeft;   // 列号标尺随横向滚动
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
   area.value = state.raw || '';
@@ -4194,6 +4227,8 @@ function ensureSrcEditor() {
     const px = srcFontPx + 'px';
     area.style.fontSize = px;
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
+    colRuler.style.fontSize = px; // 列号标尺同字号：列宽才与文本逐列对齐
+    syncColRulerPad();
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {

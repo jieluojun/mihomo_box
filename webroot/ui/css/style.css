@@ -1797,6 +1797,23 @@ input, textarea, select { max-width: 100%; }
    页面级 pinch-zoom 必须靠这条显式收掉。position:relative 供右上角字号徽标定位，
    徽标 pointer-events:none，不挡编辑与选区。 */
 .code-wrap.src-editor { position: relative; touch-action: pan-x pan-y; }
+/* 列号标尺：编辑框分成两行两列 —— 顶行 [左上角空白 | 列号标尺]，下行 [行号列 | 文本区]。
+   左上角与行号列同在第一列，列宽由行号列撑开，所以两列天然对齐。 */
+.code-wrap.src-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.code-wrap.src-editor > .code-area { align-self: stretch; }
+.code-corner {
+  background: var(--fill-2); border-right: 1px solid var(--fill); border-bottom: 1px solid var(--fill);
+  border-radius: var(--radius-xs) 0 0 0;
+}
+.code-colruler {
+  overflow: hidden; white-space: pre; tab-size: 2;
+  user-select: none; -webkit-user-select: none; pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px; line-height: 1.6;
+  padding-top: 4px; padding-bottom: 4px;
+  color: var(--text-3); background: var(--fill-2); border-bottom: 1px solid var(--fill);
+  border-radius: 0 var(--radius-xs) 0 0;
+}
 .src-zoom-badge {
   position: absolute; top: 8px; right: 10px; z-index: 2;
   padding: 4px 9px; border-radius: 999px;
