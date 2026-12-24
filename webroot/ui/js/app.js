@@ -6615,7 +6615,12 @@ async function boot() {
   startStatusLoop();
   startResourceLoop();   // CPU / 内存徽标每 2 秒刷新（见 startResourceLoop 注释）
   navPending = false;
-  if (current === 'page-dashboard') rerenderCurrent();
+  // 首屏 boot-data 已经画过主页时，这里不再无条件整卡重绘：内容代数（uiRev）没变说明
+  // 落地的内容就是当前数据。否则第二次整卡重建会把正在转的主页大按钮（液体波）重新
+  // 创建，动画从 0 度重来，并造成一次卡顿——进面板时「转一会儿重置、再卡一下」的来源。
+  if (current === 'page-dashboard') {
+    if (!pageIsFresh('page-dashboard')) rerenderCurrent();
+  }
   else rerenderCurrentDeferred();
 
   // 主页渲染完成后，后台在空闲时预热构建内核页、工具页与代理页，
