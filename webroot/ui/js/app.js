@@ -2453,7 +2453,16 @@ async function quickResPaint(el, opts = {}) {
 let lastScrollTs = 0;
 let lastNavTs = 0;   // 最近一次切页时刻：来回点导航栏时，0.5~1.5s 的间隙比 navPending 宽，轮询专挑缝里钻——
                      // 桥回调落地的那一帧就是「每隔几秒突然顿一下」。用突发冷却把缝也封上。
-document.addEventListener('scroll', () => { lastScrollTs = Date.now(); updateToTop(); }, { capture: true, passive: true });
+document.addEventListener('scroll', () => { lastScrollTs = Date.now(); updateToTop(); updateAppbarBand(); }, { capture: true, passive: true });
+
+// 顶栏材质带（仿 KernelSU 的 progressive band）：静止时栏体透明，页面滚动后才淡入模糊带。
+// 与 KernelSU 一致——带子随滚动出现，展开（未滚动）时为 0。挂在上面同一个滚动监听里，不新增处理器。
+const appbarEl = document.getElementById('appbar');
+function updateAppbarBand() {
+  if (!appbarEl) return;
+  const on = (window.scrollY || window.pageYOffset || 0) > 0;
+  if (appbarEl._on !== on) { appbarEl._on = on; appbarEl.classList.toggle('is-scrolled', on); }
+}
 
 // 回到顶部：滚过约 0.55 屏后右下角浮现；显隐复用上面既有滚动监听顺带刷新，
 // 不新增逐事件处理器（resize 罕见、单独挂一个）。点击平滑回顶，程序滚动同样

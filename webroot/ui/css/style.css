@@ -137,15 +137,19 @@ body {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
   padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
-  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带）：栏体本身透明，页面静止时与背景融为一体；
-     内容滚到栏下时才被模糊 + 底色遮罩压住。模糊与遮罩都从上到下渐弱、底缘羽化到透明，
-     所以栏的下边没有硬线，内容像是从栏里慢慢「淡出」进入视野。
-     带子只覆盖栏体自身（bottom:0），不向下延伸——否则静止时会把卡片顶部也罩住。 */
+  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
+     页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
 }
 .appbar::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  /* 与 KernelSU 的 GlassTopAppBar 渐进模糊带对齐（见 miuix-glass 的 ProgressiveTopAppBarBand）：
+     - 只在页面滚动后出现（bandProgress）：静止时栏体与背景融为一体，透明不显形；
+     - 带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），向下羽化；
+     - 模糊在栏体内保持满强度，只在 overhang 段衰减——之前从栏体 40% 处就开始衰减，
+       导致栏的上半截模糊、下半截清晰，看起来「一半透明一半半透明」。 */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
   z-index: -1; pointer-events: none;
-  /* 底色遮罩：与 miuix 的 scrim 同形（顶部约 56% → 底部 0），取页面底色 --bg */
+  opacity: 0; transition: opacity .25s ease;
+  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg */
   background: linear-gradient(to bottom,
     color-mix(in srgb, var(--bg) 56%, transparent) 0%,
     color-mix(in srgb, var(--bg) 48%, transparent) 25%,
@@ -153,12 +157,13 @@ body {
     color-mix(in srgb, var(--bg) 16%, transparent) 75%,
     color-mix(in srgb, var(--bg) 5%, transparent) 90%,
     transparent 100%);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  /* 模糊强度从顶到底渐弱：前 40% 满强度，之后线性衰减到 0 */
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  /* 模糊强度：栏体（前 H 像素，即 100% - 10px）满强度，overhang 段线性衰减到 0 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
 }
+.appbar.is-scrolled::before { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
 .appbar h1 {
