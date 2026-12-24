@@ -7165,9 +7165,12 @@ function renderAppbarBtnStrokes() {
 // 长按主题按钮（约 480ms）弹出居中的纯模糊弹窗，与代理页「显示选项」菜单同一质感。
 // 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
 //   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
-//   ui.glassBlur —— 毛玻璃强度 0–40 的整数（px），默认 40。
-const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur' };
+//   ui.glassBlur —— 毛玻璃强度 0–40 的整数（px），默认 40；
+//   ui.glass —— 毛玻璃开关 '1'/'0'，默认关（只对自定义背景生效）；
+//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100（毛玻璃关闭时，除顶栏外的原毛玻璃表面）。
+const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur', glassOn: 'ui.glass', other: 'ui.otherAlpha' };
 const CARD_ALPHA_MIN = 30;
+const OTHER_ALPHA_MIN = 30;
 const GLASS_BLUR_MAX = 40;
 const GLASS_BLUR_DEFAULT = 40;
 const customBgEl = h('div', { id: 'customBg', 'aria-hidden': 'true' });
@@ -7181,6 +7184,25 @@ function readCardAlpha() {
 function applyCardAlpha(v) {
   // 所有纯色背景（卡片、弹窗、底栏等）都乘这个透明度；100% 时与原样式一致
   document.documentElement.style.setProperty('--card-alpha', (v / 100).toFixed(2));
+}
+function readGlassOn() {
+  let v = '0';
+  try { v = localStorage.getItem(UI_KEYS.glassOn) || '0'; } catch (_) {}
+  return v === '1';
+}
+function applyGlassOn(on) {
+  // 毛玻璃开关：开启时自定义背景下的表面保持模糊；关闭（默认）时改用「原纯色 × 其它透明度」
+  const root = document.documentElement;
+  if (on) root.setAttribute('data-glass', 'on'); else root.removeAttribute('data-glass');
+}
+function readOtherAlpha() {
+  let v = 100;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.other), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(100, Math.max(OTHER_ALPHA_MIN, v)) : 100;
+}
+function applyOtherAlpha(v) {
+  // 只作用于毛玻璃关闭时、除顶栏外原本是毛玻璃的表面；与卡片透明度分开
+  document.documentElement.style.setProperty('--other-alpha', (v / 100).toFixed(2));
 }
 function readGlassBlur() {
   let v = GLASS_BLUR_DEFAULT;
@@ -7207,6 +7229,8 @@ function applyCustomBg(dataUrl) {
   applyCustomBg(bg);
   applyCardAlpha(readCardAlpha());
   applyGlassBlur(readGlassBlur());
+  applyGlassOn(readGlassOn());
+  applyOtherAlpha(readOtherAlpha());
 })();
 
 // 把用户选的图压成最长边 1280px 的 JPEG，控制 localStorage 占用；透明区域先铺白底
@@ -7277,6 +7301,25 @@ function buildThemePop() {
     try { localStorage.setItem(UI_KEYS.alpha, String(v)); } catch (_) {}
   });
 
+  const otherVal = h('span', { class: 'theme-pop-val' });
+  const otherRange = h('input', { type: 'range', min: String(OTHER_ALPHA_MIN), max: '100', step: '5', 'aria-label': '其它透明度' });
+  otherRange.addEventListener('input', () => {
+    const v = parseInt(otherRange.value, 10);
+    otherVal.textContent = v + '%';
+    applyOtherAlpha(v);
+  });
+  otherRange.addEventListener('change', () => {
+    const v = parseInt(otherRange.value, 10);
+    try { localStorage.setItem(UI_KEYS.other, String(v)); } catch (_) {}
+  });
+
+  const glassCb = h('input', { type: 'checkbox', 'aria-label': '毛玻璃' });
+  glassCb.addEventListener('change', () => {
+    const on = glassCb.checked;
+    applyGlassOn(on);
+    try { localStorage.setItem(UI_KEYS.glassOn, on ? '1' : '0'); } catch (_) {}
+  });
+
   const glassRange = h('input', { type: 'range', min: '0', max: String(GLASS_BLUR_MAX), step: '1', 'aria-label': '毛玻璃强度' });
   glassRange.addEventListener('input', () => {
     const v = parseInt(glassRange.value, 10);
@@ -7300,14 +7343,23 @@ function buildThemePop() {
       h('div', { class: 'theme-pop-hint', text: '图片只保存在本机，仅用于界面背景。' }),
       fileInput),
     h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃' }),
+        h('label', { class: 'switch' }, glassCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))),
+      h('div', { class: 'theme-pop-hint', text: '仅在设置自定义背景后生效。关闭时，除顶栏外的表面用原纯色并乘「其它透明度」。' })),
+    h('div', { class: 'theme-pop-sec' },
       h('div', { class: 'theme-pop-label' }, h('span', { text: '卡片透明度' }), alphaVal),
-      range),
+      range,
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '其它透明度' }), otherVal),
+      otherRange),
     h('div', { class: 'theme-pop-sec' },
       h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃强度' }), glassVal),
       glassRange));
   document.body.append(pop);
   pop._range = range;
   pop._alphaVal = alphaVal;
+  pop._glassCb = glassCb;
+  pop._otherRange = otherRange;
+  pop._otherVal = otherVal;
   pop._glassRange = glassRange;
   pop._glassVal = glassVal;
   return pop;
@@ -7318,6 +7370,10 @@ function openThemePop() {
   const v = readCardAlpha();
   themePop._range.value = String(v);
   themePop._alphaVal.textContent = v + '%';
+  themePop._glassCb.checked = readGlassOn();
+  const o = readOtherAlpha();
+  themePop._otherRange.value = String(o);
+  themePop._otherVal.textContent = o + '%';
   const g = readGlassBlur();
   themePop._glassRange.value = String(g);
   themePop._glassVal.textContent = g + 'px';
