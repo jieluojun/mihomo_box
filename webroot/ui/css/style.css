@@ -1646,8 +1646,9 @@ a { color: var(--accent); text-decoration: none; }
 code.inline { font-family: ui-monospace, monospace; background: var(--fill); border-radius: 6px; padding: 1px 6px; font-size: 12px; user-select: text; }
 
 /* ---------- 保存条（Miuix 毛玻璃胶囊，与底栏同宽同风格） ---------- */
+/* 手机端：保存条与底栏同一基线，盖在底栏上（刚好叠住底栏）；桌面端见下方的媒体查询 */
 .savebar {
-  position: fixed; left: 50%; bottom: calc(var(--nav-bottom) + 82px);
+  position: fixed; left: 50%; bottom: var(--nav-bottom);
   transform: translateX(-50%); z-index: 95;
   display: flex; align-items: center; gap: 10px;
   width: min(100% - 48px, 400px);
@@ -1681,7 +1682,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 .to-top.on { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:active { transform: scale(.92); transition: none; }
 /* 保存条占同一带（bottom 86 起、胶囊含 padding 高约 64）：有它时整体上移一行让位 */
-#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 149px); }   /* 保存条高 52、底 82，顶缘 134，再上 15 */
+#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 67px); }   /* 保存条高 52、与底栏同底，顶缘 nav-bottom+52，再上 15 */
 /* 拖拽排序进行态：浮动按钮不抢触点、不挡落点 */
 body:has(.dragging) .to-top { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
