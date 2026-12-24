@@ -47,7 +47,6 @@
   /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合在页面/卡片亮度范围内的单色拟合（最大偏差约 0.005） */
   --glass-btn: rgba(252, 252, 252, .54);
   --press-overlay: rgba(0, 0, 0, .10);   /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
-  --glass-rim: rgba(255, 255, 255, .13);  /* 玻璃边缘高光（浅色）：与圆钮 SmallLight 描边的平均亮度一致 */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -107,7 +106,6 @@ html[data-theme="dark"] {
   /* 顶栏圆钮底色：深色单色拟合（暗色页面上偏差约 0.03） */
   --glass-btn: rgba(24, 24, 24, .52);
   --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
-  --glass-rim: rgba(255, 255, 255, .12);  /* 玻璃边缘高光（深色）：与圆钮 SmallDark 描边的平均亮度一致 */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -225,31 +223,6 @@ body {
 }
 .appbar .icon-btn > canvas.glass-stroke, .appbar .back-btn > canvas.glass-stroke {
   position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
-}
-
-/* 四个主页面（主页 / 代理 / 配置 / 工具）的卡片：与顶栏圆钮同一套玻璃材质。
-   底色 --glass-btn、阴影与按压遮罩同圆钮；边缘高光用内阴影近似圆钮的描边。
-   只限这四个页面，不影响设置页等其他页面。卡片不加 backdrop-filter，也不逐像素画描边，以保证列表滚动。 */
-#page-dashboard > .card,
-#page-tools > .card,
-#page-tools .cg > .c,
-#page-config .cg > .c,
-#page-proxies #proxies-overview,
-#page-proxies .proxy-group-card.card,
-#page-proxies .proxy-provider-card,
-#page-proxies .proxy-controls {
-  background: var(--glass-btn);
-  box-shadow: 0 2px 64px rgba(0, 0, 0, .05), inset 0 0 0 .8px var(--glass-rim);
-}
-#page-tools .cg > .c:hover,
-#page-config .cg > .c:hover { background: var(--glass-btn); box-shadow: 0 2px 64px rgba(0, 0, 0, .05), inset 0 0 0 .8px var(--glass-rim); }
-#page-dashboard > .card:active,
-#page-tools > .card:active,
-#page-tools .cg > .c:active,
-#page-config .cg > .c:active,
-#page-proxies .proxy-group-card.card:active,
-#page-proxies .proxy-provider-card:active {
-  background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
 }
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
