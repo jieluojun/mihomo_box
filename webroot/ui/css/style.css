@@ -3044,3 +3044,18 @@ html[data-custom-bg] .proxy-control-actions .proxy-test-all-btn:active {
 html[data-custom-bg] .proxy-view-tabs::before { background: rgba(255, 255, 255, .22); }
 html[data-custom-bg][data-theme="dark"] .proxy-view-tabs::before { background: rgba(255, 255, 255, .14); }
 html[data-custom-bg] .proxy-node:not(.selected) .proxy-latency-tag { background: var(--glass-btn); }
+
+/* 添加自定义背景图后：页面上的小块也改为模糊——统计芯片（运行时长、端口、累计流量等）、
+   模式/接管分段按钮（未选中的）、普通按钮、日志的复制/暂停/清空、下拉框、未运行的状态胶囊、说明框。
+   选中的分段按钮、主色/危险/成功/幽灵按钮、警告类说明框保留原样。大卡片（.card）仍为实色，受卡片透明度控制。 */
+html[data-custom-bg] .chip,
+html[data-custom-bg] .seg button:not(.on),
+html[data-custom-bg] .btn:not(.pri):not(.danger):not(.ok):not(.ghost),
+html[data-custom-bg] .mini-btn,
+html[data-custom-bg] .selctl,
+html[data-custom-bg] .st-pill.off,
+html[data-custom-bg] .note:not(.warn):not(.danger):not(.ok) {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
+html[data-custom-bg] .selctl:active { background: var(--ind-fill-press); }
