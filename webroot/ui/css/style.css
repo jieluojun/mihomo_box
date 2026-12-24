@@ -44,6 +44,9 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
+  /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合在页面/卡片亮度范围内的单色拟合（最大偏差约 0.005） */
+  --glass-btn: rgba(252, 252, 252, .54);
+  --press-overlay: rgba(0, 0, 0, .10);   /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -100,6 +103,9 @@ html[data-theme="dark"] {
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
+  /* 顶栏圆钮底色：深色单色拟合（暗色页面上偏差约 0.03） */
+  --glass-btn: rgba(24, 24, 24, .52);
+  --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -201,6 +207,23 @@ body {
   transition: transform .3s var(--spring), background .2s;
 }
 .icon-btn:active, .back-btn:active { transform: scale(.86); }
+/* 顶栏圆钮的玻璃质感（与 KernelSU 管理器的 GlassTopAppBar 按钮一致，只改按钮，不动顶栏）：
+   - 底色 --glass-btn：puredThinGlass 三层混合的单色拟合；不加 backdrop-filter（每个按钮再加模糊会增加滚动合成开销）；
+   - 阴影取 GlassShadows.Regular：黑色 0.05、纵向偏移 2、扩散 64；
+   - 边缘描边 SmallLight / SmallDark 由 app.js 的 paintBtnStroke 画在 canvas 上；
+   - 按住叠 buttonPressedOverlay。 */
+.appbar .icon-btn, .appbar .back-btn {
+  position: relative;
+  background: var(--glass-btn);
+  box-shadow: 0 2px 64px rgba(0, 0, 0, .05);
+}
+.appbar .icon-btn:hover, .appbar .back-btn:hover { background: var(--glass-btn); }
+.appbar .icon-btn:active, .appbar .back-btn:active {
+  background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
+}
+.appbar .icon-btn > canvas.glass-stroke, .appbar .back-btn > canvas.glass-stroke {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+}
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
    由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */

@@ -6974,3 +6974,115 @@ function renderTabbarStroke() {
   if (window.matchMedia) window.matchMedia('(min-width: 1024px)').addEventListener?.('change', renderTabbarStroke);
   new MutationObserver(() => renderTabbarStroke()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
+
+// ---------- 顶栏圆钮描边（仅圆钮）----------
+// 与 KernelSU 的 GlassTopAppBarDefaults.buttonStroke → GlassEdgeStrokes.SmallLight / SmallDark 一致。
+// 算法同 miuix 的 EdgeStrokeShader：0.8dp 贴边描边 + 1.2dp 内侧法线高光，两路光；参数取自 EdgeStroke.kt。
+// 光向 = normalize(x-0.5, y-0.7, z)；强度 = 光的颜色 alpha。底栏的描边代码不在此处改动。
+const BTN_STROKE = {
+  light: { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.35, s: [0.5, 0.95, -0.5] },
+  dark:  { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.25, s: [0.5, 0.95, -0.36] },
+};
+const BTN_WIDTH = 0.8, BTN_BEVEL = 1.2;
+function btnLightDir(l) {
+  const x = l[0] - 0.5, y = l[1] - 0.7, z = l[2];
+  const len = Math.hypot(x, y, z) || 1;
+  return [x / len, y / len, z / len];
+}
+function btnSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+function btnSdf(cx, cy, hx, hy, r) {
+  const px = Math.abs(cx - hx), py = Math.abs(cy - hy);
+  const dx = px - hx + r, dy = py - hy + r;
+  return Math.min(Math.max(dx, dy), 0) + Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) - r;
+}
+function btnRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
+  const ox = cx - fx0, oy = cy - fy0;
+  const fx = Math.abs(ox), fy = Math.abs(oy);
+  const depth = btnSmoothstep(-inner, 0, sdf);
+  const pz = -Math.sqrt(Math.max(inner * inner - depth * depth, 0));
+  const bevel = Math.max(radius, inner);
+  let rx = Math.min(hx - bevel, fx), ry = Math.min(hy - bevel, fy);
+  const tx = fx - rx, ty = fy - ry;
+  const len = Math.hypot(tx, ty);
+  const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
+  rx += ux * (bevel - inner); ry += uy * (bevel - inner);
+  if (fx < rx || fy < ry) return [0, 0, -1];
+  const nx = fx - rx, ny = fy - ry;
+  const nl = Math.hypot(nx, ny, pz) || 1;
+  return [nx / nl * Math.sign(ox), ny / nl * Math.sign(oy), pz / nl];
+}
+function paintBtnStroke(el) {
+  const w = el.clientWidth, h = el.clientHeight;
+  if (!w || !h) return;
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const sp = BTN_STROKE[dark ? 'dark' : 'light'];
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const key = [w, h, dpr, dark].join('|');
+  let cv = el.querySelector(':scope > canvas.glass-stroke');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.className = 'glass-stroke';
+    cv.setAttribute('aria-hidden', 'true');
+    el.prepend(cv);
+  }
+  if (cv._key === key) return;
+  cv._key = key;
+  const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
+  cv.width = W; cv.height = H;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const hx = w / 2, hy = h / 2;
+  const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
+  const radius = Math.min(hx, hy);                  // 圆：圆角取半径
+  const band = Math.max(BTN_WIDTH + 0.5, 0.75);
+  const inner = Math.max(BTN_BEVEL + 0.5, 0.5);
+  const L1 = btnLightDir(sp.p), L2 = btnLightDir(sp.s);
+  for (let py = 0; py < H; py++) {
+    const cy = (py + 0.5) / dpr;
+    for (let px = 0; px < W; px++) {
+      const cx = (px + 0.5) / dpr;
+      const idx = (py * W + px) * 4;
+      const ax = Math.abs(cx - hx), ay = Math.abs(cy - hy);
+      if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;
+      const sdf = btnSdf(cx, cy, hx, hy, radius);
+      const bandT = btnSmoothstep(-band, -band + 1, sdf);
+      let v = sp.colorA * bandT * bandT;
+      const n = btnRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
+      const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
+      const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
+      v += sp.pa * lit1 * lit1 + sp.sa * lit2 * lit2;
+      const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
+      const out = Math.min(1, Math.max(0, v * coverage));
+      if (out <= 0) continue;
+      data[idx] = 255; data[idx + 1] = 255; data[idx + 2] = 255;
+      data[idx + 3] = Math.round(out * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+let appbarBtnRaf = 0;
+function renderAppbarBtnStrokes() {
+  if (appbarBtnRaf) return;
+  appbarBtnRaf = requestAnimationFrame(() => {
+    appbarBtnRaf = 0;
+    document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(paintBtnStroke);
+  });
+}
+(function initAppbarBtnStrokes() {
+  renderAppbarBtnStrokes();
+  window.addEventListener('resize', renderAppbarBtnStrokes);
+  new MutationObserver(() => renderAppbarBtnStrokes())
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const appbar = document.getElementById('appbar');
+  if (appbar) {
+    // 页面切换会替换顶栏按钮：子节点变化时重画；canvas 自己的插入由尺寸缓存挡住，不会循环
+    new MutationObserver((muts) => {
+      if (muts.some(m => !(m.target && m.target.tagName === 'CANVAS'))) renderAppbarBtnStrokes();
+    }).observe(appbar, { childList: true, subtree: true });
+  }
+})();

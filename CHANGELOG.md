@@ -1,3 +1,9 @@
+## 20261225-0442 (2026-12-25 04:42)
+
+- 撤销上一轮对顶栏的改动（`4966bec` 还原 `ec6ee39`），顶栏本身不再改动。
+- 只改顶栏圆钮（齿轮 / 主题 / 返回）的质感，对齐 KernelSU 管理器的 GlassTopAppBar 按钮：底色改为 puredThinGlass 三层混合的单色拟合（浅色 `rgba(252,252,252,.54)`，深色 `rgba(24,24,24,.52)`），阴影取 GlassShadows.Regular，按住叠 buttonPressedOverlay，边缘描边按 SmallLight / SmallDark 逐像素绘制（仅圆钮，底栏描边代码未改动）。圆钮不加 `backdrop-filter`。
+- 无头验证：圆钮描边数值与 KernelSU 参数推导的结果一致（浅色上 0.067 / 0.200，左右 0.039；深色下 0.165），`test-ui-render` PASS 96。未在真机验证
+
 ## 20261225-0335 (2026-12-25 03:35)
 
 - 配置编辑内容框获得焦点时不再显示蓝色描边：全局 `textarea:focus` 的 1.5px 强调色阴影与键盘焦点环 outline 只对 `#configSource` 关闭，其它文本框的焦点样式不变。无头验证：聚焦后 box-shadow 与 outline 均为 none，`test-ui-render` PASS 96。未在真机验证
