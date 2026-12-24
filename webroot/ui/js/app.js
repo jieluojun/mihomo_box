@@ -4125,9 +4125,6 @@ async function runSrcDiagnostics() {
 function ensureSrcEditor() {
   if (srcEditor) return srcEditor;
   const gutter = h('div', { class: 'code-gutter', text: '1' });
-  // 列号标尺：顶部一行，与行号列（左侧）对齐；左上角空白块与行号列同宽（网格列宽由行号列撑开）
-  const colCorner = h('div', { class: 'code-corner', 'aria-hidden': 'true' });
-  const colRuler = h('div', { class: 'code-colruler', 'aria-hidden': 'true' });
   const area = h('textarea', { id: 'configSource', rows: 24, class: 'code-area', 'data-no-autogrow': '1', spellcheck: false,
     wrap: 'off', autocapitalize: 'off', autocomplete: 'off', autocorrect: 'off',
     style: 'flex:1 1 auto;width:auto;min-width:0;user-select:text' });
@@ -4138,7 +4135,7 @@ function ensureSrcEditor() {
   // —— 字号没变，肉眼看着就是「内容框被缩放」。所以：宽度永远满宽，高度只向下收缩。
   // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
   const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
-  const editorBox = h('div', { class: 'code-wrap src-editor' }, colCorner, colRuler, gutter, mirror, area);
+  const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, mirror, area);
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4149,40 +4146,15 @@ function ensureSrcEditor() {
   // 旧实现在每次 scroll 事件里都全量 split('\n')——大文件高频滚动时正是编辑器卡顿的直接原因
   const syncGutter = (force) => {
     if (force) {
-      const lines = area.value.split('\n');
-      const n = lines.length;
+      const n = area.value.split('\n').length;
       if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
-      // 标尺宽度跟最长一行走：只在最长行变化时重建文本（每次输入都要算，但只是一次遍历）
-      let cols = 0;
-      for (let i = 0; i < n; i++) if (lines[i].length > cols) cols = lines[i].length;
-      if (syncGutter.cols !== cols) { syncGutter.cols = cols; colRuler.textContent = buildColRuler(cols); }
-      syncColRulerPad();   // 内边距随字号/布局读取（可能在首次显示前读到的是 0）
+      syncMirrorPad();   // 镜像层内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
-    colRuler.scrollLeft = area.scrollLeft;   // 标尺随文本区横向滚动
   };
-  // 标尺文本：第 c 列（从 1 开始）对应字符下标 c-1；每 10 列在该列下方写上列号（数字右端对齐到该列）。
-  function buildColRuler(cols) {
-    const n = Math.max(cols, 1);
-    const chars = new Array(n).fill(' ');
-    chars[0] = '1';
-    for (let c = 10; c <= n; c += 10) {
-      const str = String(c);
-      for (let k = 0; k < str.length; k++) {
-        const idx = c - str.length + k;
-        if (idx >= 0 && idx < n) chars[idx] = str[k];
-      }
-    }
-    return chars.join('');
-  }
-  // 标尺左右内边距与文本区一致（含边框），文字才能与列对齐
-  function syncColRulerPad() {
+  // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
+  function syncMirrorPad() {
     const cs = getComputedStyle(area);
-    const padL = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0);
-    const padR = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0);
-    colRuler.style.paddingLeft = padL + 'px';
-    colRuler.style.paddingRight = padR + 'px';
-    // 镜像层排版必须与文本区逐像素一致：内边距整套照抄
     mirror.style.paddingTop = cs.paddingTop; mirror.style.paddingBottom = cs.paddingBottom;
     mirror.style.paddingLeft = cs.paddingLeft; mirror.style.paddingRight = cs.paddingRight;
   }
@@ -4203,7 +4175,6 @@ function ensureSrcEditor() {
   area.addEventListener('blur', () => { flushSrcEditor(); flushConfigSource(); });
   area.addEventListener('scroll', () => {
     gutter.scrollTop = area.scrollTop;
-    colRuler.scrollLeft = area.scrollLeft;   // 列号标尺随横向滚动
     mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;   // 查找高亮层跟随
     if (area.scrollTop > 0 && area.getClientRects().length) lastTop = area.scrollTop;
   });
@@ -4234,9 +4205,8 @@ function ensureSrcEditor() {
     const px = srcFontPx + 'px';
     area.style.fontSize = px;
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
-    colRuler.style.fontSize = px; // 列号标尺同字号：列宽才与文本逐列对齐
     mirror.style.fontSize = px;   // 查找高亮层同字号
-    syncColRulerPad();
+    syncMirrorPad();
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {
