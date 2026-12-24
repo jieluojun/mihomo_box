@@ -41,6 +41,35 @@
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 
+<!-- 管理器内：在阻塞样式表之前运行，给 <html> 加 ksu 类。 -->
+<style>
+  /* 管理器内：安全区（KernelSU 注入的 --safe-area-inset-*）到位前不显示内容，
+     否则首屏按零安全区布局，注入后整页移动一次。普通浏览器没有 ksu 类，不受影响。 */
+  html.ksu:not(.insets-ready) body > * { visibility: hidden; }
+</style>
+<script>
+(function () {
+  if (!('ksu' in window)) return;
+  var root = document.documentElement;
+  root.classList.add('ksu');
+  var done = false, mo = null, timer = 0;
+  var ready = function () { return root.style.getPropertyValue('--safe-area-inset-bottom') !== ''; };
+  var finish = function () {
+    if (done) return;
+    done = true;
+    if (mo) mo.disconnect();
+    clearTimeout(timer);
+    root.classList.add('insets-ready');
+  };
+  mo = new MutationObserver(function () { if (ready()) finish(); });
+  mo.observe(root, { attributes: true, attributeFilter: ['style'] });
+  timer = setTimeout(finish, 4000);
+  if (ready()) finish();
+})();
+</script>
+<!-- internal/insets.css 静态引入（阻塞）：管理器处理这个请求时打开 edge-to-edge，
+     让系统栏高度的注入在页面加载早期就开始。普通浏览器没有 ksu 桥，请求 404，无副作用。 -->
+<link rel="stylesheet" href="internal/insets.css">
 <link rel="stylesheet" href="css/style.css?v=__PANEL_VER__">
 </head>
 <body>
