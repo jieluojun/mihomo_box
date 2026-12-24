@@ -6935,19 +6935,28 @@ async function boot() {
   }
 }
 
-// ---------- 底栏描边：按 KernelSU 的 GlassNavigationBar（miuix glass）描边算法逐像素绘制 ----------
-// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 的贴边实线 + 1.2dp 的内侧法线高光。
-// 玻璃底栏的 EdgePeak 是 Vertical：公式为 dot(n, L) * (-n.y)，上下两段弧都会被两路光照亮，
-// 左右两侧的法线几乎不与光向相交，所以几乎不亮，左右对称。这里用同一套公式在 CPU 上算出一张透明度画布，
-// 叠在底栏内侧（白色，按 alpha 叠加）。
-// 参数取自 GlassEdgeStrokes.MiddleLight / MiddleDark；光向 = normalize(x-0.5, y-0.7, z)，强度 = 颜色 alpha。
-const BAR_STROKE_PARAMS = {
-  light: { a1: 0.5, a2: 0.3 },   // MiddleLight：主光 / 副光
-  dark: { a1: 0.4, a2: 0.2 },    // MiddleDark
+// ---------- 玻璃描边：按 KernelSU 的 miuix GlassEdgeStrokes 逐像素复刻 ----------
+// 原生是 AGSL 着色器（EdgeStrokeShader）：0.8dp 贴边描边 + 1.2dp 内侧法线高光，两路光。
+// 这里用同一套公式在 CPU 上算出一张透明度画布，叠在元素内侧（白色，按 alpha 叠加）。
+//   tab：底栏（GlassNavigationBarDefaults.stroke → MiddleLight / MiddleDark）
+//   btn：顶栏圆钮（GlassTopAppBarDefaults.buttonStroke → SmallLight / SmallDark）
+// 光向 = normalize(x-0.5, y-0.7, z)，强度 = 光的颜色 alpha；参数逐项取自 miuix-material 的 EdgeStroke.kt。
+const GLASS_STROKES = {
+  tab: {
+    light: { colorA: 0.1,  pa: 0.5, p: [0.2, 0.5, 0], sa: 0.3,  s: [0.7, 0.8, 0] },
+    dark:  { colorA: 0.1,  pa: 0.4, p: [0.2, 0.5, 0], sa: 0.2,  s: [0.7, 0.8, 0] },
+  },
+  btn: {
+    light: { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.35, s: [0.5, 0.95, -0.5] },
+    dark:  { colorA: 0.05, pa: 0.6, p: [0.2, 0.5, 0], sa: 0.25, s: [0.5, 0.95, -0.36] },
+  },
 };
-const BAR_STROKE_WIDTH = 0.8, BAR_STROKE_BEVEL = 1.2, BAR_STROKE_COLOR_A = 0.1;
-const BAR_LIGHT1 = (() => { const x = 0.2 - 0.5, y = 0.5 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
-const BAR_LIGHT2 = (() => { const x = 0.7 - 0.5, y = 0.8 - 0.7, l = Math.hypot(x, y); return [x / l, y / l, 0]; })();
+const GLASS_WIDTH = 0.8, GLASS_BEVEL = 1.2;
+function glassLightDir(l) {
+  const x = l[0] - 0.5, y = l[1] - 0.7, z = l[2];
+  const len = Math.hypot(x, y, z) || 1;
+  return [x / len, y / len, z / len];
+}
 function barSmoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
 // 圆角矩形符号距离（负数在内）：与 AGSL 的 roundedBoxSdf 一致
 function barSdf(cx, cy, hx, hy, r) {
@@ -6968,31 +6977,24 @@ function barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner) {
   const ux = len > 1e-4 ? tx / len : 0, uy = len > 1e-4 ? ty / len : 1;
   rx += ux * (bevel - inner); ry += uy * (bevel - inner);
   if (fx < rx || fy < ry) return [0, 0, -1];
-  let nx = fx - rx, ny = fy - ry, nz = pz;
-  const nl = Math.hypot(nx, ny, nz) || 1;
-  nx = nx / nl * Math.sign(ox); ny = ny / nl * Math.sign(oy); nz = nz / nl;
-  return [nx, ny, nz];
+  const nx = fx - rx, ny = fy - ry;
+  const nl = Math.hypot(nx, ny, pz) || 1;
+  return [nx / nl * Math.sign(ox), ny / nl * Math.sign(oy), pz / nl];
 }
-function renderTabbarStroke() {
-  const bar = document.getElementById('tabbar');
-  if (!bar) return;
-  // 宽屏（>=1024px）底栏变成贴边的竖向侧栏，不是胶囊，不画这层描边
-  const old = bar.querySelector(':scope > canvas.bar-stroke');
-  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
-    if (old) old.remove();
-    return;
-  }
-  const w = bar.clientWidth, h = bar.clientHeight;
+// 把描边画进 el 的一个 canvas 子元素。kind 决定参数组；只在尺寸 / dpr / 主题变化时重画。
+function paintGlassStroke(el, kind) {
+  const w = el.clientWidth, h = el.clientHeight;
   if (!w || !h) return;
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const sp = GLASS_STROKES[kind][dark ? 'dark' : 'light'];
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   const key = [w, h, dpr, dark].join('|');
-  let cv = bar.querySelector(':scope > canvas.bar-stroke');
+  let cv = el.querySelector(':scope > canvas.glass-stroke');
   if (!cv) {
     cv = document.createElement('canvas');
-    cv.className = 'bar-stroke';
+    cv.className = 'glass-stroke';
     cv.setAttribute('aria-hidden', 'true');
-    bar.prepend(cv);
+    el.prepend(cv);
   }
   if (cv._key === key) return;
   cv._key = key;
@@ -7005,11 +7007,10 @@ function renderTabbarStroke() {
   const data = img.data;
   const hx = w / 2, hy = h / 2;
   const fx0 = Math.floor(hx), fy0 = Math.floor(hy);
-  const radius = Math.min(0.5 * Math.min(w, h), Math.min(hx, hy));   // 圆角 50% 取短边
-  const band = Math.max(BAR_STROKE_WIDTH + 0.5, 0.75);                 // 原生 width = band + 0.5
-  const inner = Math.max(BAR_STROKE_BEVEL + 0.5, 0.5);                 // 原生 inner = bevel + 0.5
-  const pm = dark ? BAR_STROKE_PARAMS.dark : BAR_STROKE_PARAMS.light;
-  const L1 = BAR_LIGHT1, L2 = BAR_LIGHT2;
+  const radius = Math.min(hx, hy);                 // 胶囊 / 圆：圆角取短边的一半
+  const band = Math.max(GLASS_WIDTH + 0.5, 0.75);   // 原生 in_strokeBand.x = width + 0.5（不小于 0.75）
+  const inner = Math.max(GLASS_BEVEL + 0.5, 0.5);   // 原生 in_strokeBand.y = bevel + 0.5
+  const L1 = glassLightDir(sp.p), L2 = glassLightDir(sp.s);
   for (let py = 0; py < H; py++) {
     const cy = (py + 0.5) / dpr;
     for (let px = 0; px < W; px++) {
@@ -7019,13 +7020,13 @@ function renderTabbarStroke() {
       if (ax < hx - Math.max(radius, inner) && ay < hy - Math.max(radius, inner)) continue;   // 内部无边
       const sdf = barSdf(cx, cy, hx, hy, radius);
       const bandT = barSmoothstep(-band, -band + 1, sdf);
-      let v = BAR_STROKE_COLOR_A * bandT * bandT;
+      let v = sp.colorA * bandT * bandT;
       const n = barRimNormal(cx, cy, hx, hy, fx0, fy0, sdf, radius, inner);
       const d1 = n[0] * L1[0] + n[1] * L1[1] + n[2] * L1[2];
       const d2 = n[0] * L2[0] + n[1] * L2[1] + n[2] * L2[2];
-      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));
-      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));
-      v += pm.a1 * lit1 * lit1 + pm.a2 * lit2 * lit2;
+      const lit1 = Math.min(1, Math.max(0, d1 * -n[1]));   // Vertical 峰值：dot(n,L) * (-n.y)
+      const lit2 = Math.min(1, Math.max(0, d2 * n[1]));    //   与 n.y 成对，上下两段弧都被照亮
+      v += sp.pa * lit1 * lit1 + sp.sa * lit2 * lit2;
       const coverage = Math.min(1, Math.max(0, 0.5 - sdf));
       const out = Math.min(1, Math.max(0, v * coverage));
       if (out <= 0) continue;
@@ -7035,12 +7036,42 @@ function renderTabbarStroke() {
   }
   ctx.putImageData(img, 0, 0);
 }
-(function initTabbarStroke() {
+// 底栏：宽屏（>=1024px）是贴边侧栏，不是胶囊，不画这层描边
+function renderTabbarStroke() {
   const bar = document.getElementById('tabbar');
   if (!bar) return;
-  renderTabbarStroke();
-  if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
-  window.addEventListener('resize', renderTabbarStroke);
+  if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+    const old = bar.querySelector(':scope > canvas.glass-stroke');
+    if (old) old.remove();
+    return;
+  }
+  paintGlassStroke(bar, 'tab');
+}
+// 顶栏圆钮（齿轮 / 主题 / 返回等）：与 KernelSU 的 GlassTopAppBar 按钮一样画描边
+let appbarBtnRaf = 0;
+function renderAppbarStrokes() {
+  if (appbarBtnRaf) return;
+  appbarBtnRaf = requestAnimationFrame(() => {
+    appbarBtnRaf = 0;
+    document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(b => paintGlassStroke(b, 'btn'));
+  });
+}
+(function initGlassStrokes() {
+  const bar = document.getElementById('tabbar');
+  if (bar) {
+    renderTabbarStroke();
+    if (window.ResizeObserver) new ResizeObserver(() => renderTabbarStroke()).observe(bar);
+  }
+  window.addEventListener('resize', () => { renderTabbarStroke(); renderAppbarStrokes(); });
   if (window.matchMedia) window.matchMedia('(min-width: 1024px)').addEventListener?.('change', renderTabbarStroke);
-  new MutationObserver(() => renderTabbarStroke()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const appbar = document.getElementById('appbar');
+  if (appbar) {
+    // 页面切换会替换顶栏里的按钮：子节点变化时重画（canvas 自己的插入会被 key 缓存挡掉，不会循环）
+    new MutationObserver((muts) => {
+      if (muts.some(m => !(m.target && m.target.tagName === 'CANVAS'))) renderAppbarStrokes();
+    }).observe(appbar, { childList: true, subtree: true });
+  }
+  new MutationObserver(() => { renderTabbarStroke(); renderAppbarStrokes(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  renderAppbarStrokes();
 })();

@@ -44,6 +44,7 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
+  --press-overlay: rgba(0, 0, 0, .10);     /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -100,6 +101,7 @@ html[data-theme="dark"] {
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
+  --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -206,6 +208,20 @@ body {
   transition: transform .3s var(--spring), background .2s;
 }
 .icon-btn:active, .back-btn:active { transform: scale(.86); }
+/* 顶栏圆钮的玻璃材质（与 KernelSU 的 GlassTopAppBar 按钮一致）：
+   - 底色同底栏的 puredThinGlass 近似（--glass-bar），20dp 模糊，不再是实心白卡；
+   - 边缘描边由 renderAppbarStrokes 画的 SmallLight / SmallDark canvas 提供；
+   - 阴影取 GlassShadows.Regular：黑色 0.05、纵向偏移 2、扩散 64；
+   - 按住时叠 KernelSU 的 buttonPressedOverlay（浅色黑 10%、深色白 14%）。 */
+.appbar .icon-btn, .appbar .back-btn {
+  position: relative;
+  background: var(--glass-bar);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 2px 64px rgba(0, 0, 0, .05);
+}
+.appbar .icon-btn:active, .appbar .back-btn:active {
+  background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
+}
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
    由 [data-theme] 切换哪一枚可见。两枚都带 transition，所以切换有连续感。 */
@@ -289,8 +305,8 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   will-change: transform;
 }
 /* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
-/* 描边画布：由 renderTabbarStroke 写入像素，只负责边缘，不接收指针 */
-.tabbar > canvas.bar-stroke {
+/* 玻璃描边画布（底栏 / 顶栏圆钮共用）：由 paintGlassStroke 写入像素，只负责边缘，不接收指针 */
+canvas.glass-stroke {
   position: absolute; left: 0; top: 0; z-index: 0;
   pointer-events: none;
 }
