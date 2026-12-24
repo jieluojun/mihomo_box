@@ -3021,3 +3021,24 @@ html[data-custom-bg] select:focus:not(.src-find *) {
   background: transparent;
   backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
 }
+
+/* 添加自定义背景图后：代理页里仍是实色的几处改为模糊——分段条（代理 / 代理提供商）、模式下拉（规则）、
+   搜索框、圆形操作钮（⋯ / 测速）、代理组上的延迟胶囊。节点内部的胶囊不做 backdrop-filter（它本身已在模糊的节点里，
+   嵌套模糊会采样不到背景），改用顶栏同款的半透明玻璃底。 */
+html[data-custom-bg] .proxy-view-tabs,
+html[data-custom-bg] .proxy-mode-select,
+html[data-custom-bg] .proxy-search-box,
+html[data-custom-bg] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,
+html[data-custom-bg] .proxy-control-actions .proxy-test-all-btn,
+html[data-custom-bg] .proxy-group-delaytag {
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+}
+html[data-custom-bg] .proxy-mode-select:active,
+html[data-custom-bg] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn:active,
+html[data-custom-bg] .proxy-control-actions .proxy-test-all-btn:active {
+  background: var(--ind-fill-press);
+}
+html[data-custom-bg] .proxy-view-tabs::before { background: rgba(255, 255, 255, .22); }
+html[data-custom-bg][data-theme="dark"] .proxy-view-tabs::before { background: rgba(255, 255, 255, .14); }
+html[data-custom-bg] .proxy-node:not(.selected) .proxy-latency-tag { background: var(--glass-btn); }
