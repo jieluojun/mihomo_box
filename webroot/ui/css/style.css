@@ -45,6 +45,9 @@
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
   --press-overlay: rgba(0, 0, 0, .10);     /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
+  /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合（白 0x99 SoftLight + 白 0x66 HardLight，黑 0x05 PlusDarker）
+     在页面与卡片亮度范围内的单色拟合，与三层混合的最大偏差约 0.005 */
+  --glass-btn-base: rgba(252, 252, 252, .54);
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -102,6 +105,9 @@ html[data-theme="dark"] {
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
   --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
+  /* 深色圆钮底色：KernelSU puredThinGlass 三层混合（黑 0x1A PlusDarker，#565656 0x66 Luminosity，#3F3F3F 0x99 Overlay）
+     的单色拟合。在暗色页面上约 0.031 偏差；遇到亮的背景内容时偏差会变大，这是单色底的代价。 */
+  --glass-btn-base: rgba(24, 24, 24, .52);
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -208,17 +214,23 @@ body {
   transition: transform .3s var(--spring), background .2s;
 }
 .icon-btn:active, .back-btn:active { transform: scale(.86); }
-/* 顶栏圆钮的玻璃材质（与 KernelSU 的 GlassTopAppBar 按钮一致）：
-   - 底色同底栏的 puredThinGlass 近似（--glass-bar），20dp 模糊，不再是实心白卡；
+/* 顶栏圆钮的玻璃材质（对齐 KernelSU 的 GlassTopAppBar 按钮）。
+   首页开了 progressiveBlur，按钮不叠 ActionBarMask 底层，也没有 dynamicGlassMaterial 的着色层，
+   所以按钮本体是 puredThinGlass 单独的三层混合（Glass.kt / GlassShader.kt blendLayer）。
+   Chrome 里 backdrop-filter 的输出不参与兄弟元素的 mix-blend-mode，三层混合无法原样复刻，
+   这里用一个纯色半透明底拟合：在页面与卡片的背景亮度范围内，与三层混合的最大偏差
+   浅色约 0.005、深色约 0.046（见 --glass-btn-base 的注释）。
+   - 20dp 模糊（backdrop-filter）；
    - 边缘描边由 renderAppbarStrokes 画的 SmallLight / SmallDark canvas 提供；
    - 阴影取 GlassShadows.Regular：黑色 0.05、纵向偏移 2、扩散 64；
    - 按住时叠 KernelSU 的 buttonPressedOverlay（浅色黑 10%、深色白 14%）。 */
 .appbar .icon-btn, .appbar .back-btn {
   position: relative;
-  background: var(--glass-bar);
+  background: var(--glass-btn-base);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   box-shadow: 0 2px 64px rgba(0, 0, 0, .05);
 }
+.appbar .icon-btn:hover, .appbar .back-btn:hover { background: var(--glass-btn-base); }
 .appbar .icon-btn:active, .appbar .back-btn:active {
   background-image: linear-gradient(var(--press-overlay), var(--press-overlay));
 }

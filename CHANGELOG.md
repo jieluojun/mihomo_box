@@ -1,3 +1,8 @@
+## 20261224-1951 (2026-12-24 19:51)
+
+- 顶栏圆钮（齿轮 / 主题 / 返回等）的底色重新按 KernelSU 的 GlassTopAppBar 按钮取值，替换上一条里的 `--glass-bar` 近似。首页开着 progressiveBlur，按钮不叠 ActionBarMask 底层，也没有 dynamicGlassMaterial 的着色层，所以按钮本体就是 puredThinGlass 的三层混合（浅色：黑 0x05 PlusDarker、白 0x99 SoftLight、白 0x66 HardLight；深色：黑 0x1A PlusDarker、#565656 0x66 Luminosity、#3F3F3F 0x99 Overlay）。Chrome 里 backdrop-filter 的输出不参与兄弟元素的 mix-blend-mode，三层混合无法原样复刻，这里改用单色底拟合：浅色 `rgba(252,252,252,.54)`，深色 `rgba(24,24,24,.52)`。在页面与卡片的亮度范围内，与三层混合的最大偏差浅色约 0.005、深色约 0.046；深色遇到亮的背景内容时偏差会变大。模糊 20dp、描边、阴影与按压遮罩不变；桌面悬停时不再被 `--fill-2` 实心底盖掉。
+- 无头验证：按钮像素与三层混合公式的期望值，浅色 0.961 对 0.963，深色 0.067 对 0.094；底栏与顶栏描边数值不变，`test-ui-render` PASS 96。未在真机验证
+
 ## 20261225-0455 (2026-12-25 04:55)
 
 - 顶部导航栏按钮（齿轮 / 主题 / 返回等圆钮）的质感按 KernelSU 的 GlassTopAppBar 按钮重做：底色同底栏的 puredThinGlass 近似（--glass-bar），20dp 模糊，不再是实心白卡；边缘描边按 GlassEdgeStrokes.SmallLight / SmallDark 逐像素复刻（与底栏同一套着色器公式，原来的底栏描边改为共用这套函数，并补全了光向的 z 分量）；阴影取 GlassShadows.Regular；按住时叠 KernelSU 的按压遮罩（浅色黑 10%、深色白 14%）。底栏描边与此前一致，无头验证：底栏左右中线 0.078、上下中线 0.114（浅色，与改动前相同）；顶栏圆钮左右描边对称；`test-ui-render` PASS 96。未在真机验证
