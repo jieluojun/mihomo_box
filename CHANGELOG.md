@@ -1,3 +1,7 @@
+## 20261225-0335 (2026-12-25 03:35)
+
+- 配置编辑内容框获得焦点时不再显示蓝色描边：全局 `textarea:focus` 的 1.5px 强调色阴影与键盘焦点环 outline 只对 `#configSource` 关闭，其它文本框的焦点样式不变。无头验证：聚焦后 box-shadow 与 outline 均为 none，`test-ui-render` PASS 96。未在真机验证
+
 ## 20261225-0315 (2026-12-25 03:15)
 
 - 底部导航栏（主页 / 代理 / 配置 / 工具）的边缘描边改为按 KernelSU 管理器的 miuix `GlassNavigationBar` 源码复刻：0.8dp 白色描边加两路光的内侧高光（主光 0.5、副光 0.3，深色 0.4 / 0.2，光向取自 `GlassEdgeStrokes.MiddleLight/MiddleDark`），由 canvas 逐像素绘制，替换原来的两道 inset 阴影近似。Vertical 峰值下上下两段弧被照亮，左右两侧几乎不亮，因此左右对称，不再出现左侧更亮的情况。底栏材质、54px 高度、阴影（GlassShadows.Float）与配色保持不变。宽屏侧栏不画这层描边。无头验证：左右中线描边 alpha 均为 0.078，上下中线均为 0.114（浅色），`test-ui-render` PASS 96，底栏与查找面板对齐探针通过。未在真机验证

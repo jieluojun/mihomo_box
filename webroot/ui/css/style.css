@@ -1736,6 +1736,9 @@ input, textarea, select { max-width: 100%; }
   background: rgba(52, 130, 255, .52);
   color: #fff;
 }
+/* 配置编辑内容框获得焦点时不显示蓝色描边（全局 textarea:focus 的 box-shadow 与键盘焦点环 outline 都关掉）。
+   只作用于 #configSource，不影响其它文本框的焦点样式。 */
+#configSource:focus, #configSource:focus-visible { outline: none; box-shadow: none; }
 
 /* ---------- 配置源码弹层（顶栏「配置源码」按钮） ---------- */
 /* 顶栏一排工具行：左边文件名，右边 YAML 校验徽标 + 整理字段按钮 + 上传按钮（图标）。 */
