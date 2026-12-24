@@ -3243,7 +3243,7 @@ async function switchDashboardProxyMode(mode) {
       if (!setEbpfEnabled(mode === 'ebpf', { bothRoles: mode === 'ebpf' })
         || !setTunListenerEnabled(mode === 'tun')
         || set(state.cfg, 'tun.enable', mode === 'tun') === false) {
-        uiToast('代理配置未能准备，已保留草稿，请检查配置源码', 4200); return false;
+        uiToast('代理配置未能准备，已保留草稿，请检查配置编辑', 4200); return false;
       }
     }
     requestTransparentModeOnSave(mode);
@@ -4425,7 +4425,7 @@ function ensureSrcEditor() {
   } });
 
   const tools = h('div', { class: 'src-tools' },
-    h('code', { class: 'src-name', text: 'config.yaml' }), validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    validBadge, undoBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -5273,7 +5273,7 @@ function renderTools(el) {
               // 源码文本级查重：同时拦截刚录入、尚未完成防抖校验的同名顶层键
               const kEsc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
               if (sourceAreaValue().split('\n').some(l => new RegExp('^' + kEsc + '\\s*:(\\s|$|#)').test(l))) {
-                ntoast(`配置源码里已有顶层键「${k}」（可能来自未保存的手工编辑），请换个名`); return;
+                ntoast(`配置编辑里已有顶层键「${k}」（可能来自未保存的手工编辑），请换个名`); return;
               }
               if (!commitConfigEdit(cfg => { cfg[k] = deepClone(obj); },
                 [{ kind: 'newtop', key: k, anchor: nm, value: obj }])) return;

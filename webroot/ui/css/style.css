@@ -1739,12 +1739,8 @@ input, textarea, select { max-width: 100%; }
 /* ---------- 配置源码弹层（顶栏「配置源码」按钮） ---------- */
 /* 顶栏一排工具行：左边文件名，右边 YAML 校验徽标 + 整理字段按钮 + 上传按钮（图标）。 */
 .src-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.src-tools .src-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px; color: var(--text-3); min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.src-tools .badge { margin-left: auto; }
+/* 徽标在最左（原文件名的位置），其余按钮靠右 */
+.src-tools .badge { margin-right: auto; }
 .src-tools .badge, .src-tools .btn { flex: none; }
 /* 圆形小按钮（源码弹窗的下载/诊断、代理页诊断共用）：30px 正圆 + 按压反馈 */
 .btn.circle {

@@ -274,7 +274,7 @@ const TUN_SECTIONS = [
       beforeChange: (enabled, target) => {
         if (!enabled || target !== state.cfg) return true;
         const ok = setEbpfEnabled(false);
-        if (!ok) ntoast('eBPF 入站未能关闭，TUN 未启用，请先检查配置源码', 3800);
+        if (!ok) ntoast('eBPF 入站未能关闭，TUN 未启用，请先检查配置编辑', 3800);
         return ok;
       } },
     // stack 的取值随内核版本增加：mips 是 mihomo 自研的 IP 协议栈（内核 ≥ v1.19.31 才有），
@@ -1504,7 +1504,7 @@ function renderInboundCore(el) {
         try {
           try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
           if (!setTunListenerEnabled(false)) {
-            ntoast('TUN 监听器未能关闭，未保存，请先检查配置源码', 3800);
+            ntoast('TUN 监听器未能关闭，未保存，请先检查配置编辑', 3800);
             return;
           }
           if (get(state.cfg, 'tun.enable') && set(state.cfg, 'tun.enable', false) === false) {
