@@ -3105,3 +3105,15 @@ html[data-custom-bg] .to-top {
   background: transparent;
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
+
+/* 添加自定义背景图后：加载骨架的占位块改为模糊——主页首屏骨架（文字灰条 .home-sk-text::after、状态圆点、开关）、
+   代理页骨架（占位条 .sk、骨架节点 .proxy-node.is-skeleton）。原底色为不透明的 --fill，在卡片上显得是纯黑。
+   骨架的脉冲动画只在 0.5–0.9 之间变化透明度，不会降到 0，玻璃不会闪烁。大卡片骨架保持实色。 */
+html[data-custom-bg] .home-sk-text::after,
+html[data-custom-bg] .home-sk .dot,
+html[data-custom-bg] .home-sk .switch,
+html[data-custom-bg] .sk,
+html[data-custom-bg] .proxy-node.is-skeleton {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
