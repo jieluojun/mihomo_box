@@ -4544,8 +4544,8 @@ function createSrcFind(ed) {
 
   const repInput = h('input', { type: 'text', class: 'src-find-input', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, 'aria-label': '替换为' });
   const fieldRep = h('label', { class: 'src-find-field' }, h('span', { class: 'src-find-lbl', text: '替换为' }), repInput);
-  const btnRepOne = h('button', { type: 'button', class: 'src-find-ico', title: '替换', 'aria-label': '替换', html: svg('<path d="M4 8h13l-3-3"/><path d="M20 16H7l3 3"/>'), onclick: () => replaceOne() });
-  const btnRepAll = h('button', { type: 'button', class: 'src-find-ico', title: '全部替换', 'aria-label': '全部替换', html: svg('<path d="M3 8h13l-3-3"/><path d="M21 16H8l3 3"/>'), onclick: () => replaceAll() });
+  const btnRepOne = h('button', { type: 'button', class: 'src-find-ico', title: '替换', 'aria-label': '替换', html: svg('<path d=\"M6.2 2.8L4 5.7l2.2 2.9\"/><path d=\"M4 5.7h11a4.6 4.6 0 0 1 4.6 4.6\"/><path d=\"M17.8 15.4L20 18.3l-2.2 2.9\"/><path d=\"M20 18.3H9a4.6 4.6 0 0 1-4.6-4.6\"/>'), onclick: () => replaceOne() });
+  const btnRepAll = h('button', { type: 'button', class: 'src-find-ico', title: '全部替换', 'aria-label': '全部替换', html: svg('<path d=\"M6.2 2.8L4 5.7l2.2 2.9\"/><path d=\"M4 5.7h11a4.6 4.6 0 0 1 4.6 4.6\"/><path d=\"M17.8 15.4L20 18.3l-2.2 2.9\"/><path d=\"M20 18.3H9a4.6 4.6 0 0 1-4.6-4.6\"/><path d=\"M9.4 10.4h6.2\"/><path d=\"M9.4 13.6h6.2\"/>'), onclick: () => replaceAll() });
   const rowRep = h('div', { class: 'src-find-row' }, fieldRep, btnRepOne, btnRepAll);
 
   const segFind = h('button', { type: 'button', class: 'src-find-seg', text: '查找', onclick: () => setMode('find') });
