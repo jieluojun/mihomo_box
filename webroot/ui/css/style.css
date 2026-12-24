@@ -3141,3 +3141,29 @@ html[data-custom-bg] .theme-pop-close { background: var(--glass-btn); }
    原底色为不透明的 --fill，在弹窗上显得是纯黑。按压态保留 --fill-2 反馈。 */
 html[data-custom-bg] .theme-pop-btn { background: var(--glass-btn); }
 html[data-custom-bg] .theme-pop-btn:active { background: var(--fill-2); }
+
+/* 添加自定义背景图后：连接详情（概览/原始信息/流量/代理链）与活动连接列表里的纯色块改为毛玻璃。
+   容器与卡片用「透明底 + blur(var(--glass-strength))」；卡内的小标签（分组计数、代理链芯片、活跃标签）用顶栏同款 --glass-btn。
+   选中态保留可辨识性：详情标签的蓝色选中、图标按钮的选中与按压蓝色保持原样；活跃标签改为玻璃色调。 */
+html[data-custom-bg] .zconn-tabs,
+html[data-custom-bg] .zconn-search-box,
+html[data-custom-bg] .zconn-icon-btn:not(.selected),
+html[data-custom-bg] .zconn-card,
+html[data-custom-bg] .zconn-close,
+html[data-custom-bg] .zconn-group,
+html[data-custom-bg] .zconn-detail-tabs button:not(.active),
+html[data-custom-bg] .zconn-detail-section,
+html[data-custom-bg] .zconn-raw,
+html[data-custom-bg] .zconn-detail-flow,
+html[data-custom-bg] .zconn-detail-proxy {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
+html[data-custom-bg] .zconn-icon-btn:not(.selected):active {
+  background: var(--accent-soft);
+}
+html[data-custom-bg] .zconn-tab.active,
+html[data-custom-bg] .zconn-group-count,
+html[data-custom-bg] .zconn-detail-chain {
+  background: var(--glass-btn);
+}
