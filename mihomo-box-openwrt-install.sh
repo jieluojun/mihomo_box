@@ -352,12 +352,28 @@ remove_compat_shims() {
   return 0
 }
 
+# 卸载前校验安装目录：只允许删除形如 /…/mihomo_box 的绝对路径。
+# INSTALL_DIR 可被 MIHOMO_BOX_DIR 覆盖（仅供测试），异常值（如 / 或 /etc）若被 rm -rf 就会删掉系统。
+check_uninstall_dir() {
+  case "$INSTALL_DIR" in
+    /*/mihomo_box) ;;
+    *) die "拒绝删除异常的安装目录: '$INSTALL_DIR'（必须是绝对路径且以 mihomo_box 结尾）" ;;
+  esac
+  case "$INSTALL_DIR" in *..*) die "拒绝删除含 .. 的安装目录: '$INSTALL_DIR'" ;; esac
+}
+
 # 随安装留存的离线卸载脚本（与 uninstall 子命令逻辑一致）
 write_uninstall_helper() {
   cat > "$INSTALL_DIR/uninstall-openwrt.sh" <<'HELPER'
 #!/bin/sh
 # Mihomo Box · OpenWrt 卸载（离线可用，由安装脚本生成）
 INSTALL_DIR="@DIR@"; INITD="@INITD@"; COMPAT_DIR="@COMPAT@"
+# 先校验再动手：只删形如 /…/mihomo_box 的绝对路径，异常值直接退出，不停服务、不删任何文件
+case "$INSTALL_DIR" in
+  /*/mihomo_box) ;;
+  *) echo "❌ 拒绝删除异常的安装目录: '$INSTALL_DIR'"; exit 1 ;;
+esac
+case "$INSTALL_DIR" in *..*) echo "❌ 拒绝删除含 .. 的安装目录: '$INSTALL_DIR'"; exit 1 ;; esac
 [ -x "$INITD" ] && { "$INITD" stop </dev/null >/dev/null 2>&1; "$INITD" disable </dev/null >/dev/null 2>&1; }
 for _c in switch-stop stop webui-stop; do
   sh "$INSTALL_DIR/scripts/mihomo.sh" "$_c" </dev/null >/dev/null 2>&1
@@ -382,6 +398,7 @@ do_uninstall() {
   say "─────────────────────────────"
   say "  Mihomo Box · OpenWrt 卸载"
   say "─────────────────────────────"
+  check_uninstall_dir
   [ -x "$INITD" ] && { "$INITD" stop </dev/null >/dev/null 2>&1; "$INITD" disable </dev/null >/dev/null 2>&1; }
   if [ -f "$INSTALL_DIR/scripts/mihomo.sh" ]; then
     for _c in switch-stop stop webui-stop; do
@@ -393,7 +410,7 @@ do_uninstall() {
   rm -rf "$INSTALL_DIR"
   sleep 1   # 后台清扫进程可能稍后才落盘，二次清理防止目录复活
   rm -rf "$INSTALL_DIR" 2>/dev/null
-  ok "已删除 $INSTALL_DIR 与开机自启 $INITD"
+  ok "已删除 $INSTALL_DIR（含配置、订阅、数据库）与开机自启 $INITD"
   say "  ✅ Mihomo Box 已卸载"
 }
 

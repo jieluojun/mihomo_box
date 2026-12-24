@@ -20,6 +20,15 @@
   --purple: #8C5CFF;
   --purple-soft: rgba(140, 92, 255, .14);
 
+  /* 底部浮层（底栏 / 保存条 / 回到顶部）共用的底边距：KernelSU 的底栏取 max(24dp, 导航栏插入高度)，
+     这里照搬，保证与 KernelSU 同一屏位置；系统导航栏更高时自动让开。 */
+  /* 系统栏内边距（沉浸式时才有值）。两个来源取大的：
+     · env()：标准的 safe-area，WebView 开启 viewport-fit=cover 且画到系统栏下面时由系统给出；
+     · --safe-area-inset-*：KernelSU 管理器在 enableEdgeToEdge 之后，把系统栏高度注入页面（见其 Insets.kt）。
+     普通浏览器两者都是 0，行为不变。 */
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --nav-bottom: max(24px, var(--sab));
   --bg: #EEEFF3;
   --card: #FBFAFC;
   --card-2: #FFFFFF;
@@ -35,7 +44,11 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
-  --glass-edge: rgba(255, 255, 255, .6);
+  --glass-edge: rgba(255, 255, 255, .1);
+  --glass-rim-a: rgba(255, 255, 255, .5);   /* 左侧主光在内侧的高光（primary） */
+  --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
+  --ind-fill-press: rgba(0, 0, 0, .16);
+  --glass-rim-b: rgba(255, 255, 255, .3);   /* 右下副光（secondary） */
   --glass-blur: 20px;
   --pill: #EAEFF5;
   --ink: #374151;
@@ -85,9 +98,15 @@ html[data-theme="dark"] {
   --sep: rgba(255, 255, 255, .08);
   --hairline: rgba(255, 255, 255, .08);
   --nav: #1C1C22;
-  /* 深色底栏材质：三层灰色叠加压暗后的近似，边缘高光比浅色弱 */
-  --glass-bar: rgba(58, 58, 64, .62);
-  --glass-edge: rgba(255, 255, 255, .14);
+  /* 深色底栏材质：按 KernelSU 深色底栏实测取色（纯黑页面上约 #202020）回调——
+     原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
+     边缘高光比浅色弱 */
+  --glass-bar: rgba(34, 34, 38, .8);
+  --glass-edge: rgba(255, 255, 255, .1);
+  --glass-rim-a: rgba(255, 255, 255, .4);
+  --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
+  --ind-fill-press: rgba(255, 255, 255, .26);
+  --glass-rim-b: rgba(255, 255, 255, .2);
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
@@ -134,16 +153,20 @@ body {
 .appbar {
   position: sticky; top: 0; z-index: 90;
   display: flex; flex-direction: column;
-  padding: calc(env(safe-area-inset-top, 0px) + 18px) 20px 10px;
-  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带）：栏体本身透明，页面静止时与背景融为一体；
-     内容滚到栏下时才被模糊 + 底色遮罩压住。模糊与遮罩都从上到下渐弱、底缘羽化到透明，
-     所以栏的下边没有硬线，内容像是从栏里慢慢「淡出」进入视野。
-     带子只覆盖栏体自身（bottom:0），不向下延伸——否则静止时会把卡片顶部也罩住。 */
+  padding: calc(var(--sat) + 18px) 20px 10px;
+  /* 顶栏材质（仿 KernelSU 管理器 miuix 的渐进模糊带，见下方 ::before）：栏体本身透明，
+     页面静止时与背景融为一体；页面滚动后模糊带淡入，内容从栏下经过时被压住。 */
 }
 .appbar::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+  /* 与 KernelSU 的 GlassTopAppBar 渐进模糊带对齐（见 miuix-glass 的 ProgressiveTopAppBarBand）：
+     - 只在页面滚动后出现（bandProgress）：静止时栏体与背景融为一体，透明不显形；
+     - 带子 = 栏体高度 + 10dp 的 overhang（BandOverhang），向下羽化；
+     - 模糊在栏体内保持满强度，只在 overhang 段衰减——之前从栏体 40% 处就开始衰减，
+       导致栏的上半截模糊、下半截清晰，看起来「一半透明一半半透明」。 */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: -10px;
   z-index: -1; pointer-events: none;
-  /* 底色遮罩：与 miuix 的 scrim 同形（顶部约 56% → 底部 0），取页面底色 --bg */
+  opacity: 0; transition: opacity .25s ease;
+  /* 底色遮罩：与 miuix 的 scrimBrush 同形（顶部约 56% → 底部 0），取页面底色 --bg */
   background: linear-gradient(to bottom,
     color-mix(in srgb, var(--bg) 56%, transparent) 0%,
     color-mix(in srgb, var(--bg) 48%, transparent) 25%,
@@ -151,12 +174,13 @@ body {
     color-mix(in srgb, var(--bg) 16%, transparent) 75%,
     color-mix(in srgb, var(--bg) 5%, transparent) 90%,
     transparent 100%);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  /* 模糊强度从顶到底渐弱：前 40% 满强度，之后线性衰减到 0 */
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, #000 40%, transparent 100%);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  /* 模糊强度：栏体（前 H 像素，即 100% - 10px）满强度，overhang 段线性衰减到 0 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent 100%);
 }
+.appbar.is-scrolled::before { opacity: 1; }
 .appbar-row { display: flex; align-items: center; gap: 8px; }
 .appbar .titles { flex: 1; min-width: 0; }
 .appbar h1 {
@@ -220,7 +244,7 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
    切页平移期间 .page 带 transform 仍会短暂成为包含块——浮层只在静止态打开，无影响。 */
 /* 顶部内边距 11px：与卡片之间的间距（.card 的 margin-bottom 11px）保持一致，
    顶栏底边到第一块内容的距离才和卡片间距同样宽，不会比卡片之间显得更挤或更松 */
-.page { padding: 11px 16px calc(env(safe-area-inset-bottom, 0px) + 112px); contain: style; }
+.page { padding: 11px 16px calc(var(--sab) + 112px); contain: style; }
 /* 切页过渡：整页平移。前进＝新页从右缘滑入（向左移）、返回＝从左缘滑入（向右移），方向由
    showPage 按「上一站」判定挂类；页面本体无底色（body 同款 --bg 打底），滑的是内容不闪背景。
    时长 .3s，缓出收尖——起步快、落位轻，连点时下一页即换不排队。 */
@@ -234,43 +258,54 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 }
 @keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* ---------- 底部导航：胶囊 + 流体滑块 ----------
-   一颗离屏滑块（#ind）垫在四个 tab 之下：换页时用 --liquid 曲线滑到新格（比 CSS 过渡更「跟手」），
-   按下时先「充气」再回弹（app.js 的 tickInflate），松手落位时带一点过冲。底栏本身在按压期间
-   会整体放大 2.4%/3.6%——这是示范站最明显的触感来源。 */
+/* ---------- 底部导航：胶囊滑块（仿 KernelSU 的 GlassNavigationBar） ----------
+   胶囊（#ind）垫在四个 tab 之下，颜色取 KernelSU 的 indicatorColor：深色白 12%、浅色黑 6%；
+   按住时换成按压色（白 26% / 黑 16%）。选中格的图标与文字仍是主题蓝色。
+   按住横向拖动时胶囊跟着手指走，两端夹住；松手选中手指所在的格（app.js 的 barEnd）。 */
 .tabbar {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  position: fixed; left: 50%; bottom: var(--nav-bottom);
   transform: translateX(-50%) scale(1);
   z-index: 90;
   display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
-  width: min(100% - 24px, 540px); height: 68px;
-  padding: 6px;
+  width: min(100% - 48px, 400px); height: 54px;
+  padding: 0 8px;
+  touch-action: none;                 /* 横向拖动归底栏自己处理，不让浏览器接管成滚动或返回手势 */
   border-radius: 9999px;
-  /* 底栏材质（仿 miuix 纯净薄玻璃）：半透明底 + 20px 模糊，外加 0.5px 边缘高光 */
+  /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
+     - 高 54dp 的胶囊（GlassNavigationBarDefaults.Height），不是更厚的 68px；
+     - 半透明底 + 20dp 模糊（PuredThinGlass）；
+     - 0.8dp 的白色描边（GlassEdgeStrokes 的 flat stroke），
+       外加从左上打光的内侧高光（primary/secondary 两路光）。着色器做的是逐像素法线光照，
+       这里用两道 inset 阴影近似，边缘的亮暗分布与源码一致；
+     - 阴影取 GlassShadows.Float：黑色 0.05、模糊 24，无偏移，亮暗两个主题相同。 */
   background: var(--glass-bar);
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: .5px solid var(--glass-edge);
-  box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
+  border: .8px solid var(--glass-edge);
+  box-shadow: 0 0 24px rgba(0, 0, 0, .05),
+    inset 1.2px 0 1.2px -1px var(--glass-rim-a),
+    inset -0.6px -0.6px 1.2px -1px var(--glass-rim-b);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
 }
+/* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
 .tabbar.dock-press {
   transform: translateX(-50%) scale(1.024, 1.036);
-  box-shadow: 0 12px 34px rgba(15, 23, 42, .15), 0 2px 6px rgba(15, 23, 42, .07);
-}
-html[data-theme="dark"] .tabbar {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .07);
-}
-html[data-theme="dark"] .tabbar.dock-press {
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .65), 0 0 0 .5px rgba(255, 255, 255, .08);
 }
 /* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
 .ind {
-  /* Selection background now belongs to the active tab itself; retain the legacy
-     node harmlessly so older markup/scripts cannot create a second, drifting pill. */
-  display: none;
+  /* 几何由 app.js 写入：宽 = 格宽 + 两侧各 5dp（IndicatorOverhang），左缘 = 8dp + 格序 × 格宽 − 5dp；
+     上下各收 3dp（IndicatorPaddingVertical）。 */
+  position: absolute; top: 3px; bottom: 3px; left: 0; z-index: 1;
+  width: 0;
+  border-radius: 9999px;
+  background: var(--ind-fill);
+  transition: transform .42s var(--spring), background-color .2s ease;
+  will-change: transform;
+  pointer-events: none;
 }
+.ind.dragging, .ind.snap { transition: none; }
+.tabbar.pressing .ind { background: var(--ind-fill-press); }
 .tab {
   position: relative; z-index: 2; height: 100%;
   display: flex; align-items: center; justify-content: center;
@@ -283,13 +318,12 @@ html[data-theme="dark"] .tabbar.dock-press {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   transition: transform .45s var(--spring); will-change: transform;
 }
-.tab.press .ct { transition: none; }
+.tab.press .ct { transition: none; transform: scale(1.06) translateY(-1px); }
 .tab svg { width: 24px; height: 24px; }
 .tab span { display: block; font-size: 11.5px; line-height: 1.15; font-weight: 500; }
 .tab.active, .tab.on {
   color: var(--accent);
-  background: var(--pill);
-  transition: color .34s ease, background-color .34s ease;
+  transition: color .34s ease;
 }
 .tab.active span, .tab.on span { font-weight: 700; }
 
@@ -1033,25 +1067,19 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .cg > .c.xp:not(.open) { min-height: 70px; display: flex; flex-direction: column; justify-content: center; }
 .cg > .c.xp.open { grid-column: span 6; }
 
-/* ---------- 配置中心：入口栅格 ----------
-   与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
-   三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
-   格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+/* ---------- 配置中心：入口单排 ----------
+   与工具页共用 .cg > .c 卡片，但配置页改为单排：每个入口独占一行。
+   格子里只有标题 + 副标题，不放右侧箭头（整格可点）；标题与副标题不滚动，放不下时省略。 */
 /* 说明文字位于格子列表之后：与上方格子留出与 .note 默认一致的 14px 间距（列表本身无下边距） */
 .cg.config-grid + .note { margin-top: 14px; }
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
-/* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */
-.cg.config-grid > .c.s2 .tt { font-size: 14.5px; }
-.cg.config-grid > .c.s2 .ss { font-size: 11.5px; }
-/* 格子里的标题 / 副标题是 .marquee：放不下时横向缓慢滚动（见下面的长文本横向滚动一节），
-   没溢出则保持省略号，格子不会因为换行而变高。 */
-/* 极窄屏：并排会挤成两行字，直接退回单列（此时每个入口占满整行） */
-@media (max-width: 340px) {
-  .cg.config-grid { grid-template-columns: minmax(0, 1fr); }
-  .cg.config-grid > .c.s2,
-  .cg.config-grid > .c.s6 { grid-column: auto; }
-}
+/* 单排：每个入口独占整行，宽度跟随页面，不再需要并排时的字号收档与极窄屏兜底 */
+.cg.config-grid { grid-template-columns: minmax(0, 1fr); }
+.cg.config-grid > .c { min-width: 0; }
+/* 标题与副标题不滚动：放不下时截断成省略号 */
+.cg.config-grid > .c .tt,
+.cg.config-grid > .c .ss { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 日志 */
 .logbox {
@@ -1167,7 +1195,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
    弹出、可用高度被压矮后）顶边会钻到状态栏下面，按在抓条上其实是按在状态栏上 —— 系统拿去
    下拉通知栏，弹层纹丝不动。这里取 CSS env() 与宿主注入变量（KernelSU / WebUI X 的
    --safe-area-inset-top、--window-inset-top）里最大的一个；普通 WebView/浏览器下全为 0，不改变现状。 */
-:root { --sheet-safe-top: max(0px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--window-inset-top, 0px)); }
+:root { --sheet-safe-top: max(0px, var(--sat), var(--safe-area-inset-top, 0px), var(--window-inset-top, 0px)); }
 .sheet-mask {
   position: fixed; inset: 0; z-index: 120;
   background: rgba(0, 0, 0, .38);
@@ -1255,13 +1283,13 @@ button.xp:active, button.card:active { transform: scale(.985); }
   box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .sheet-grabber:active { cursor: grabbing; }
-.sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+.sheet-content { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; padding: 8px 20px calc(var(--sab) + 24px); }
 .sheet h3 { font-size: 18px; font-weight: 800; margin: 10px 0 12px; }
 /* 底部固定操作条（取消 / 保存）：不随内容滚动，长表单也能随时保存 */
 .sheet-footer {
   flex: none;
   display: flex; gap: 10px;
-  padding: 10px 20px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  padding: 10px 20px calc(var(--sab) + 12px);
   background: var(--card);
   border-top: .5px solid var(--hairline);
 }
@@ -1298,7 +1326,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .pembed-frame.pembed-wide { inset: auto; max-width: none; transform-origin: top left; }
 /* 悬浮圆钮：不占版面，压在面板内容之上（左下返回、右下刷新） */
 .pembed-tool {
-  position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 2;
+  position: absolute; bottom: calc(var(--sab) + 80px); z-index: 2;
   width: 42px; height: 42px; padding: 0; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; border: .5px solid var(--hairline);
@@ -1323,7 +1351,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .pembed-hint {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
   display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 62px);
+  padding: 10px 14px calc(var(--sab) + 62px);
   font-size: 12px; line-height: 1.55; color: var(--text-2);
   background: var(--card); border-top: .5px solid var(--hairline);
 }
@@ -1366,7 +1394,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
   box-shadow: var(--shadow-pop);
   animation: sheetUp .26s cubic-bezier(.32,.72,.35,1);
   display: flex; flex-direction: column;
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  padding-bottom: calc(var(--sab) + 16px);
 }
 .sel-pop::before { content: ''; display: block; width: 40px; height: 4.5px; border-radius: 999px; background: var(--fill-2); margin: 10px auto 2px; flex: none; transition: transform .16s ease, background-color .16s ease, box-shadow .16s ease; }
 .sel-pop.grab-pressed::before { transform:scaleX(1.22) scaleY(1.25); background:var(--accent); box-shadow:0 0 10px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -1380,7 +1408,7 @@ html.panel-open .progress-line.indeterminate > i { animation: none !important; }
 
 /* ---------- Toast（移到顶部，避开底部导航与操作区） ---------- */
 .toast {
-  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 14px);
+  position: fixed; left: 50%; top: calc(var(--sat) + 14px);
   transform: translateX(-50%);
   z-index: 200;
   /* 深色药丸 + 白字（新 UI 规格）：在任何页面底色上都同一条，不再随主题换底 */
@@ -1609,10 +1637,10 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 
 /* ---------- 保存条（Miuix 毛玻璃胶囊，与底栏同宽同风格） ---------- */
 .savebar {
-  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 86px);
+  position: fixed; left: 50%; bottom: calc(var(--nav-bottom) + 82px);
   transform: translateX(-50%); z-index: 95;
   display: flex; align-items: center; gap: 10px;
-  width: min(100% - 24px, 560px);
+  width: min(100% - 48px, 400px);
   background: var(--nav-bg);
   backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
   -webkit-backdrop-filter: blur(var(--bar-blur)) saturate(1.6);
@@ -1625,7 +1653,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 
 /* ---------- 回到顶部（深滚动后右下角浮现；与胶囊栏同风格；让位保存条、拖拽期隐藏） ---------- */
 .to-top {
-  position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 93px);   /* 与右缘同款 14px 边距：导航胶囊高 ≈65、底 14，顶缘 ≈safe+79，79+14=93 */
+  position: fixed; right: 14px; bottom: calc(var(--nav-bottom) + 89px);   /* 底栏顶缘（底边距 + 54）之上 11px，与底栏右缘的 14px 同属一组间距 */
   z-index: 88;
   width: 44px; height: 44px; border-radius: 999px;
   display: grid; place-items: center;
@@ -1643,7 +1671,7 @@ code.inline { font-family: ui-monospace, monospace; background: var(--fill); bor
 .to-top.on { opacity: 1; transform: none; pointer-events: auto; }
 .to-top:active { transform: scale(.92); transition: none; }
 /* 保存条占同一带（bottom 86 起、胶囊含 padding 高约 64）：有它时整体上移一行让位 */
-#app:has(.savebar) .to-top { bottom: calc(env(safe-area-inset-bottom, 0px) + 153px); }   /* 保存条高 ≈52、底 86，顶缘 ≈safe+138，+14 同款边距 */
+#app:has(.savebar) .to-top { bottom: calc(var(--nav-bottom) + 149px); }   /* 保存条高 52、底 82，顶缘 134，再上 15 */
 /* 拖拽排序进行态：浮动按钮不抢触点、不挡落点 */
 body:has(.dragging) .to-top { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .to-top { transition: none; } }
@@ -2450,7 +2478,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
      面板两侧会各留一条黑边，看着像没撑满。顶栏、正文、底部胶囊统一用 20px 页边距。 */
   #app { max-width: none; width: 100%; }
   .page { padding-left: 20px; padding-right: 20px; }
-  .tabbar, .savebar { width: calc(100% - 40px); }
+  .savebar { width: calc(100% - 40px); }
+  .tabbar { width: min(100% - 48px, 400px); }
 }
 
 @media (min-width: 1024px) {
@@ -2474,6 +2503,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
     border-right: .5px solid var(--hairline);
     box-shadow: none;                  /* 贴边整条，不再需要那层浮起阴影 */
   }
+  .ind { display: none; }                  /* 侧栏是竖排，横向胶囊滑块不适用 */
+  .tab.active, .tab.on { background: var(--pill); }
   .tab {
     flex: 0 0 68px; width: 100%; height: 68px; position: relative;
     padding: 11px 0 10px;

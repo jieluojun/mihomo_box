@@ -5427,6 +5427,36 @@ export function segSync(seg) {
   if (!seg.classList.contains('ready')) seg.classList.add('ready');
 }
 
+// 屏幕旋转 / 视口尺寸变化后，分段按钮的 offsetLeft 与宽度会变，但 segSync 只在点击或渲染时才被调用，
+// 滑块会停在旧位置（横屏时选中格的蓝色滑块错位，文字裸露）。这里统一重量所有分段控件。
+// 量取前先关掉滑块的 transition，让它直接落位，不做从旧位置滑过去的动画；量完再恢复。
+export function resyncSegs() {
+  const segs = [...document.querySelectorAll('.seg.has-ind')];
+  segs.forEach((seg) => {
+    const ind = seg.querySelector(':scope > i');
+    if (ind) ind.style.transition = 'none';
+    seg._segKey = '';   // 几何变了就必须重算，不能让缓存的旧 key 挡住
+    segSync(seg);       // 读 offsetWidth 时浏览器已结算样式，transform 会直接落到新位置
+  });
+  requestAnimationFrame(() => {
+    segs.forEach((seg) => {
+      const ind = seg.querySelector(':scope > i');
+      if (ind) ind.style.removeProperty('transition');
+    });
+  });
+}
+let segResyncTimer = 0;
+const scheduleSegResync = () => {
+  // 旋转当帧布局可能还没稳定：先量一次，再在动画结束后补量一次。
+  requestAnimationFrame(resyncSegs);
+  clearTimeout(segResyncTimer);
+  segResyncTimer = setTimeout(resyncSegs, 300);
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', scheduleSegResync, { passive: true });
+  window.addEventListener('orientationchange', scheduleSegResync, { passive: true });
+}
+
 export function segCtl(options, current, onChange) {
   const seg = h('div', { class: 'seg has-ind' }, h('i', { 'aria-hidden': 'true' }));
   const btns = options.map(([val, label]) => {

@@ -258,17 +258,16 @@ okGt(qa('#page-config .cg.config-grid').length, 0, '配置页应用 6 列入口�
 okEq(qa('#page-config .cg.config-grid > .c').length, 13, '配置页应有 13 个配置入口');
 okEq([...new Set(qa('#page-config .cg.config-grid > .c').map((c) => c.tagName))].join(','), 'BUTTON',
   '配置入口应是 <button>（键盘 / 读屏可达）');
-okEq(qa('#page-config .cg.config-grid > .c.s6').length, 1, '独占整行的入口只有全局配置');
-okEq(qa('#page-config .cg.config-grid > .c.s2').length, 6, '规则相关三项与隧道 / NTP / 实验性配置各三列并排');
-// 跨度自洽：s2 = 2 列、s6 = 6 列、默认 = 3 列；每行必须正好占满 6 列，
-// 所以「总跨度 % 6 === 0」是一条很灵的排布回归断言（错位会立刻暴露）。
+// 单排：每个入口独占一行（不再用 s2 / s6 跨度并排），标题与副标题不滚动（无 .marquee）
+okEq(qa('#page-config .cg.config-grid .marquee').length, 0, '配置入口标题 / 副标题不应滚动（无 .marquee）');
+// jsdom 没有布局引擎，几何量不出来：这里只做结构与样式表的断言。
+// 单排 = 样式表里配置栅格是单列（不是 6 列按跨度排），且格子上没有跨度类。
+okEq(qa('#page-config .cg.config-grid > .c').every((c) => c.tagName === 'BUTTON' && !c.classList.contains('s2') && !c.classList.contains('s6')),
+  true, '配置入口都是不带跨度类的整行格子（单排）');
 {
-  const cells = qa('#page-config .cg.config-grid > .c');
-  const span = cells.reduce((n, c) => n + (c.classList.contains('s2') ? 2 : c.classList.contains('s6') ? 6 : 3), 0);
-  okEq(span % 6, 0, `配置入口的栅格跨度应正好占满整行（总 ${span} 列）`);
-  // 布局：全局配置(6) / DNS+嗅探(6) / 入站(6) / 出站+代理组(6) /
-  //       入站+出站(6) / 代理组+代理合集(6) / 规则三列(6) / 低频三列(6) = 36
-  okEq(span, 36, '配置入口总跨度为 36 列（6 行 × 6 列）');
+  const cssText = fs.readFileSync(path.join(UI, 'css/style.css'), 'utf8');
+  okEq(/\.cg\.config-grid\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;?\s*\}/.test(cssText), true,
+    '样式表：配置入口栅格为单列 minmax(0, 1fr)');
 }
 okGt(txt(q('#page-config .cg.config-grid > .c')).length, 3, '配置入口应有标题与副标题');
 window.navTo && window.navTo('page-c-inbound');

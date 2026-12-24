@@ -2,7 +2,7 @@ import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateC
 // ============================================================
 // 配置中心：13 个官方 Wiki 章节 + Smart / eBPF
 // ============================================================
-import { h, state, get, set, unset, badge, note, groupTitle, card, chev, switchCtl, ntoast, confirmSheet, openSheet, closeSheet, markDirty, requestServiceRestartOnSave, requestTransparentModeOnSave, setSaveBarSuppressed, deepClone, selectCtl, parseJsonLoose, renderKeepScroll, applyConfigDraft, parseConfigText, marqueeText, observeMarqueeText, stopMarqueeObservation, shell } from './core.js';
+import { h, state, get, set, unset, badge, note, groupTitle, card, chev, switchCtl, ntoast, confirmSheet, openSheet, closeSheet, markDirty, requestServiceRestartOnSave, requestTransparentModeOnSave, setSaveBarSuppressed, deepClone, selectCtl, parseJsonLoose, renderKeepScroll, applyConfigDraft, parseConfigText, shell } from './core.js';
 import { fieldRow, renderSections, listEditor } from './fields.js';
 
 // ---------------- 常见选择池 ----------------
@@ -100,38 +100,32 @@ function renderConfigHubCore(el) {
     ['流量隧道', 'NTP', '实验性配置'],
   ];
 
-  // 6 列栅格：独占整行 → s6（6 列）；两列并排 → 默认 3 列；三列并排 → s2（2 列）。
-  // 与代理页 / 工具页共用同一套 .cg > .c 卡片（边框、圆角、按压回弹都一致）。
-  const spanClass = (n) => n === 1 ? 's6' : n === 2 ? '' : 's2';
+  // 单排：每个入口独占一行（分组只决定顺序，不再并排）。
+  // 卡片本身仍是 .cg > .c，边框、圆角、按压回弹与代理页 / 工具页一致。
   const tiles = new Map(rows.map(r => [r.title, r]));
   // 不再用外层卡片包住所有格子：每格自己就是一张卡片（与代理页代理组卡片同款）
   const list = h('div', { class: 'cg config-grid' });
-  // 页面要重建：先断开上一轮的长文本观察，别让被替换掉的格子继续被持有
-  stopMarqueeObservation();
   // 缺行的兜底：按 title 取不到就跳过（宁可少一格，也不留空位错位）
   hubLayout.forEach(group => {
     group.forEach(title => {
       const r = tiles.get(title);
       if (!r) return;
       // 格子里只有标题与副标题：不放右侧箭头（整格可点），左右边距靠 CSS 的对称 padding。
-      // 两者都套上 .marquee：格子窄（三列并排 / 长状态串）放不下时缓慢来回滚，
-      // 而不是截断成「3 个端口 · TUN 关 · 12 个…」。
-      const titleText = h('span', { class: 'marquee-text' }, r.title);
+      // 不做横向滚动：放不下时由 CSS 截断成省略号。
+      const titleText = h('span', {}, r.title);
       if (r.tagPrefix) { titleText.append(' '); titleText.append(badge('liuran001 专属', 'p')); }
       // 用 <button> 当格子：键盘与读屏可直接识别为可操作项，省掉手工转发 keydown。
       // 视觉外观完全由 .cg > .c 提供，与用 div 时一致。
       list.append(h('button', {
-        type: 'button', class: `c ${spanClass(group.length)}`.trim(),
+        type: 'button', class: 'c',
         onclick: () => window.navTo(r.page),
       },
-      h('div', { class: 'tt marquee' }, titleText),
-      marqueeText(r.sub, 'ss')));
+      h('div', { class: 'tt' }, titleText),
+      h('div', { class: 'ss', text: r.sub })));
     });
   });
   // 说明放在格子列表之后（页面底部）：让入口格子成为首屏主角，说明文字不再挤在最上方。
   el.append(list, note('所有字段与 <a href="https://wiki.metacubex.one/" target="_blank">mihomo 官方文档</a> 1:1 对应。修改后点击底部「保存」生效。'));
-  // 布局完成后再量（此时宽度才是真的）；量不到宽度的会在进入视口时补量
-  list.querySelectorAll('.marquee').forEach(observeMarqueeText);
 }
 
 // ============================================================

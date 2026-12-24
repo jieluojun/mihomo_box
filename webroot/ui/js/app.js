@@ -280,92 +280,117 @@ document.getElementById('backBtn').onclick = () => {
     showPage(back);   // 兜底：无历史可弹（异常态）就地回父页
   }
 };
-// ================= 底栏：流体滑块 + 按压充气 =================
-// 两段式反馈（新 UI 的触感来源）：
-//   按下 → 滑块在当前格「充气」（随时间做缓入放大，最长 13%/16%），底栏整体放大 2.4%/3.6%，
-//          被按的 tab 图标跟着微缩放大 + 上浮 1.2px；
-//   松手 → 若换了格，滑块带着残余的充气量滑到新格（位移 62ms 起手、落位带过冲），
-//          移动结束（240ms 后）再收回 1:1。没换格就直接收回。
-// 为什么用 rAF 而不是 CSS transition：充气量是「按住时长」的连续函数（1-e^(-t/260)），
-// 停在不同位置放大倍数不同，CSS 只能给固定目标值，按得久和刚按一下看起来没区别。
+// ================= 底栏：胶囊滑块（仿 KernelSU 的 GlassNavigationBar） =================
+// 行为与 KernelSU 一致：
+//   按下     → 胶囊移到手指所在的格，颜色加深到按压色；
+//   按住横向拖动 → 胶囊跟着手指走，两端夹住、不越过最外侧的格；跨过格线时预览即将选中的格；
+//   松手     → 选中松手位置所在的格并切页。轻点即按下并松开那一格。
+// 几何对齐 KernelSU：内容左右各留 8dp；胶囊上下各收 3dp（CSS）；两侧各比格宽多 5dp（IndicatorOverhang）。
+// 为什么用底栏自己的 pointer 事件而不是每个 tab 的 click：拖动要在整条栏上跟踪手指，
+// 并且要在松手那一刻才决定选中哪一格；click 只在「按下和抬起在同一格」时才有，无法支持拖动。
+const TABBAR_PAD_X = 8, TABBAR_INSET_Y = 3, TABBAR_OVERHANG = 5, TABBAR_SLOP = 8;
 const tabbarEl = document.getElementById('tabbar');
 const tabInd = document.getElementById('ind');
 const tabEls = [...document.querySelectorAll('#tabbar .tab')];
-let indIdx = 0;                 // 滑块当前停在第几格
-let inflateRaf = 0, pressingIdx = -1, pressT0 = 0;
-let curScaleX = 1, curScaleY = 1;
-let settleTimer = 0;
+let indIdx = Math.max(0, tabEls.findIndex(t => t.classList.contains('active')));  // 胶囊停在第几格
+let barDown = null;     // 进行中的按压：{ id, downX, grab, pressedIdx, dragging }
 
-function indMoveTo(i, sx, sy) {
+// 宽屏侧栏模式下胶囊被隐藏、底栏是竖排：不接管指针，保持原来的点击切页
+function barHorizontal() {
+  return !!tabInd && getComputedStyle(tabInd).display !== 'none';
+}
+function barSlotW() {
+  return Math.max(0, (tabbarEl.clientWidth - TABBAR_PAD_X * 2) / tabEls.length);
+}
+function barSlotLeft(i) { return TABBAR_PAD_X + i * barSlotW() - TABBAR_OVERHANG; }
+function barIndexAt(x) {
+  const w = barSlotW();
+  if (w <= 0) return indIdx;
+  return Math.min(tabEls.length - 1, Math.max(0, Math.floor((x - TABBAR_PAD_X) / w)));
+}
+function placeInd(left) {
   if (!tabInd) return;
-  tabInd.style.transform = `translateX(${i * 100}%) scale(${(sx || 1).toFixed(4)},${(sy || 1).toFixed(4)})`;
+  tabInd.style.width = (barSlotW() + TABBAR_OVERHANG * 2) + 'px';
+  tabInd.style.transform = `translateX(${left.toFixed(2)}px)`;
 }
-function stopInflate() {
-  if (inflateRaf) { cancelAnimationFrame(inflateRaf); inflateRaf = 0; }
+function setPressedTab(i) {
+  tabEls.forEach((t, k) => t.classList.toggle('press', k === i));
 }
-function tickInflate(now) {
-  if (pressingIdx < 0) return;
-  const p = 1 - Math.exp(-(now - pressT0) / 260);
-  curScaleX = 1 + 0.13 * p;
-  curScaleY = 1 + 0.16 * p;
-  indMoveTo(indIdx, curScaleX, curScaleY);
-  const ct = tabEls[pressingIdx] && tabEls[pressingIdx].querySelector('.ct');
-  if (ct) {
-    const ic = pressingIdx === indIdx ? (1 + 0.07 * p) : (0.95 + 0.11 * p);
-    ct.style.transform = `scale(${ic.toFixed(4)}) translateY(${(-1.2 * p).toFixed(2)}px)`;
-  }
-  inflateRaf = requestAnimationFrame(tickInflate);
-}
-// 滑块跳到某格时不播放「从左端滑过来」：切换前先把 transform 无过渡地设到目标位置。
-// .ind 的过渡只在换格时才有意义，这里靠一个瞬时 class 关掉它。
-function indSnap(i) {
+// 手势结束：胶囊带着过渡滑到选中格（CSS 过渡负责弹性）
+function barAnimateTo(i) {
   indIdx = i;
+  placeInd(barSlotLeft(i));
+}
+// 供 showPage / 手势返回 / 键盘切页同步胶囊：不播放「从左端滑过来」，直接落位。
+// 已经在目标格就直接返回——松手时胶囊正带着过渡滑向这里，不能在这一刻被瞬间拉过去。
+function indSnap(i) {
+  if (i === indIdx || !tabInd) { indIdx = i; return; }
+  indIdx = i;
+  tabInd.classList.add('snap');
+  placeInd(barSlotLeft(i));
+  requestAnimationFrame(() => tabInd.classList.remove('snap'));
+}
+// 视口尺寸变化（旋转、侧栏切换）：按当前格重新摆放，不做过渡
+function barReposition() {
   if (!tabInd) return;
-  tabInd.classList.add('inflating');
-  indMoveTo(i);
-  // 下一帧再恢复过渡属性（不然关掉过渡会被延续到未来的位移上）
-  requestAnimationFrame(() => tabInd.classList.remove('inflating'));
+  tabInd.classList.add('snap');
+  placeInd(barSlotLeft(indIdx));
+  requestAnimationFrame(() => tabInd.classList.remove('snap'));
 }
 
-tabEls.forEach((t, i) => {
-  t.addEventListener('pointerdown', () => {
-    clearTimeout(settleTimer);
-    stopInflate();
-    pressingIdx = i;
-    pressT0 = performance.now();
-    t.classList.add('press');
-    if (tabbarEl) tabbarEl.classList.add('dock-press');
-    if (tabInd) tabInd.classList.add('inflating');
-    inflateRaf = requestAnimationFrame(tickInflate);
-  });
-  const release = (isClick) => {
-    if (pressingIdx !== i) return;
-    stopInflate();
-    pressingIdx = -1;
-    t.classList.remove('press');
-    if (tabbarEl) tabbarEl.classList.remove('dock-press');
-    if (tabInd) tabInd.classList.remove('inflating');
-    const ct = t.querySelector('.ct');
-    if (ct) ct.style.transform = 'scale(1)';
-    if (isClick && i !== indIdx) {
-      // 换格：带着残余充气量滑过去，240ms 后收回（这段过冲就是「跟手」的观感）
-      const d = Math.abs(i - indIdx);
-      indIdx = i;
-      indMoveTo(i, Math.max(curScaleX, 1 + 0.04 * d), Math.max(curScaleY * 0.97, 1));
-      settleTimer = setTimeout(() => { indMoveTo(indIdx); curScaleX = curScaleY = 1; }, 240);
-    } else {
-      indMoveTo(indIdx);
-      curScaleX = curScaleY = 1;
-    }
-  };
-  t.addEventListener('pointerup', () => release(true));
-  t.addEventListener('pointerleave', () => release(false));
-  t.addEventListener('pointercancel', () => release(false));
-  // 正常点击切换：只挂 click。少掉 pointerdown 抢先触发，横向滑动掠过标签栏时不再误切页；
-  // click 在滑动结束抬起手指且未产生横向位移时才会派发，天然防误触。
-  t.addEventListener('click', () => navTo(t.dataset.page));
+tabbarEl.addEventListener('pointerdown', (e) => {
+  if (!barHorizontal() || e.button !== 0) return;
+  const x = e.clientX - tabbarEl.getBoundingClientRect().left;
+  const pressedIdx = barIndexAt(x);
+  barDown = { id: e.pointerId, downX: x, grab: 0, pressedIdx, dragging: false };
+  // 捕获指针：手指滑出栏外也能收到抬起事件，不会卡在按压态
+  try { tabbarEl.setPointerCapture(e.pointerId); } catch (_) {}
+  tabbarEl.classList.add('pressing', 'dock-press');
+  setPressedTab(pressedIdx);
+  placeInd(barSlotLeft(pressedIdx));
 });
-if (tabInd) { tabInd.style.transform = 'translateX(0)'; }
+tabbarEl.addEventListener('pointermove', (e) => {
+  const g = barDown;
+  if (!g || e.pointerId !== g.id) return;
+  const x = e.clientX - tabbarEl.getBoundingClientRect().left;
+  if (!g.dragging) {
+    if (Math.abs(x - g.downX) < TABBAR_SLOP) return;   // 未过滑动阈值：仍算按下/点击
+    g.dragging = true;
+    // 抓住的位置：按下时手指相对胶囊的偏移。之后胶囊按这个偏移跟手，不会突然跳到手指正下方
+    g.grab = g.downX - barSlotLeft(g.pressedIdx);
+    tabInd.classList.add('dragging');
+  }
+  const minLeft = barSlotLeft(0), maxLeft = barSlotLeft(tabEls.length - 1);
+  placeInd(Math.min(maxLeft, Math.max(minLeft, x - g.grab)));
+  const next = barIndexAt(x);
+  if (next !== g.pressedIdx) { g.pressedIdx = next; setPressedTab(next); }
+});
+function barEnd(e, cancelled) {
+  const g = barDown;
+  if (!g || e.pointerId !== g.id) return;
+  barDown = null;
+  tabbarEl.classList.remove('pressing', 'dock-press');
+  if (tabInd) tabInd.classList.remove('dragging');
+  setPressedTab(-1);
+  if (cancelled) { barAnimateTo(indIdx); return; }
+  const x = e.clientX - tabbarEl.getBoundingClientRect().left;
+  const sel = barIndexAt(x);
+  barAnimateTo(sel);
+  const t = tabEls[sel];
+  if (t && !t.classList.contains('active')) navTo(t.dataset.page);
+}
+tabbarEl.addEventListener('pointerup', (e) => barEnd(e, false));
+tabbarEl.addEventListener('pointercancel', (e) => barEnd(e, true));
+
+// 键盘 / 读屏触发的 click（detail 为 0）仍走这里；鼠标与触摸的点击已由上面的指针流程处理。
+tabEls.forEach((t) => {
+  t.addEventListener('click', (e) => {
+    if (barHorizontal() && e.detail > 0) return;
+    navTo(t.dataset.page);
+  });
+});
+window.addEventListener('resize', barReposition, { passive: true });
+barReposition();
 window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不经点击的切页）
 
 // ================= 主题 =================
@@ -2453,7 +2478,16 @@ async function quickResPaint(el, opts = {}) {
 let lastScrollTs = 0;
 let lastNavTs = 0;   // 最近一次切页时刻：来回点导航栏时，0.5~1.5s 的间隙比 navPending 宽，轮询专挑缝里钻——
                      // 桥回调落地的那一帧就是「每隔几秒突然顿一下」。用突发冷却把缝也封上。
-document.addEventListener('scroll', () => { lastScrollTs = Date.now(); updateToTop(); }, { capture: true, passive: true });
+document.addEventListener('scroll', () => { lastScrollTs = Date.now(); updateToTop(); updateAppbarBand(); }, { capture: true, passive: true });
+
+// 顶栏材质带（仿 KernelSU 的 progressive band）：静止时栏体透明，页面滚动后才淡入模糊带。
+// 与 KernelSU 一致——带子随滚动出现，展开（未滚动）时为 0。挂在上面同一个滚动监听里，不新增处理器。
+const appbarEl = document.getElementById('appbar');
+function updateAppbarBand() {
+  if (!appbarEl) return;
+  const on = (window.scrollY || window.pageYOffset || 0) > 0;
+  if (appbarEl._on !== on) { appbarEl._on = on; appbarEl.classList.toggle('is-scrolled', on); }
+}
 
 // 回到顶部：滚过约 0.55 屏后右下角浮现；显隐复用上面既有滚动监听顺带刷新，
 // 不新增逐事件处理器（resize 罕见、单独挂一个）。点击平滑回顶，程序滚动同样
@@ -6511,7 +6545,14 @@ async function boot() {
     setUnauthorizedHandler(() => tokenGate(() => window.location.reload()));
     initPWA();
   }
-  // 不调用 fullScreen/enableEdgeToEdge —— 保留系统状态栏与导航栏，非全屏体验更自然
+  // 沉浸式（仅管理器内）：管理器的 WebUI 默认给内容加系统栏内边距，页面到不了小白条下面，
+  // 底栏因此比管理器自带的底栏高出一截，底部也留着一条白。开启 edge-to-edge 后页面画到系统栏下面，
+  // 管理器会把系统栏高度注入为 --safe-area-inset-*，由 style.css 的 --sab / --sat 读取。
+  // 状态栏颜色与图标没有桥接接口可设，由管理器的 Activity 决定，这里管不到。
+  // 没有 ksu 对象（浏览器远程访问）就什么都不做，行为与之前一致。
+  try {
+    if (window.ksu && typeof window.ksu.enableEdgeToEdge === 'function') window.ksu.enableEdgeToEdge(true);
+  } catch (_) { /* 桥异常时保持默认布局 */ }
 
   // 单次高效聚合拉取 boot-data（聚合状态、配置、版本、日志，省去 4 次连续或并发 bridge/CGI 往返）
   if (DEMO) {
