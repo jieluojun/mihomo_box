@@ -2953,8 +2953,8 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
       const scale = Math.min(1, viewportWidth / width);
       frame.style.width = `${width}px`;
       // 高度扣掉顶部状态栏让出的 --sat（与 .pembed-frame 的 top 保持一致）
-      frame.style.height = `calc((${viewportHeight}px - var(--sat)) / ${scale})`;
-      frame.style.left = '0'; frame.style.top = 'var(--sat)';
+      frame.style.height = `calc((${viewportHeight}px - var(--sat) - var(--nav-bottom)) / ${scale})`;
+      frame.style.left = '0'; frame.style.top = 'var(--sat)'; frame.style.bottom = 'auto';
       frame.style.right = 'auto'; frame.style.bottom = 'auto';
       frame.style.transform = `scale(${scale})`;
     };

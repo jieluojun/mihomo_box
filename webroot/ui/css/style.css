@@ -1317,8 +1317,10 @@ button.xp:active, button.card:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .pembed { animation: none; } }
 /* 顶部让出状态栏（--sat，沉浸式时才有值；普通浏览器为 0）：否则沉浸式下 iframe 会铺到
    状态栏底下，面板顶栏与 IPPure 内容被系统时间/电量遮住。背景仍由 .pembed 垫满整屏。 */
+/* 底边让出与主页底栏同一基线（--nav-bottom）：外部面板自己的底栏（如 zashboard）原先贴着
+   系统小白条，现在与主页底栏高度一致。 */
 .pembed-frame {
-  position: absolute; top: var(--sat); left: 0; width: 100%; height: calc(100% - var(--sat)); border: 0; display: block;
+  position: absolute; top: var(--sat); left: 0; width: 100%; height: calc(100% - var(--sat) - var(--nav-bottom)); border: 0; display: block;
   /* 初始 about:blank、导航提交后到目标 CSS 首次绘制之间都用宿主主题打底。
      禁止写死 #fff：那会在深色模式下形成清晰的白闪。 */
   background: var(--bg);
