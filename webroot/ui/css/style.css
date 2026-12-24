@@ -31,6 +31,7 @@
   --nav-bottom: max(24px, var(--sab));
   --bg: #EEEFF3;
   --card: #FBFAFC;
+  --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-2: #FFFFFF;
   --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
@@ -88,6 +89,7 @@
 html[data-theme="dark"] {
   --bg: #0C0C0F;
   --card: #1A1A1F;
+  --card-rgb: 26 26 31;      /* --card 的 RGB 分量（深色） */
   --card-2: #232329;
   --fill: #26262C;
   --fill-2: rgba(120, 120, 128, .3);
@@ -2911,3 +2913,57 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .src-find .src-find-opt[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .src-find .src-find-opt:active { background: var(--fill-2); }
 .src-find .src-find-count.bad { color: #FF5A5F; }
+
+/* ---------- 外观设置（长按顶栏主题按钮）：卡片透明度 + 自定义背景 ----------
+   卡片透明度：只在用户把它调低时（html[data-card-custom]）才改卡片底色，默认 100% 时完全不改变原样式。 */
+html[data-card-custom] .card,
+html[data-card-custom] .cg > .c,
+html[data-card-custom] .proxy-group-card.card,
+html[data-card-custom] .proxy-provider-card,
+html[data-card-custom] .proxy-controls,
+html[data-card-custom] #proxies-overview {
+  background-color: rgb(var(--card-rgb) / var(--card-alpha, 1));
+}
+/* 自定义背景：固定在视口底下，内容与顶栏的模糊都叠在它上面 */
+#customBg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  display: none; background: center / cover no-repeat;
+}
+html[data-custom-bg] #customBg { display: block; }
+/* 顶栏主题按钮：长按时不弹系统菜单、不选中文字 */
+#themeBtn { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* 外观弹窗：居中，与代理页「显示选项」菜单同为纯模糊（无底色、无阴影、无描边，blur(32px)） */
+.theme-pop {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 75;
+  width: min(100% - 40px, 320px); box-sizing: border-box; padding: 18px;
+  display: flex; flex-direction: column; gap: 16px;
+  border-radius: 18px;
+  background: transparent;
+  backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+  box-shadow: none;
+}
+.theme-pop[hidden] { display: none; }
+.theme-pop.is-opening { animation: theme-pop-in .24s cubic-bezier(.2,.8,.2,1) both; }
+.theme-pop.is-closing { animation: theme-pop-out .2s ease-in both; }
+@keyframes theme-pop-in {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes theme-pop-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(.97); }
+}
+@media (prefers-reduced-motion: reduce) { .theme-pop.is-opening, .theme-pop.is-closing { animation: none; } }
+.theme-pop-title { font-size: 16px; font-weight: 750; color: var(--text); }
+.theme-pop-sec { display: flex; flex-direction: column; gap: 8px; }
+.theme-pop-label { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.theme-pop-val { font-variant-numeric: tabular-nums; color: var(--text); }
+.theme-pop-row { display: flex; gap: 8px; }
+.theme-pop-btn {
+  flex: 1 1 0; height: 38px; border: 0; border-radius: 19px; cursor: pointer;
+  background: var(--fill); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600;
+}
+.theme-pop-btn:active { background: var(--fill-2); }
+.theme-pop-hint { font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.theme-pop input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }

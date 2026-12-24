@@ -417,6 +417,10 @@ function applyTheme(t) {
   }
 }
 themeBtn.onclick = () => {
+  // 长按已经打开了外观弹窗：这次抬起不再切主题
+  if (themeLongFired) { themeLongFired = false; return; }
+  // 弹窗开着时点主题按钮：只收起弹窗，不切主题
+  if (themePop && !themePop.hidden) { closeThemePop(); return; }
   const cur = localStorage.getItem('theme') || 'auto';
   const next = cur === 'auto' ? 'light' : cur === 'light' ? 'dark' : 'auto';
   localStorage.setItem('theme', next);
@@ -7086,3 +7090,160 @@ function renderAppbarBtnStrokes() {
     }).observe(appbar, { childList: true, subtree: true });
   }
 })();
+
+// ================= 外观弹窗：长按顶栏主题按钮 =================
+// 长按主题按钮（约 480ms）弹出居中的纯模糊弹窗，与代理页「显示选项」菜单同一质感。
+// 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
+//   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数。
+const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha' };
+const CARD_ALPHA_MIN = 30;
+const customBgEl = h('div', { id: 'customBg', 'aria-hidden': 'true' });
+document.body.append(customBgEl);
+
+function readCardAlpha() {
+  let v = 100;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.alpha), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(100, Math.max(CARD_ALPHA_MIN, v)) : 100;
+}
+function applyCardAlpha(v) {
+  const root = document.documentElement;
+  root.style.setProperty('--card-alpha', (v / 100).toFixed(2));
+  // 默认 100% 时不挂标记，卡片保持原样式；调低后才启用透明底色
+  if (v < 100) root.setAttribute('data-card-custom', '');
+  else root.removeAttribute('data-card-custom');
+}
+function applyCustomBg(dataUrl) {
+  const root = document.documentElement;
+  if (dataUrl) {
+    customBgEl.style.backgroundImage = `url("${dataUrl}")`;
+    root.setAttribute('data-custom-bg', '');
+  } else {
+    customBgEl.style.backgroundImage = '';
+    root.removeAttribute('data-custom-bg');
+  }
+}
+(function restoreAppearance() {
+  let bg = null;
+  try { bg = localStorage.getItem(UI_KEYS.bg); } catch (_) {}
+  applyCustomBg(bg);
+  applyCardAlpha(readCardAlpha());
+})();
+
+// 把用户选的图压成最长边 1280px 的 JPEG，控制 localStorage 占用；透明区域先铺白底
+function compressBgImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const max = 1280;
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      resolve(cv.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+let themePop = null;
+let themePopListening = false;
+let themeLongFired = false;
+let themePressTimer = 0;
+
+function onThemePopDown(ev) {
+  if (!themePop || themePop.hidden) return;
+  if (themePop.contains(ev.target) || themeBtn.contains(ev.target)) return;
+  closeThemePop();
+}
+function onThemePopKey(ev) { if (ev.key === 'Escape') closeThemePop(); }
+
+function buildThemePop() {
+  const fileInput = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': '选择背景图片' });
+  const pickBtn = h('button', { type: 'button', class: 'theme-pop-btn', text: '选择图片', onclick: () => fileInput.click() });
+  const resetBtn = h('button', { type: 'button', class: 'theme-pop-btn', text: '恢复默认', onclick: () => {
+    try { localStorage.removeItem(UI_KEYS.bg); } catch (_) {}
+    applyCustomBg(null);
+    uiToast('已恢复默认背景');
+  } });
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!f) return;
+    let data = '';
+    try { data = await compressBgImage(f); } catch (_) { uiToast('无法读取这张图片'); return; }
+    try { localStorage.setItem(UI_KEYS.bg, data); }
+    catch (_) { uiToast('保存失败：存储空间不足，请换一张更小的图片'); return; }
+    applyCustomBg(data);
+    uiToast('已设置自定义背景');
+  });
+
+  const alphaVal = h('span', { class: 'theme-pop-val' });
+  const range = h('input', { type: 'range', min: String(CARD_ALPHA_MIN), max: '100', step: '5', 'aria-label': '卡片透明度' });
+  range.addEventListener('input', () => {
+    const v = parseInt(range.value, 10);
+    alphaVal.textContent = v + '%';
+    applyCardAlpha(v);
+  });
+  range.addEventListener('change', () => {
+    const v = parseInt(range.value, 10);
+    try { localStorage.setItem(UI_KEYS.alpha, String(v)); } catch (_) {}
+  });
+
+  const pop = h('div', { class: 'theme-pop', role: 'dialog', 'aria-label': '外观设置', hidden: true },
+    h('div', { class: 'theme-pop-title', text: '外观' }),
+    h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label', text: '自定义背景' }),
+      h('div', { class: 'theme-pop-row' }, pickBtn, resetBtn),
+      h('div', { class: 'theme-pop-hint', text: '图片只保存在本机，仅用于界面背景。' }),
+      fileInput),
+    h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '卡片透明度' }), alphaVal),
+      range));
+  document.body.append(pop);
+  pop._range = range;
+  pop._alphaVal = alphaVal;
+  return pop;
+}
+
+function openThemePop() {
+  if (!themePop) themePop = buildThemePop();
+  const v = readCardAlpha();
+  themePop._range.value = String(v);
+  themePop._alphaVal.textContent = v + '%';
+  themePop.classList.remove('is-closing');
+  themePop.hidden = false;
+  themePop.classList.add('is-opening');
+  if (!themePopListening) {
+    document.addEventListener('pointerdown', onThemePopDown, true);
+    document.addEventListener('keydown', onThemePopKey);
+    themePopListening = true;
+  }
+}
+function closeThemePop() {
+  if (!themePop || themePop.hidden || themePop.classList.contains('is-closing')) return;
+  themePop.classList.remove('is-opening');
+  themePop.classList.add('is-closing');
+  setTimeout(() => { themePop.hidden = true; themePop.classList.remove('is-closing'); }, 220);
+  if (themePopListening) {
+    document.removeEventListener('pointerdown', onThemePopDown, true);
+    document.removeEventListener('keydown', onThemePopKey);
+    themePopListening = false;
+  }
+}
+
+// 长按判定：按下后 480ms 仍未抬起就视为长按；抬起、移出或取消则作废
+themeBtn.addEventListener('pointerdown', () => {
+  themeLongFired = false;
+  clearTimeout(themePressTimer);
+  themePressTimer = setTimeout(() => { themeLongFired = true; openThemePop(); }, 480);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t =>
+  themeBtn.addEventListener(t, () => clearTimeout(themePressTimer)));
+themeBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
