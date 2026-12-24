@@ -35,7 +35,9 @@
      三层白色叠加的近似。--nav 保留作为其它地方的实色参照。 */
   --nav: #FFFFFF;
   --glass-bar: rgba(255, 255, 255, .62);
-  --glass-edge: rgba(255, 255, 255, .6);
+  --glass-edge: rgba(255, 255, 255, .1);
+  --glass-rim-a: rgba(255, 255, 255, .5);   /* 左侧主光在内侧的高光（primary） */
+  --glass-rim-b: rgba(255, 255, 255, .3);   /* 右下副光（secondary） */
   --glass-blur: 20px;
   --pill: #EAEFF5;
   --ink: #374151;
@@ -89,7 +91,9 @@ html[data-theme="dark"] {
      原先偏亮（约 #28-#36），底栏看起来发白。0.8 的不透明度保证底下卡片的颜色透不过来太多。
      边缘高光比浅色弱 */
   --glass-bar: rgba(34, 34, 38, .8);
-  --glass-edge: rgba(255, 255, 255, .14);
+  --glass-edge: rgba(255, 255, 255, .1);
+  --glass-rim-a: rgba(255, 255, 255, .4);
+  --glass-rim-b: rgba(255, 255, 255, .2);
   --pill: #2B2D38;
   --ink: #B4B6C0;
   --nav-bg: #1C1C22;
@@ -250,27 +254,29 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
   transform: translateX(-50%) scale(1);
   z-index: 90;
   display: grid; grid-template-columns: repeat(4, 1fr); align-items: center;
-  width: min(100% - 24px, 540px); height: 68px;
+  width: min(100% - 24px, 540px); height: 54px;
   padding: 6px;
   border-radius: 9999px;
-  /* 底栏材质（仿 miuix 纯净薄玻璃）：半透明底 + 20px 模糊，外加 0.5px 边缘高光 */
+  /* 底栏材质（对齐 KernelSU 的 miuix GlassNavigationBar）：
+     - 高 54dp 的胶囊（GlassNavigationBarDefaults.Height），不是更厚的 68px；
+     - 半透明底 + 20dp 模糊（PuredThinGlass）；
+     - 0.8dp 的白色描边（GlassEdgeStrokes 的 flat stroke），
+       外加从左上打光的内侧高光（primary/secondary 两路光）。着色器做的是逐像素法线光照，
+       这里用两道 inset 阴影近似，边缘的亮暗分布与源码一致；
+     - 阴影取 GlassShadows.Float：黑色 0.05、模糊 24，无偏移，亮暗两个主题相同。 */
   background: var(--glass-bar);
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: .5px solid var(--glass-edge);
-  box-shadow: 0 8px 28px rgba(15, 23, 42, .1), 0 1px 3px rgba(15, 23, 42, .05);
+  border: .8px solid var(--glass-edge);
+  box-shadow: 0 0 24px rgba(0, 0, 0, .05),
+    inset 1.2px 0 1.2px -1px var(--glass-rim-a),
+    inset -0.6px -0.6px 1.2px -1px var(--glass-rim-b);
   transition: transform .48s var(--spring), box-shadow .4s ease;
   will-change: transform;
 }
+/* 按压时保留整体放大的触感；阴影不随按压加重，始终是 Float 阴影 */
 .tabbar.dock-press {
   transform: translateX(-50%) scale(1.024, 1.036);
-  box-shadow: 0 12px 34px rgba(15, 23, 42, .15), 0 2px 6px rgba(15, 23, 42, .07);
-}
-html[data-theme="dark"] .tabbar {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .07);
-}
-html[data-theme="dark"] .tabbar.dock-press {
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .65), 0 0 0 .5px rgba(255, 255, 255, .08);
 }
 /* 滑块：宽度 = 一格；位移由 JS 写 transform，所以这里只定几何与缓动 */
 .ind {
