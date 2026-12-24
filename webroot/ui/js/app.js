@@ -4468,12 +4468,17 @@ function ensureSrcEditor() {
     // 输入法弹出：浏览器模式由 core.js 把键盘高度写进 --kb-h（布局视口不变）；管理器模式布局视口本身已被压矮，--kb-h 为 0
     const kb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-h')) || 0;
     const top = editorBox.getBoundingClientRect().top;
-    // 操作条底边的上限：页面底部 padding 已含安全区与底栏让位（.page）
-    let bottomLimit = vh - kb - (parseFloat(getComputedStyle(page).paddingBottom) || 0);
+    // 最下面的操作条要贴着底栏（上方留 12px），不再按页面底部 padding 整块让位
+    let bottomLimit = vh - kb - 12;
+    const tb = document.querySelector('.tabbar');
+    if (tb && tb.getBoundingClientRect().height > 0) bottomLimit = Math.min(bottomLimit, tb.getBoundingClientRect().top - 12);
     // 全局「未保存更改」保存条（fixed，悬在底栏上方）显示时，操作条必须落在它上面，不能被盖住
     const sb = document.getElementById('saveBar');
     if (sb && !sb.hidden) bottomLimit = Math.min(bottomLimit, sb.getBoundingClientRect().top - 8);
-    const px = Math.round(Math.max(SRC_MIN_H, bottomLimit - top - footRow.offsetHeight - 10)) + 'px';
+    // 编辑框下方的工具行与操作条（含各自的上外边距）占用的高度
+    const below = tools.offsetHeight + footRow.offsetHeight
+      + (parseFloat(getComputedStyle(tools).marginTop) || 0) + (parseFloat(getComputedStyle(footRow).marginTop) || 0);
+    const px = Math.round(Math.max(SRC_MIN_H, bottomLimit - top - below)) + 'px';
     if (editorBox.style.height !== px) { editorBox.style.height = px; syncGutter(false); }
   };
 
@@ -4503,7 +4508,7 @@ function mountSrcPage(el) {
   const ed = ensureSrcEditor();
   const page = el || document.getElementById('page-c-source');
   if (!page || ed.editorBox.parentNode === page) return;
-  page.replaceChildren(ed.tools, ed.editorBox, ed.footRow);
+  page.replaceChildren(ed.editorBox, ed.tools, ed.footRow);   // 编辑框在上；其下：YAML 合规 + 工具按钮；最下：重新加载 / 保存
 }
 // 打开配置源码页。opts.line：打开后定位到该行（锚点面板的定位入口）。
 // 与配置页其它子页一样整页切换：切走前文本域的滚动位置已记在 savedTop，切回后补回。
