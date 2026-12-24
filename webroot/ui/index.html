@@ -38,9 +38,6 @@
   html[data-theme="dark"] { background: #0C0C0F; }
   /* 样式表到达前隐藏内容区，只留底色，避免未着样式的骨架文字闪一下 */
   html:not(.css-ready) body > * { visibility: hidden; }
-  /* 管理器内：安全区（KernelSU 注入的 --safe-area-inset-*）到位前也不显示内容，
-     否则首屏按零安全区布局，注入后整页再下移一次。普通浏览器没有 ksu 类，不受影响 */
-  html.ksu:not(.insets-ready) body > * { visibility: hidden; }
 </style>
 <meta name="application-name" content="Mihomo Box">
 <!-- iOS 走私有 meta，不认 manifest -->
@@ -61,28 +58,6 @@
 <link rel="stylesheet" href="internal/insets.css">
 <link rel="stylesheet" href="css/style.css?v=__PANEL_VER__" media="print" onload="this.media='all';document.documentElement.classList.add('css-ready')">
 <script>setTimeout(function () { document.documentElement.classList.add('css-ready'); }, 3000);</script>
-<!-- 管理器内：等 KernelSU 把系统栏高度内联写入 <html>（--safe-area-inset-*，在页面加载完成后注入），
-     写入后才显示内容，首屏布局即为最终布局，避免整页跳一次。4 秒兜底。 -->
-<script>
-(function () {
-  if (!('ksu' in window)) return;
-  var root = document.documentElement;
-  root.classList.add('ksu');
-  var done = false, mo = null, timer = 0;
-  var ready = function () { return root.style.getPropertyValue('--safe-area-inset-bottom') !== ''; };
-  var finish = function () {
-    if (done) return;
-    done = true;
-    if (mo) mo.disconnect();
-    clearTimeout(timer);
-    root.classList.add('insets-ready');
-  };
-  mo = new MutationObserver(function () { if (ready()) finish(); });
-  mo.observe(root, { attributes: true, attributeFilter: ['style'] });
-  timer = setTimeout(finish, 4000);
-  if (ready()) finish();
-})();
-</script>
 </head>
 <body>
 
