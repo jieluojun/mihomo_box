@@ -110,7 +110,7 @@ function renderConfigHubCore(el) {
     group.forEach(title => {
       const r = tiles.get(title);
       if (!r) return;
-      // 格子里只有标题与副标题：不放右侧箭头（整格可点），左右边距靠 CSS 的对称 padding。
+      // 右侧朝右的箭头（与全局配置页标题左侧朝左的返回箭头相对）：标明这是一个进入项。
       // 不做横向滚动：放不下时由 CSS 截断成省略号。
       const titleText = h('span', {}, r.title);
       if (r.tagPrefix) { titleText.append(' '); titleText.append(badge('liuran001 专属', 'p')); }
@@ -120,8 +120,10 @@ function renderConfigHubCore(el) {
         type: 'button', class: 'c',
         onclick: () => window.navTo(r.page),
       },
-      h('div', { class: 'tt' }, titleText),
-      h('div', { class: 'ss', text: r.sub })));
+      h('span', { class: 'cg-text' },
+        h('span', { class: 'tt' }, titleText),
+        h('span', { class: 'ss', text: r.sub })),
+      chev()));
     });
   });
   // 说明放在格子列表之后（页面底部）：让入口格子成为首屏主角，说明文字不再挤在最上方。

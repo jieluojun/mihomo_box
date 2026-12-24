@@ -1069,7 +1069,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 
 /* ---------- 配置中心：入口单排 ----------
    与工具页共用 .cg > .c 卡片，但配置页改为单排：每个入口独占一行。
-   格子里只有标题 + 副标题，不放右侧箭头（整格可点）；标题与副标题不滚动，放不下时省略。 */
+   格子里是标题 + 副标题，右侧放一个朝右的箭头（与全局配置页标题左侧的返回箭头相对）；标题与副标题不滚动，放不下时省略。 */
 /* 说明文字位于格子列表之后：与上方格子留出与 .note 默认一致的 14px 间距（列表本身无下边距） */
 .cg.config-grid + .note { margin-top: 14px; }
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
@@ -1080,6 +1080,11 @@ button.xp:active, button.card:active { transform: scale(.985); }
 /* 标题与副标题不滚动：放不下时截断成省略号 */
 .cg.config-grid > .c .tt,
 .cg.config-grid > .c .ss { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 右侧箭头：文字区占满剩余宽度，箭头居中贴右 */
+.cg.config-grid > .c { display: flex; align-items: center; gap: 12px; }
+.cg.config-grid > .c .cg-text { flex: 1 1 auto; min-width: 0; }
+.cg.config-grid > .c .cg-text > span { display: block; }
+.cg.config-grid > .c .chev { color: var(--text-3); }
 
 /* 日志 */
 .logbox {
