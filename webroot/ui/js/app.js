@@ -7165,11 +7165,11 @@ function renderAppbarBtnStrokes() {
 // 长按主题按钮（约 480ms）弹出居中的纯模糊弹窗，与代理页「显示选项」菜单同一质感。
 // 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
 //   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
-//   ui.glassBlur —— 毛玻璃强度 0–40 的整数（px），默认 32。
+//   ui.glassBlur —— 毛玻璃强度 0–40 的整数（px），默认 40。
 const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur' };
 const CARD_ALPHA_MIN = 30;
 const GLASS_BLUR_MAX = 40;
-const GLASS_BLUR_DEFAULT = 32;
+const GLASS_BLUR_DEFAULT = 40;
 const customBgEl = h('div', { id: 'customBg', 'aria-hidden': 'true' });
 document.body.append(customBgEl);
 

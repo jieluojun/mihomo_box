@@ -34,7 +34,7 @@
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
   /* 毛玻璃强度（外观弹窗可调，0–40px，默认 32px）：所有纯模糊表面共用 */
-  --glass-strength: 32px;
+  --glass-strength: 40px;
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
   --fill: #EFEFF3;
   --fill-2: rgba(118, 118, 128, .18);
