@@ -7313,7 +7313,7 @@ function buildThemePop() {
     try { localStorage.setItem(UI_KEYS.other, String(v)); } catch (_) {}
   });
 
-  const glassCb = h('input', { type: 'checkbox', 'aria-label': '毛玻璃' });
+  const glassCb = h('input', { type: 'checkbox', 'aria-label': '毛玻璃质感' });
   glassCb.addEventListener('change', () => {
     const on = glassCb.checked;
     applyGlassOn(on);
@@ -7343,7 +7343,7 @@ function buildThemePop() {
       h('div', { class: 'theme-pop-hint', text: '图片只保存在本机，仅用于界面背景。' }),
       fileInput),
     h('div', { class: 'theme-pop-sec' },
-      h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃' }),
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃质感（添加背景生效）' }),
         h('label', { class: 'switch' }, glassCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))),
       h('div', { class: 'theme-pop-hint', text: '仅在设置自定义背景后生效。关闭时，除顶栏外的表面用原纯色并乘「其它透明度」。' })),
     h('div', { class: 'theme-pop-sec' },

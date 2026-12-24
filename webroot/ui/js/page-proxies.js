@@ -2015,7 +2015,8 @@ export async function renderConnectionProxyGroupCards(chainNames) {
       nodeCard(group, name, nodeMeta(name, dict, pIndex) || dict[name] || {}, dict, pIndex))
       : [emptyHintEl()]));
     result = card();
-    result.classList.add('proxy-group-card', 'single-column', 'connection-proxy-group', 'is-open');
+    // 与代理页组卡片一样用 .card（底色 --card，随卡片透明度）
+    result.classList.add('card', 'proxy-group-card', 'single-column', 'connection-proxy-group', 'is-open');
     result.dataset.proxyGroup = group.name;
     result.append(head, h('div', { class: 'proxy-node-body proxy-group-collapse-body' }, grid));
     observeGroupMarquee(result.querySelector('.proxy-group-name'));

@@ -3304,3 +3304,12 @@ html[data-custom-bg]:not([data-glass="on"]) .code-wrap.src-editor.src-finding {
   background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+
+/* 连接详情「代理链」里的代理组卡片（与代理页一样是 .card，透明底随卡片透明度）：
+   毛玻璃开启时，卡内的节点与代理链标签已处于模糊的详情弹窗里，嵌套 backdrop-filter 采样不到背景，
+   所以改用半透明的 --glass-btn 底色，不再加模糊。毛玻璃关闭时仍按上面的「原纯色 × 其它透明度」规则。 */
+html[data-custom-bg][data-glass="on"] .connection-proxy-group .proxy-node:not(.selected),
+html[data-custom-bg][data-glass="on"] .zconn-detail-chain {
+  background: var(--glass-btn);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
