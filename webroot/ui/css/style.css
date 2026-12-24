@@ -1037,6 +1037,8 @@ button.xp:active, button.card:active { transform: scale(.985); }
    与工具页共用 .cg > .c 卡片（见「入口栅格」一节）：6 列基准，两列并排各占 3 列、
    三列并排各占 2 列（.s2）、整行占 6 列（.s6）。这里只补配置页特有的字号与副标题色。
    格子里只有标题 + 副标题，不放右侧箭头（整格可点）。 */
+/* 说明文字位于格子列表之后：与上方格子留出与 .note 默认一致的 14px 间距（列表本身无下边距） */
+.cg.config-grid + .note { margin-top: 14px; }
 .cg.config-grid > .c .tt { font-size: 16px; font-weight: 750; }
 .cg.config-grid > .c .ss { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 /* 三列并排的格子更窄：字号收一档，标题仍然一行放得下 */

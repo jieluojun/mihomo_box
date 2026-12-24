@@ -128,7 +128,8 @@ function renderConfigHubCore(el) {
       marqueeText(r.sub, 'ss')));
     });
   });
-  el.append(note('所有字段与 <a href="https://wiki.metacubex.one/" target="_blank">mihomo 官方文档</a> 1:1 对应。修改后点击底部「保存」生效。'), list);
+  // 说明放在格子列表之后（页面底部）：让入口格子成为首屏主角，说明文字不再挤在最上方。
+  el.append(list, note('所有字段与 <a href="https://wiki.metacubex.one/" target="_blank">mihomo 官方文档</a> 1:1 对应。修改后点击底部「保存」生效。'));
   // 布局完成后再量（此时宽度才是真的）；量不到宽度的会在进入视口时补量
   list.querySelectorAll('.marquee').forEach(observeMarqueeText);
 }
