@@ -2952,8 +2952,9 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
       const viewportHeight = window.innerHeight || 720;
       const scale = Math.min(1, viewportWidth / width);
       frame.style.width = `${width}px`;
-      frame.style.height = `${viewportHeight / scale}px`;
-      frame.style.left = '0'; frame.style.top = '0';
+      // 高度扣掉顶部状态栏让出的 --sat（与 .pembed-frame 的 top 保持一致）
+      frame.style.height = `calc((${viewportHeight}px - var(--sat) - var(--nav-bottom)) / ${scale})`;
+      frame.style.left = '0'; frame.style.top = 'var(--sat)'; frame.style.bottom = 'auto';
       frame.style.right = 'auto'; frame.style.bottom = 'auto';
       frame.style.transform = `scale(${scale})`;
     };
@@ -6569,6 +6570,10 @@ async function boot() {
       if (bootJ && bootJ.status) {
         if (bootJ.module_version) state.moduleVersion = bootJ.module_version;
         state.status = bootJ.status;
+        // 首屏已按这份状态绘制：同步记下签名，否则紧随其后的第一次 status 心跳会因为
+        // lastStatusSig 仍是空串而判为「变化」，整卡重建一次——大按钮的液体波动画
+        // 从 0 度重新开始（看起来就是「转一会儿又重置」），重建本身也会造成一次卡顿。
+        lastStatusSig = statusSig(state.status);
         state.running = !!Number(bootJ.status.running);
         syncUpStart(state.status);
         // 首屏这一份状态也走同一套「CPU 补读」排程：以前只有 status 心跳里有，
@@ -6611,7 +6616,12 @@ async function boot() {
   startStatusLoop();
   startResourceLoop();   // CPU / 内存徽标每 2 秒刷新（见 startResourceLoop 注释）
   navPending = false;
-  if (current === 'page-dashboard') rerenderCurrent();
+  // 首屏 boot-data 已经画过主页时，这里不再无条件整卡重绘：内容代数（uiRev）没变说明
+  // 落地的内容就是当前数据。否则第二次整卡重建会把正在转的主页大按钮（液体波）重新
+  // 创建，动画从 0 度重来，并造成一次卡顿——进面板时「转一会儿重置、再卡一下」的来源。
+  if (current === 'page-dashboard') {
+    if (!pageIsFresh('page-dashboard')) rerenderCurrent();
+  }
   else rerenderCurrentDeferred();
 
   // 主页渲染完成后，后台在空闲时预热构建内核页、工具页与代理页，
