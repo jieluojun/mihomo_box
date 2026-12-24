@@ -47,6 +47,7 @@
   /* 顶栏圆钮底色：KernelSU puredThinGlass 三层混合在页面/卡片亮度范围内的单色拟合（最大偏差约 0.005） */
   --glass-btn: rgba(252, 252, 252, .54);
   --press-overlay: rgba(0, 0, 0, .10);   /* KernelSU buttonPressedOverlay（浅色）：按住时黑 10% */
+  --glass-rim: rgba(255, 255, 255, .076);  /* 底栏描边实测平均 alpha（浅色）：卡片边缘高光与之一致 */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(0, 0, 0, .06);           /* KernelSU 浅色胶囊：黑 6%，按压 16% */
   --ind-fill-press: rgba(0, 0, 0, .16);
@@ -106,6 +107,7 @@ html[data-theme="dark"] {
   /* 顶栏圆钮底色：深色单色拟合（暗色页面上偏差约 0.03） */
   --glass-btn: rgba(24, 24, 24, .52);
   --press-overlay: rgba(255, 255, 255, .14);  /* KernelSU buttonPressedOverlay（深色）：按住时白 14% */
+  --glass-rim: rgba(255, 255, 255, .070);  /* 底栏描边实测平均 alpha（深色） */
   --glass-edge: rgba(255, 255, 255, .1);
   --ind-fill: rgba(255, 255, 255, .12);     /* KernelSU 深色胶囊：白 12%，按压 26% */
   --ind-fill-press: rgba(255, 255, 255, .26);
@@ -223,6 +225,34 @@ body {
 }
 .appbar .icon-btn > canvas.glass-stroke, .appbar .back-btn > canvas.glass-stroke {
   position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+}
+
+/* 主页 / 代理 / 配置 / 工具四个页面的卡片：与底部导航栏同一套材质（只限这四个页面）。
+   - 底色 --glass-bar（与 .tabbar 相同）；
+   - 阴影取 .tabbar 的 0 0 24px 0.05；
+   - 边缘高光用内阴影近似底栏的 0.8dp 描边，alpha 取自底栏描边的实测平均值（--glass-rim）；
+   - 按压色用底栏选中胶囊的按压色 --ind-fill-press。
+   卡片不加 backdrop-filter：卡片背后只有纯色页面底，模糊看不出差别，却会让每张卡在滚动时重算一次模糊。 */
+#page-dashboard > .card,
+#page-tools > .card,
+#page-tools .cg > .c,
+#page-config .cg > .c,
+#page-proxies #proxies-overview,
+#page-proxies .proxy-group-card.card,
+#page-proxies .proxy-provider-card,
+#page-proxies .proxy-controls {
+  background: var(--glass-bar);
+  box-shadow: 0 0 24px rgba(0, 0, 0, .05), inset 0 0 0 .8px var(--glass-rim);
+}
+#page-tools .cg > .c:hover,
+#page-config .cg > .c:hover { background: var(--glass-bar); box-shadow: 0 0 24px rgba(0, 0, 0, .05), inset 0 0 0 .8px var(--glass-rim); }
+#page-dashboard > .card:active,
+#page-tools > .card:active,
+#page-tools .cg > .c:active,
+#page-config .cg > .c:active,
+#page-proxies .proxy-group-card.card:active,
+#page-proxies .proxy-provider-card:active {
+  background-image: linear-gradient(var(--ind-fill-press), var(--ind-fill-press));
 }
 .icon-btn svg, .back-btn svg { width: 19px; height: 19px; }
 /* 主题按钮的日/月双图标交叉淡入旋转（示范站 #theme 的做法）：两个 svg 叠在一个圆钮里，
