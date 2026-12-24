@@ -2,16 +2,17 @@
 # 卸载脚本（KernelSU/Magisk 在删除模块目录前以 root 执行一次）
 #
 # 说明：
-# · 不动 data/：用户的配置、订阅、数据库都保留在 /data/adb/mihomo-box，
-#   以便重装/回滚。不需要保留可手动删除。
+# · 同时删除数据目录 /data/adb/mihomo_box（配置、订阅、数据库、运行期文件）。
+#   customize.sh 的首装判断也依赖这一点：卸载后重装算首装。
 # · 卸载前先还原被接管的 APN 协议（「系统 IPv6=关」时模块会把上网 APN 的
 #   protocol/roaming_protocol 改成 IPv4 防蜂窝 v6 泄漏，详见 scripts/mihomo.sh
 #   的 APN4 子系统）：否则卸载后用户上网 APN 会一直停在 IPv4。
-#   按 run/apn4.state 恢复；状态文件里存着接管前的原值。
+#   按 run/apn4.state 恢复；状态文件里存着接管前的原值。必须先于删除数据目录。
 
 LOG() { echo "[mihomo-box] $*"; }
 
-APN4_STATE=/data/adb/mihomo-box/run/apn4.state
+WORKDIR=/data/adb/mihomo_box
+APN4_STATE=$WORKDIR/run/apn4.state
 
 if [ -f "$APN4_STATE" ]; then
   LOG "卸载还原 APN 协议（按 $APN4_STATE）"
@@ -37,5 +38,11 @@ if [ -f "$APN4_STATE" ]; then
   fi
 fi
 
-LOG "模块目录即将删除，保留 /data/adb/mihomo-box 数据目录"
+# 删除数据目录。路径写死并先校验，避免变量异常时误删其他目录。
+if [ "$WORKDIR" = /data/adb/mihomo_box ] && [ -d "$WORKDIR" ]; then
+  LOG "删除数据目录 $WORKDIR"
+  rm -rf "$WORKDIR"
+fi
+
+LOG "模块目录即将删除，数据目录已一并删除"
 exit 0
