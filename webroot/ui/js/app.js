@@ -395,6 +395,21 @@ window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不�
 
 // ================= 主题 =================
 const themeBtn = document.getElementById('themeBtn');
+// 沉浸式与状态栏图标（仅管理器内，存在 ksu 对象时）。
+// 管理器的 Activity 用「系统」的深浅色决定状态栏图标颜色，面板的 CSS 改不了这一点。
+// 沉浸式时面板顶部直接画到状态栏下面，所以只有「面板主题 = 系统深浅色」时图标才看得清：
+//   深色系统 → 白图标，配深色面板；浅色系统 → 黑图标，配浅色面板。
+// 两者不一致时关掉沉浸式，状态栏回到管理器自己的区域（图标可读），代价是底栏回到原来的位置、底部留一截白。
+function syncEdgeToEdge() {
+  const k = window.ksu;
+  if (!k || typeof k.enableEdgeToEdge !== 'function') return;
+  const sysDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const panelDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const on = sysDark === panelDark;
+  // ete-off：关闭时管理器不再注入系统栏高度，页面上残留的旧值要作废（CSS 里回退到 env()）
+  document.documentElement.classList.toggle('ete-off', !on);
+  try { k.enableEdgeToEdge(on); } catch (_) { /* 桥异常：保持当前布局 */ }
+}
 function applyTheme(t) {
   const v = t || localStorage.getItem('theme') || 'auto';
   const dark = v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -414,6 +429,7 @@ function applyTheme(t) {
     requestAnimationFrame(() => { sync(); requestAnimationFrame(sync); });
     setTimeout(sync, 180);
   }
+  syncEdgeToEdge();
 }
 themeBtn.onclick = () => {
   const cur = localStorage.getItem('theme') || 'auto';
@@ -6545,14 +6561,7 @@ async function boot() {
     setUnauthorizedHandler(() => tokenGate(() => window.location.reload()));
     initPWA();
   }
-  // 沉浸式（仅管理器内）：管理器的 WebUI 默认给内容加系统栏内边距，页面到不了小白条下面，
-  // 底栏因此比管理器自带的底栏高出一截，底部也留着一条白。开启 edge-to-edge 后页面画到系统栏下面，
-  // 管理器会把系统栏高度注入为 --safe-area-inset-*，由 style.css 的 --sab / --sat 读取。
-  // 状态栏颜色与图标没有桥接接口可设，由管理器的 Activity 决定，这里管不到。
-  // 没有 ksu 对象（浏览器远程访问）就什么都不做，行为与之前一致。
-  try {
-    if (window.ksu && typeof window.ksu.enableEdgeToEdge === 'function') window.ksu.enableEdgeToEdge(true);
-  } catch (_) { /* 桥异常时保持默认布局 */ }
+  // 沉浸式开关由 applyTheme → syncEdgeToEdge 维护（见那里的注释）。
 
   // 单次高效聚合拉取 boot-data（聚合状态、配置、版本、日志，省去 4 次连续或并发 bridge/CGI 往返）
   if (DEMO) {
