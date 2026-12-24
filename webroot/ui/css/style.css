@@ -3091,3 +3091,17 @@ html[data-custom-bg] .src-find .src-find-done:active,
 html[data-custom-bg] .src-find .src-find-opt:not([aria-pressed="true"]):active {
   background: var(--fill-2);
 }
+
+/* 添加自定义背景图后：代理提供商的「更新全部」按钮、回到顶部按钮、面板服务里的扫码地址卡改为纯模糊。
+   回到顶部原底色是 --nav-bg（暗色为不透明的 #1C1C22），盖住了模糊，这里改为透明底。
+   端口输入框已经是模糊（上面的输入框规则），这里不再重复。大卡片（面板服务卡本身）保持实色。 */
+html[data-custom-bg] .proxy-control-actions .proxy-update-all,
+html[data-custom-bg] .proxy-view-tabs .proxy-update-all,
+html[data-custom-bg] .qr-box {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
+html[data-custom-bg] .to-top {
+  background: transparent;
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
+}
