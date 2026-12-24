@@ -3996,33 +3996,14 @@ function scheduleSrcFit() {
   if (srcFitRaf || typeof requestAnimationFrame !== 'function') return;
   srcFitRaf = requestAnimationFrame(() => { srcFitRaf = 0; if (srcEditor && srcEditor.fit) srcEditor.fit(); });
 }
-// 输入法弹出 / 收起时，管理器 WebView 会反复改变表面尺寸（输入法作为底部内边距）。视口停下后，
-// 合成层可能只重绘了其中一部分：弹层背景与编辑区残留成旧画面（未被遮罩压暗的一块文本层、
-// 弹层局部透出底下的页面）。视口稳定后，在源码弹层挂载期间把弹层短暂提升成独立合成层再撤掉，
-// 强制它整块重绘一次。只动 will-change，不改布局与尺寸。
-let srcRepaintT = 0;
-function scheduleSrcRepaint() {
-  clearTimeout(srcRepaintT);
-  srcRepaintT = setTimeout(() => {
-    srcRepaintT = 0;
-    if (!srcSheetMounted()) return;
-    const sheet = document.getElementById('sheet');
-    if (!sheet) return;
-    sheet.style.willChange = 'transform';
-    const drop = () => { sheet.style.willChange = ''; };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(drop));
-    else setTimeout(drop, 32);
-  }, 180);
-}
-function onSrcViewportChange() { scheduleSrcFit(); scheduleSrcRepaint(); }
 if (typeof window !== 'undefined') {
-  window.addEventListener('resize', onSrcViewportChange);
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', onSrcViewportChange);
+  window.addEventListener('resize', scheduleSrcFit);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleSrcFit);
   // 抓条手势期间被跳过的重排，在这里补上（手势内不会改高度，松手那一刻才生效）
   document.addEventListener('pointerup', scheduleSrcFit, true);
   document.addEventListener('touchend', scheduleSrcFit, true);
   // core.js 的键盘兜底改写 --kb-h（浏览器模式输入法弹出/收起）后，编辑器高度跟着重排
-  document.addEventListener('kb:h', onSrcViewportChange);
+  document.addEventListener('kb:h', scheduleSrcFit);
 }
 let srcEditor = null;
 
