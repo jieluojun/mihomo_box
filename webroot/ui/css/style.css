@@ -433,7 +433,9 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 .f-row:last-child { border-bottom: none; }
 .f-row .f-label { flex: 1 1 40%; min-width: 0; font-weight: 550; }
 .f-row .f-desc { font-size: 12px; color: var(--text-3); margin-top: 2px; font-weight: 400; }
-.mod-settings-apn-status { min-height: 2.8em; }
+/* 首选 APN 行预留两行高度（行高 1.45）：读取中是一行，读到的协议/漫游文字通常折成两行，
+   两者高度一致，弹窗不会在读取完成后突然变高。 */
+.mod-settings-apn-status { line-height: 1.45; min-height: calc(2 * 1.45em); }
 .f-row .f-ctl { flex: 1 1 auto; min-width: 0; max-width: 58%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .f-row .f-ctl > * { min-width: 0; max-width: 100%; }
 .chips { max-width: 100%; }
