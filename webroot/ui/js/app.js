@@ -553,8 +553,13 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 这样以后改说明文字样式，状态行自动跟着变，不会再各自跑偏。
   const STATUS_LINE_CLASS = 'f-desc';
   const STATUS_LINE_STYLE = 'margin-top:10px';
-  const hsStatus = h('div', { class: STATUS_LINE_CLASS, style: STATUS_LINE_STYLE, text: tunHsStatusText() });
-  const tpStatus = h('div', { class: STATUS_LINE_CLASS, style: STATUS_LINE_STYLE, text: tproxyStatusText() });
+  // 状态未读到之前先显示「读取中…」（不能拿默认值冒充真值：例如 TUN 状态未知时不能写「未启用」）。
+  // 与首选 APN 行一样预留两行高度（.mod-settings-state-status），读到真值后弹窗高度不跳动。
+  const STATE_LINE_CLASS = `${STATUS_LINE_CLASS} mod-settings-state-status`;
+  const hsStatus = h('div', { class: STATE_LINE_CLASS, style: STATUS_LINE_STYLE,
+    text: state.status && state.status.tun_hotspot != null ? tunHsStatusText() : '当前状态：读取中…' });
+  const tpStatus = h('div', { class: STATE_LINE_CLASS, style: STATUS_LINE_STYLE,
+    text: state.status && state.status.tproxy_state != null ? tproxyStatusText() : '当前状态：读取中…' });
   // 「系统 IPv6」说明：一句话讲清当前状态做了什么，切换时当场改写（不留旧态文案）。
   // 只保留用户能感知的事实：哪些网卡禁用 / APN 协议 / 配置文件里的开关 / IMS 不受影响。
   const v6DescText = on => on
