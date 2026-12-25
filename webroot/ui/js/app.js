@@ -553,8 +553,13 @@ if (modSettingsBtn) modSettingsBtn.onclick = () => {
   // 这样以后改说明文字样式，状态行自动跟着变，不会再各自跑偏。
   const STATUS_LINE_CLASS = 'f-desc';
   const STATUS_LINE_STYLE = 'margin-top:10px';
-  const hsStatus = h('div', { class: STATUS_LINE_CLASS, style: STATUS_LINE_STYLE, text: tunHsStatusText() });
-  const tpStatus = h('div', { class: STATUS_LINE_CLASS, style: STATUS_LINE_STYLE, text: tproxyStatusText() });
+  // 状态未读到之前先显示「读取中…」（不能拿默认值冒充真值：例如 TUN 状态未知时不能写「未启用」）。
+  // 与首选 APN 行一样预留两行高度（.mod-settings-state-status），读到真值后弹窗高度不跳动。
+  const STATE_LINE_CLASS = `${STATUS_LINE_CLASS} mod-settings-state-status`;
+  const hsStatus = h('div', { class: STATE_LINE_CLASS, style: STATUS_LINE_STYLE,
+    text: state.status && state.status.tun_hotspot != null ? tunHsStatusText() : '当前状态：读取中…' });
+  const tpStatus = h('div', { class: STATE_LINE_CLASS, style: STATUS_LINE_STYLE,
+    text: state.status && state.status.tproxy_state != null ? tproxyStatusText() : '当前状态：读取中…' });
   // 「系统 IPv6」说明：一句话讲清当前状态做了什么，切换时当场改写（不留旧态文案）。
   // 只保留用户能感知的事实：哪些网卡禁用 / APN 协议 / 配置文件里的开关 / IMS 不受影响。
   const v6DescText = on => on
@@ -7166,7 +7171,7 @@ function renderAppbarBtnStrokes() {
 // 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
 //   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
 //   ui.glassBlur —— 毛玻璃强度 10–40 的整数（px），默认 40；添加自定义背景后，所有毛玻璃表面自动生效；
-//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，只作用于添加背景后的半透明小块。
+//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，作用于卡内小块的底色（有无背景图都生效，与卡片透明度一样）。
 const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur', other: 'ui.otherAlpha' };
 const CARD_ALPHA_MIN = 30;
 const OTHER_ALPHA_MIN = 30;
@@ -7191,7 +7196,7 @@ function readOtherAlpha() {
   return Number.isFinite(v) ? Math.min(100, Math.max(OTHER_ALPHA_MIN, v)) : 100;
 }
 function applyOtherAlpha(v) {
-  // 只作用于添加背景后的半透明小块（--glass-btn 底色）；与卡片透明度分开
+  // 卡内小块的底色（有无背景图都生效）；与卡片透明度分开
   document.documentElement.style.setProperty('--other-alpha', (v / 100).toFixed(2));
 }
 function readGlassBlur() {
