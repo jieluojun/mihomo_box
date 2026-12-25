@@ -1301,36 +1301,18 @@ function setInboundList(list) {
   state.cfg.listeners = Array.isArray(list) ? list : [];
 }
 
-// 卡头与卡体之间的 10px 间距，要和卡体高度动画同步过渡。之前这里是瞬时改 margin：
-// 收起的点击帧里间距直接没了，卡体（以及下方整页）先上跳 10px，然后才开始收起，
-// 表现为收起时「卡顿一下」。这里让 margin 与卡体动画用同一时长和缓动一起变化。
-function animateCardHeadGap(head, open) {
-  const view = head.ownerDocument?.defaultView;
-  const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const fromPx = view ? view.getComputedStyle(head).marginBottom : '';
-  head.getAnimations?.().forEach(animation => animation.cancel());
-  head.style.marginBottom = open ? '' : '0';
-  const toPx = view ? view.getComputedStyle(head).marginBottom : '';
-  if (reduced || typeof head.animate !== 'function' || !fromPx || fromPx === toPx) return;
-  head.animate({ marginBottom: [fromPx, toPx] }, { duration: 260, easing: 'cubic-bezier(0.34, 0.1, 0.2, 1)' });
-}
-
 function renderTunCard() {
   let open = false, c = null;
   const body = h('div', { class: 'tun-fold-body' });
   const toggle = createCollapseButton(false, () => setOpen(!open), 'TUN 配置');
   const setOpen = (v) => {
     open = !!v;
-    if (c?.isConnected) {
-      animateCollapseBody(body, open);
-      animateCardHeadGap(head, open);
-    } else {
-      body.hidden = !open;
-      head.style.marginBottom = open ? '' : '0';
-    }
+    if (c?.isConnected) animateCollapseBody(body, open);
+    else body.hidden = !open;
     // 收起时卡体不占高度：.card-head 的 10px 下间距会变成卡片下沿多出来的一条空白，
     // 「TUN」文字和「展开」按钮看着整体偏上、不居中（工具页锚点面板折叠卡一直是
     // 这么处理的，这里对齐同样的做法）。
+    head.style.marginBottom = open ? '' : '0';
     syncCollapseButton(toggle, open, 'TUN 配置');
   };
   toggle.onclick = (e) => { e.stopPropagation(); setOpen(!open); };
