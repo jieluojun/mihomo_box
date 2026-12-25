@@ -3192,13 +3192,6 @@ html[data-custom-bg] .proxy-node.speed-press:active:not(.selected) {
   background: var(--fill-2) !important;
 }
 
-/* 选择弹窗（.sel-pop，如「测速地址」）：添加背景后，纯色底改为玻璃底（--glass-btn 色调）+ 模糊。
-   只是纯模糊时，弹窗压在暗色内容上会显得仍是一块纯黑；加上玻璃色调后与背景图的层次一致。 */
-html[data-custom-bg] .sel-pop {
-  background: var(--glass-btn);
-  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
-}
-
 /* 添加自定义背景图后：卡内的半透明小块（节点、标签、按钮、输入框、日志块、代理链与连接详情小块、弹窗内小块等）
    底色是「原纯色 × 其它透明度」（--other-alpha，外观弹窗可调，默认 100% 即不透明），不加 backdrop-filter。
    调低其它透明度时，这些小块逐渐变透明（性能开销随之降低的反面：透明部分需要重绘）。顶栏、底栏、弹窗、菜单、查找面板、toast 仍为毛玻璃。 */
@@ -3312,3 +3305,21 @@ html[data-custom-bg] .badge.g { background: var(--green-soft); backdrop-filter: 
 html[data-custom-bg] .badge.o { background: var(--orange-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html[data-custom-bg] .badge.r { background: var(--red-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html[data-custom-bg] .badge.p { background: var(--purple-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* 配置编辑工具行的自动换行按钮：开启态（蓝色高亮）优先级高于添加背景后的半透明覆盖，否则会被盖成灰色、看不见。 */
+html[data-custom-bg] .src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri):not(.danger):not(.ok):not(.ghost) {
+  background: var(--accent); color: #fff;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* 测速地址弹窗里的「编辑」「删除」与「添加测速地址」按钮：添加背景后，纯色底改为玻璃底（--glass-btn）。
+   弹窗本身已是模糊，嵌套 backdrop-filter 采样不到背景，所以这里用半透明玻璃底，不再加模糊；按压态保留 --fill-2。 */
+html[data-custom-bg] .proxy-speed-provider-action,
+html[data-custom-bg] .proxy-speed-add-provider-icon {
+  background: var(--glass-btn);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html[data-custom-bg] .proxy-speed-provider-action:active,
+html[data-custom-bg] .proxy-speed-add-provider-icon:active {
+  background: var(--fill-2);
+}
