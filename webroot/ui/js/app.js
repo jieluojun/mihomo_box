@@ -7165,9 +7165,11 @@ function renderAppbarBtnStrokes() {
 // 长按主题按钮（约 480ms）弹出居中的纯模糊弹窗，与代理页「显示选项」菜单同一质感。
 // 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
 //   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
-//   ui.glassBlur —— 毛玻璃强度 10–40 的整数（px），默认 40；添加自定义背景后，所有毛玻璃表面自动生效。
-const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur' };
+//   ui.glassBlur —— 毛玻璃强度 10–40 的整数（px），默认 40；添加自定义背景后，所有毛玻璃表面自动生效；
+//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，只作用于添加背景后的半透明小块。
+const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur', other: 'ui.otherAlpha' };
 const CARD_ALPHA_MIN = 30;
+const OTHER_ALPHA_MIN = 30;
 const GLASS_BLUR_MIN = 10;
 const GLASS_BLUR_MAX = 40;
 const GLASS_BLUR_DEFAULT = 40;
@@ -7182,6 +7184,15 @@ function readCardAlpha() {
 function applyCardAlpha(v) {
   // 所有纯色背景（卡片、弹窗、底栏等）都乘这个透明度；100% 时与原样式一致
   document.documentElement.style.setProperty('--card-alpha', (v / 100).toFixed(2));
+}
+function readOtherAlpha() {
+  let v = 100;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.other), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(100, Math.max(OTHER_ALPHA_MIN, v)) : 100;
+}
+function applyOtherAlpha(v) {
+  // 只作用于添加背景后的半透明小块（--glass-btn 底色）；与卡片透明度分开
+  document.documentElement.style.setProperty('--other-alpha', (v / 100).toFixed(2));
 }
 function readGlassBlur() {
   let v = GLASS_BLUR_DEFAULT;
@@ -7208,6 +7219,7 @@ function applyCustomBg(dataUrl) {
   applyCustomBg(bg);
   applyCardAlpha(readCardAlpha());
   applyGlassBlur(readGlassBlur());
+  applyOtherAlpha(readOtherAlpha());
 })();
 
 // 把用户选的图压成最长边 1280px 的 JPEG，控制 localStorage 占用；透明区域先铺白底
@@ -7267,6 +7279,17 @@ function buildThemePop() {
 
   const alphaVal = h('span', { class: 'theme-pop-val' });
   const glassVal = h('span', { class: 'theme-pop-val' });
+  const otherVal = h('span', { class: 'theme-pop-val' });
+  const otherRange = h('input', { type: 'range', min: String(OTHER_ALPHA_MIN), max: '100', step: '5', 'aria-label': '其它透明度' });
+  otherRange.addEventListener('input', () => {
+    const v = parseInt(otherRange.value, 10);
+    otherVal.textContent = v + '%';
+    applyOtherAlpha(v);
+  });
+  otherRange.addEventListener('change', () => {
+    const v = parseInt(otherRange.value, 10);
+    try { localStorage.setItem(UI_KEYS.other, String(v)); } catch (_) {}
+  });
   const range = h('input', { type: 'range', min: String(CARD_ALPHA_MIN), max: '100', step: '5', 'aria-label': '卡片透明度' });
   range.addEventListener('input', () => {
     const v = parseInt(range.value, 10);
@@ -7302,13 +7325,17 @@ function buildThemePop() {
       fileInput),
     h('div', { class: 'theme-pop-sec' },
       h('div', { class: 'theme-pop-label' }, h('span', { text: '卡片透明度' }), alphaVal),
-      range),
+      range,
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '其它透明度' }), otherVal),
+      otherRange),
     h('div', { class: 'theme-pop-sec' },
       h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃强度' }), glassVal),
       glassRange));
   document.body.append(pop);
   pop._range = range;
   pop._alphaVal = alphaVal;
+  pop._otherRange = otherRange;
+  pop._otherVal = otherVal;
   pop._glassRange = glassRange;
   pop._glassVal = glassVal;
   return pop;
@@ -7319,6 +7346,9 @@ function openThemePop() {
   const v = readCardAlpha();
   themePop._range.value = String(v);
   themePop._alphaVal.textContent = v + '%';
+  const o = readOtherAlpha();
+  themePop._otherRange.value = String(o);
+  themePop._otherVal.textContent = o + '%';
   const g = readGlassBlur();
   themePop._glassRange.value = String(g);
   themePop._glassVal.textContent = g + 'px';

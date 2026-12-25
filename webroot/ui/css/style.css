@@ -33,6 +33,8 @@
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
+  /* 其它透明度（外观弹窗可调，30–100%，默认 100%）：只乘在添加背景后的半透明小块（--glass-btn 底色）上 */
+  --other-alpha: 1;
   /* 毛玻璃强度（外观弹窗可调，10–40px，默认 40px）：所有纯模糊表面共用，添加自定义背景后生效 */
   --glass-strength: 40px;
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
@@ -3166,6 +3168,7 @@ html[data-custom-bg] .zconn-tab.active,
 html[data-custom-bg] .zconn-group-count,
 html[data-custom-bg] .zconn-detail-chain {
   background: var(--glass-btn);
+  background: color-mix(in srgb, var(--glass-btn) calc(var(--other-alpha, 1) * 100%), transparent);
 }
 
 /* 连接详情「代理链」里的代理组卡片（与代理页一样是 .card，透明底随卡片透明度）：
@@ -3174,6 +3177,7 @@ html[data-custom-bg] .zconn-detail-chain {
 html[data-custom-bg] .connection-proxy-group .proxy-node:not(.selected),
 html[data-custom-bg] .zconn-detail-chain {
   background: var(--glass-btn);
+  background: color-mix(in srgb, var(--glass-btn) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 
@@ -3185,6 +3189,7 @@ html[data-custom-bg] .proxy-speed-settings,
 html[data-custom-bg] .proxy-speed-result,
 html[data-custom-bg] .proxy-action-menu-item {
   background: var(--glass-btn);
+  background: color-mix(in srgb, var(--glass-btn) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 html[data-custom-bg] .proxy-connectivity-refresh:active,
@@ -3257,6 +3262,7 @@ html[data-custom-bg] .src-find .src-find-seg-wrap,
 html[data-custom-bg] .src-find .src-find-done,
 html[data-custom-bg] .src-find .src-find-opt:not([aria-pressed="true"]) {
   background: var(--glass-btn);
+  background: color-mix(in srgb, var(--glass-btn) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 /* 按压反馈：半透明底色上按下时用 --fill-2 */
@@ -3280,4 +3286,11 @@ html[data-custom-bg] .proxy-mode-select:active {
 html[data-custom-bg] .proxy-node.speed-press:not(.selected),
 html[data-custom-bg] .proxy-node.speed-press:active:not(.selected) {
   background: var(--fill-2) !important;
+}
+
+/* 选择弹窗（.sel-pop，如「测速地址」）：添加背景后，纯色底改为玻璃底（--glass-btn 色调）+ 模糊。
+   只是纯模糊时，弹窗压在暗色内容上会显得仍是一块纯黑；加上玻璃色调后与背景图的层次一致。 */
+html[data-custom-bg] .sel-pop {
+  background: var(--glass-btn);
+  backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
