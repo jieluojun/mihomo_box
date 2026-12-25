@@ -3323,3 +3323,20 @@ html[data-custom-bg] .proxy-speed-provider-action:active,
 html[data-custom-bg] .proxy-speed-add-provider-icon:active {
   background: var(--fill-2);
 }
+
+/* 配置源码编辑框（.code-wrap.src-editor）：添加背景后，行号列、文本区、查找镜像层恢复为原纯色 × 其它透明度
+   （--fill-2 / --fill，与无背景图时一致；默认 100% 为不透明）。外框保持透明，整块底色由这三部分组成。
+   查找时文本区透明、镜像层显示底色，两种状态的背景一致。 */
+html[data-custom-bg] .code-wrap.src-editor > .code-gutter {
+  background: var(--fill-2);
+  background: color-mix(in srgb, var(--fill-2) calc(var(--other-alpha, 1) * 100%), transparent);
+}
+html[data-custom-bg] .code-wrap.src-editor > .code-area,
+html[data-custom-bg] .code-wrap.src-editor > .code-area:focus,
+html[data-custom-bg] .code-wrap.src-editor > .src-mirror {
+  background: var(--fill);
+  background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
+}
+html[data-custom-bg] .code-wrap.src-editor.src-finding > .code-area:not(.src-mirror) {
+  background: transparent;
+}
