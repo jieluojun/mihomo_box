@@ -2994,12 +2994,12 @@ html[data-custom-bg] .code-wrap.src-editor.src-finding > .code-area:not(.src-mir
   background: transparent;
 }
 
-/* 添加自定义背景图后：弹窗、卡内的小块（节点、锚点行、日志块）、输入框统一改为模糊（透明底 + backdrop-filter）。
+/* 添加自定义背景图后：弹窗与底部表单、卡内的小块（节点、锚点行、日志块）、输入框统一改为模糊（透明底 + backdrop-filter）。
+   选择弹窗（.sel-pop，如测速地址、测速方向、模式选择）保持基线的实色底（--card-opaque），不加模糊。
    没有背景图时不生效，保持原样；页面上的大卡片保持实色（仍受卡片透明度控制）。
    选中的节点、测速按压态保留原底色；查找面板（.src-find）与配置编辑器文本区已是模糊，不重复叠加。 */
 html[data-custom-bg] .sheet,
 html[data-custom-bg] .sheet-footer,
-html[data-custom-bg] .sel-pop,
 html[data-custom-bg] .zconn-tab-menu,
 html[data-custom-bg] .gate-card,
 html[data-custom-bg] .anc-item,
