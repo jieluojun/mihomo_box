@@ -417,6 +417,10 @@ function applyTheme(t) {
   }
 }
 themeBtn.onclick = () => {
+  // 长按已经打开了外观弹窗：这次抬起不再切主题
+  if (themeLongFired) { themeLongFired = false; return; }
+  // 弹窗开着时点主题按钮：只收起弹窗，不切主题
+  if (themePop && !themePop.hidden) { closeThemePop(); return; }
   const cur = localStorage.getItem('theme') || 'auto';
   const next = cur === 'auto' ? 'light' : cur === 'light' ? 'dark' : 'auto';
   localStorage.setItem('theme', next);
@@ -4136,6 +4140,8 @@ function ensureSrcEditor() {
   // 镜像层：查找时叠在文本区下面，画出匹配项的高亮（与文本区同排版、同滚动，文字透明）
   const mirror = h('div', { class: 'code-area src-mirror', 'aria-hidden': 'true' });
   const editorBox = h('div', { class: 'code-wrap src-editor' }, gutter, mirror, area);
+  // 自动换行（工具行按钮切换，状态持久化）：开启后文本区与镜像层都按换行排版，行号列改为逐行高度
+  let wrapOn = false;
   const validBadge = h('span', { class: 'badge', text: '加载中' });
   const checkValid = () => {
     validBadge.className = state.cfgError ? 'badge r' : 'badge g';
@@ -4146,12 +4152,59 @@ function ensureSrcEditor() {
   // 旧实现在每次 scroll 事件里都全量 split('\n')——大文件高频滚动时正是编辑器卡顿的直接原因
   const syncGutter = (force) => {
     if (force) {
-      const n = area.value.split('\n').length;
-      if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      if (wrapOn) scheduleWrapGutter();   // 换行模式：行号按每行实际占用的视觉高度排（见 buildWrapGutter）
+      else {
+        const n = area.value.split('\n').length;
+        if (syncGutter.n !== n) { syncGutter.n = n; gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n'); }
+      }
       syncMirrorPad();   // 镜像层内边距随字号/布局读取（可能在首次显示前读到的是 0）
     }
     gutter.scrollTop = area.scrollTop;
   };
+  // ---------- 自动换行：行号与换行后的视觉行对齐 ----------
+  // 不换行时一行 = 一个行号，行号列是一整块文本。换行后一个逻辑行可能占好几行视觉行，
+  // 行号必须按「每个逻辑行的实际高度」排：用一块与文本区同宽、同字体、同内边距的隐藏测量块，
+  // 逐行量出高度（用 getBoundingClientRect 保留小数，避免字号为小数时逐行取整后累积漂移），
+  // 再为每个逻辑行生成一格行号，格高 = 该行的视觉高度。只在换行模式下、且内容/宽度/字号变化时重算，
+  // 合并到下一帧一次完成，不影响不换行时的路径。
+  const wrapMeasure = h('div', { class: 'src-wrap-measure wrap', 'aria-hidden': 'true' });
+  editorBox.appendChild(wrapMeasure);
+  let wrapRaf = 0;
+  const scheduleWrapGutter = () => {
+    if (wrapRaf) return;
+    wrapRaf = requestAnimationFrame(() => { wrapRaf = 0; buildWrapGutter(); });
+  };
+  function buildWrapGutter() {
+    if (!wrapOn) return;
+    const lines = area.value.split('\n');
+    const cs = getComputedStyle(area);
+    wrapMeasure.style.cssText = [
+      'width:' + area.clientWidth + 'px',
+      'font-family:' + cs.fontFamily, 'font-size:' + cs.fontSize, 'font-weight:' + cs.fontWeight,
+      'line-height:' + cs.lineHeight, 'letter-spacing:' + cs.letterSpacing, 'tab-size:' + cs.tabSize,
+      'padding:' + cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft,
+    ].join(';');
+    wrapMeasure.replaceChildren(...lines.map(t => h('div', { text: t || ' ' })));   // 空行放一个空格，保证占一行高
+    const kids = wrapMeasure.children;
+    const heights = new Array(lines.length);
+    for (let i = 0; i < lines.length; i++) heights[i] = kids[i].getBoundingClientRect().height;   // 先集中读，再写
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < lines.length; i++) {
+      const cell = document.createElement('div');
+      cell.style.height = heights[i] + 'px';
+      cell.textContent = String(i + 1);
+      frag.appendChild(cell);
+    }
+    gutter.replaceChildren(frag);
+    wrapMeasure.replaceChildren();
+    gutter.scrollTop = area.scrollTop;
+  }
+  // 宽度变化（旋转、弹层尺寸变化）会改变换行，只在宽度真的变了时重算，高度变化不触发
+  let wrapLastW = -1;
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    if (!wrapOn || area.clientWidth === wrapLastW) return;
+    wrapLastW = area.clientWidth; scheduleWrapGutter();
+  }).observe(area);
   // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
   function syncMirrorPad() {
     const cs = getComputedStyle(area);
@@ -4207,6 +4260,7 @@ function ensureSrcEditor() {
     gutter.style.fontSize = px;   // 行号列必须与文本区同字号，逐行对齐才不会错位
     mirror.style.fontSize = px;   // 查找高亮层同字号
     syncMirrorPad();
+    if (wrapOn) scheduleWrapGutter();   // 字号变了，换行位置随之变化
   };
   let srcFontPx = SRC_FONT_BASE, srcFontStored = SRC_FONT_BASE;
   try {
@@ -4443,8 +4497,28 @@ function ensureSrcEditor() {
     html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     onclick: () => openFieldSearch(),
   });
+  // 自动换行：搜索按钮右侧。图标为「文字折行」（横线 + 折返箭头）；开启时整个圆形按钮变为强调色
+  const wrapBtn = h('button', {
+    class: 'btn sm circle src-wrap-btn', title: '自动换行', 'aria-label': '自动换行', 'aria-pressed': 'false',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h13a3 3 0 0 1 0 6h-4"/><path d="M13 15l-2 3 2 3"/><path d="M3 18h6"/></svg>',
+    onclick: () => setWrap(!wrapOn),
+  });
+  function setWrap(on, persist = true) {
+    wrapOn = !!on;
+    area.classList.toggle('wrap', wrapOn);
+    mirror.classList.toggle('wrap', wrapOn);
+    area.setAttribute('wrap', wrapOn ? 'soft' : 'off');
+    wrapBtn.setAttribute('aria-pressed', String(wrapOn));
+    wrapBtn.title = wrapOn ? '关闭自动换行' : '自动换行';
+    if (wrapOn) { area.scrollLeft = 0; mirror.scrollLeft = 0; }   // 换行后不再有横向滚动
+    syncGutter.n = -1;   // 行号列从另一种模式重新生成
+    syncGutter(true);
+    if (persist) { try { localStorage.setItem('mihomo-src-wrap', wrapOn ? '1' : '0'); } catch (_) {} }
+  }
   const tools = h('div', { class: 'src-tools' },
-    validBadge, undoBtn, searchBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+    validBadge, undoBtn, searchBtn, wrapBtn, tidyBtn, dlBtn, upBtn, diagBtn, fileIn);
+  // 启动时恢复上次的换行状态（只读记忆，不再写回）
+  try { if (localStorage.getItem('mihomo-src-wrap') === '1') setWrap(true, false); } catch (_) {}
 
   // 定位到行：给锚点面板的「定位 / 引用行」用（打开弹层 → 选中该行 → 滚到视口内）。
   const jumpToLine = (ln) => {
@@ -7086,3 +7160,230 @@ function renderAppbarBtnStrokes() {
     }).observe(appbar, { childList: true, subtree: true });
   }
 })();
+
+// ================= 外观弹窗：长按顶栏主题按钮 =================
+// 长按主题按钮（约 480ms）弹出居中的纯模糊弹窗，与代理页「显示选项」菜单同一质感。
+// 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
+//   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
+//   ui.glassBlur —— 毛玻璃强度 10–40 的整数（px），默认 40；添加自定义背景后，所有毛玻璃表面自动生效；
+//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，只作用于添加背景后的半透明小块。
+const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur', other: 'ui.otherAlpha' };
+const CARD_ALPHA_MIN = 30;
+const OTHER_ALPHA_MIN = 30;
+const GLASS_BLUR_MIN = 10;
+const GLASS_BLUR_MAX = 40;
+const GLASS_BLUR_DEFAULT = 40;
+const customBgEl = h('div', { id: 'customBg', 'aria-hidden': 'true' });
+document.body.append(customBgEl);
+
+function readCardAlpha() {
+  let v = 100;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.alpha), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(100, Math.max(CARD_ALPHA_MIN, v)) : 100;
+}
+function applyCardAlpha(v) {
+  // 所有纯色背景（卡片、弹窗、底栏等）都乘这个透明度；100% 时与原样式一致
+  document.documentElement.style.setProperty('--card-alpha', (v / 100).toFixed(2));
+}
+function readOtherAlpha() {
+  let v = 100;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.other), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(100, Math.max(OTHER_ALPHA_MIN, v)) : 100;
+}
+function applyOtherAlpha(v) {
+  // 只作用于添加背景后的半透明小块（--glass-btn 底色）；与卡片透明度分开
+  document.documentElement.style.setProperty('--other-alpha', (v / 100).toFixed(2));
+}
+function readGlassBlur() {
+  let v = GLASS_BLUR_DEFAULT;
+  try { v = parseInt(localStorage.getItem(UI_KEYS.glass), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(GLASS_BLUR_MAX, Math.max(GLASS_BLUR_MIN, v)) : GLASS_BLUR_DEFAULT;
+}
+function applyGlassBlur(v) {
+  // 所有纯模糊表面（顶栏、菜单、查找面板、弹窗、自定义背景下的卡内小块与输入框）共用这个模糊半径
+  document.documentElement.style.setProperty('--glass-strength', v + 'px');
+}
+function applyCustomBg(dataUrl) {
+  const root = document.documentElement;
+  if (dataUrl) {
+    customBgEl.style.backgroundImage = `url("${dataUrl}")`;
+    root.setAttribute('data-custom-bg', '');
+  } else {
+    customBgEl.style.backgroundImage = '';
+    root.removeAttribute('data-custom-bg');
+  }
+}
+(function restoreAppearance() {
+  let bg = null;
+  try { bg = localStorage.getItem(UI_KEYS.bg); } catch (_) {}
+  applyCustomBg(bg);
+  applyCardAlpha(readCardAlpha());
+  applyGlassBlur(readGlassBlur());
+  applyOtherAlpha(readOtherAlpha());
+})();
+
+// 把用户选的图压成最长边 1280px 的 JPEG，控制 localStorage 占用；透明区域先铺白底
+function compressBgImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const max = 1280;
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      resolve(cv.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
+let themePop = null;
+let themePopListening = false;
+let themeLongFired = false;
+let themePressTimer = 0;
+
+function onThemePopDown(ev) {
+  if (!themePop || themePop.hidden) return;
+  if (themePop.contains(ev.target) || themeBtn.contains(ev.target)) return;
+  closeThemePop();
+}
+function onThemePopKey(ev) { if (ev.key === 'Escape') closeThemePop(); }
+
+function buildThemePop() {
+  const fileInput = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': '选择背景图片' });
+  const pickBtn = h('button', { type: 'button', class: 'theme-pop-btn', text: '选择图片', onclick: () => fileInput.click() });
+  const resetBtn = h('button', { type: 'button', class: 'theme-pop-btn', text: '恢复默认', onclick: () => {
+    try { localStorage.removeItem(UI_KEYS.bg); } catch (_) {}
+    applyCustomBg(null);
+    uiToast('已恢复默认背景');
+  } });
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!f) return;
+    let data = '';
+    try { data = await compressBgImage(f); } catch (_) { uiToast('无法读取这张图片'); return; }
+    try { localStorage.setItem(UI_KEYS.bg, data); }
+    catch (_) { uiToast('保存失败：存储空间不足，请换一张更小的图片'); return; }
+    applyCustomBg(data);
+    uiToast('已设置自定义背景');
+  });
+
+  const alphaVal = h('span', { class: 'theme-pop-val' });
+  const glassVal = h('span', { class: 'theme-pop-val' });
+  const otherVal = h('span', { class: 'theme-pop-val' });
+  const otherRange = h('input', { type: 'range', min: String(OTHER_ALPHA_MIN), max: '100', step: '5', 'aria-label': '其它透明度' });
+  otherRange.addEventListener('input', () => {
+    const v = parseInt(otherRange.value, 10);
+    otherVal.textContent = v + '%';
+    applyOtherAlpha(v);
+  });
+  otherRange.addEventListener('change', () => {
+    const v = parseInt(otherRange.value, 10);
+    try { localStorage.setItem(UI_KEYS.other, String(v)); } catch (_) {}
+  });
+  const range = h('input', { type: 'range', min: String(CARD_ALPHA_MIN), max: '100', step: '5', 'aria-label': '卡片透明度' });
+  range.addEventListener('input', () => {
+    const v = parseInt(range.value, 10);
+    alphaVal.textContent = v + '%';
+    applyCardAlpha(v);
+  });
+  range.addEventListener('change', () => {
+    const v = parseInt(range.value, 10);
+    try { localStorage.setItem(UI_KEYS.alpha, String(v)); } catch (_) {}
+  });
+
+  const glassRange = h('input', { type: 'range', min: String(GLASS_BLUR_MIN), max: String(GLASS_BLUR_MAX), step: '1', 'aria-label': '毛玻璃强度' });
+  glassRange.addEventListener('input', () => {
+    const v = parseInt(glassRange.value, 10);
+    glassVal.textContent = v + 'px';
+    applyGlassBlur(v);
+  });
+  glassRange.addEventListener('change', () => {
+    const v = parseInt(glassRange.value, 10);
+    try { localStorage.setItem(UI_KEYS.glass, String(v)); } catch (_) {}
+  });
+
+  // 右上角圆形关闭：与 Esc / 点击外部 / 短按主题按钮的收起走同一条路径
+  const closeBtn = h('button', { type: 'button', class: 'theme-pop-close', 'aria-label': '关闭外观设置', title: '关闭',
+    html: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    onclick: () => closeThemePop() });
+  const pop = h('div', { class: 'theme-pop', role: 'dialog', 'aria-label': '外观设置', hidden: true },
+    h('div', { class: 'theme-pop-head' }, h('div', { class: 'theme-pop-title', text: '外观' }), closeBtn),
+    h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label', text: '自定义背景' }),
+      h('div', { class: 'theme-pop-row' }, pickBtn, resetBtn),
+      h('div', { class: 'theme-pop-hint', text: '图片只保存在本机，仅用于界面背景。' }),
+      fileInput),
+    h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '卡片透明度' }), alphaVal),
+      range,
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '其它透明度' }), otherVal),
+      otherRange),
+    h('div', { class: 'theme-pop-sec' },
+      h('div', { class: 'theme-pop-label' }, h('span', { text: '毛玻璃强度' }), glassVal),
+      glassRange));
+  document.body.append(pop);
+  pop._range = range;
+  pop._alphaVal = alphaVal;
+  pop._otherRange = otherRange;
+  pop._otherVal = otherVal;
+  pop._glassRange = glassRange;
+  pop._glassVal = glassVal;
+  return pop;
+}
+
+function openThemePop() {
+  if (!themePop) themePop = buildThemePop();
+  const v = readCardAlpha();
+  themePop._range.value = String(v);
+  themePop._alphaVal.textContent = v + '%';
+  const o = readOtherAlpha();
+  themePop._otherRange.value = String(o);
+  themePop._otherVal.textContent = o + '%';
+  const g = readGlassBlur();
+  themePop._glassRange.value = String(g);
+  themePop._glassVal.textContent = g + 'px';
+  themePop.classList.remove('is-closing');
+  themePop.hidden = false;
+  themePop.classList.add('is-opening');
+  if (!themePopListening) {
+    document.addEventListener('pointerdown', onThemePopDown, true);
+    document.addEventListener('keydown', onThemePopKey);
+    themePopListening = true;
+  }
+}
+function closeThemePop() {
+  if (!themePop || themePop.hidden || themePop.classList.contains('is-closing')) return;
+  themePop.classList.remove('is-opening');
+  themePop.classList.add('is-closing');
+  setTimeout(() => { themePop.hidden = true; themePop.classList.remove('is-closing'); }, 220);
+  if (themePopListening) {
+    document.removeEventListener('pointerdown', onThemePopDown, true);
+    document.removeEventListener('keydown', onThemePopKey);
+    themePopListening = false;
+  }
+}
+
+// 长按判定：按下后 480ms 仍未抬起就视为长按；抬起、移出或取消则作废
+themeBtn.addEventListener('pointerdown', () => {
+  themeLongFired = false;
+  clearTimeout(themePressTimer);
+  themePressTimer = setTimeout(() => {
+    themeLongFired = true;
+    // 弹窗已开着：再次长按收起（与短按收起一致），不重复打开
+    if (themePop && !themePop.hidden) { closeThemePop(); return; }
+    openThemePop();
+  }, 480);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t =>
+  themeBtn.addEventListener(t, () => clearTimeout(themePressTimer)));
+themeBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());

@@ -20,7 +20,10 @@ export function animateCollapseBody(body, open, beforeOpen) {
   const view = body.ownerDocument?.defaultView;
   const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fromHeight = body.hidden ? 0 : body.getBoundingClientRect().height;
-  const fromOpacity = body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1);
+  // 添加背景图后透明度恒为 1（见 glassBackdrop）：1→1 不会让节点失去背景采样
+  // 卡体内没有 backdrop-filter 元素的（data-fade-under-glass）例外，仍保留淡出，与无背景时一致。
+  const lockOpacity = glassBackdrop(body) && !body.hasAttribute('data-fade-under-glass');
+  const fromOpacity = lockOpacity ? 1 : (body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1));
   const id = (body._collapseMotionId || 0) + 1;
   body._collapseMotionId = id;
   body._collapseAnimations?.forEach(animation => animation.cancel());
@@ -46,10 +49,10 @@ export function animateCollapseBody(body, open, beforeOpen) {
   body.hidden = false;
   body.classList.add('collapse-motion-height');
   body.style.height = `${fromHeight}px`;
-  body.style.opacity = String(fromOpacity);
+  body.style.opacity = lockOpacity ? '' : String(fromOpacity);
   void body.offsetHeight;
   const targetHeight = isOpen ? body.scrollHeight : 0;
-  const targetOpacity = isOpen ? 1 : 0;
+  const targetOpacity = isOpen || lockOpacity ? 1 : 0;
   const duration = 260;
   const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
   const animation = body.animate([
@@ -118,6 +121,13 @@ export function resetCollapseBody(body, open = false) {
 
 // Zashboard CollapseCard-style preview/content swap: animate the shared body height
 // and cross-fade the preview and full content instead of collapsing a grid row.
+// 添加自定义背景图后，节点卡片带 backdrop-filter。浏览器把带 opacity 动画（透明度不为 1）的祖先当作
+// 背景根：其中的模糊只采样它自己的内容，动画期间节点会先显示为透明，结束后才变成模糊。
+// 所以此时只做高度动画，内容的透明度直接保持为 1。
+function glassBackdrop(el) {
+  return !!el?.ownerDocument?.documentElement?.hasAttribute('data-custom-bg');
+}
+
 export async function animateCollapseContentSwap(body, preview, content, open) {
   if (!body || !preview || !content) return;
   const id = (body._collapseMotionId || 0) + 1;
@@ -127,13 +137,14 @@ export async function animateCollapseContentSwap(body, preview, content, open) {
   const fromHeight = body.getBoundingClientRect().height;
   const fromPreview = view.getComputedStyle(preview).opacity;
   const fromContent = view.getComputedStyle(content).opacity;
+  const glass = glassBackdrop(body);
   body._collapseAnimations?.forEach(animation => animation.cancel());
   body._collapseAnimations = [];
   body.style.height = `${fromHeight}px`;
   preview.hidden = false;
   content.hidden = false;
   preview.style.opacity = fromPreview;
-  content.style.opacity = fromContent;
+  content.style.opacity = glass ? '1' : fromContent;
   body.classList.add('collapse-motion-body-transitioning');
   void body.offsetHeight;
   const reduced = view.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -150,7 +161,7 @@ export async function animateCollapseContentSwap(body, preview, content, open) {
     const animations = [
       body.animate({ height: [`${fromHeight}px`, `${targetHeight}px`] }, { duration, easing, fill: 'both' }),
       preview.animate({ opacity: [fromPreview, open ? '0' : '1'] }, { duration, easing, fill: 'both' }),
-      content.animate({ opacity: [fromContent, open ? '1' : '0'] }, { duration, easing, fill: 'both' }),
+      ...(glass ? [] : [content.animate({ opacity: [fromContent, open ? '1' : '0'] }, { duration, easing, fill: 'both' })]),
     ];
     body._collapseAnimations = animations;
     await Promise.allSettled(animations.map(animation => animation.finished));
