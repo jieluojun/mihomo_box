@@ -33,8 +33,7 @@
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
-  /* 毛玻璃强度（外观弹窗可调，0–40px，默认 32px）：所有纯模糊表面共用 */
-  --other-alpha: 1;   /* 毛玻璃关闭时，除顶栏外的原毛玻璃表面的透明度（0–1），与卡片透明度分开 */
+  /* 毛玻璃强度（外观弹窗可调，10–40px，默认 40px）：所有纯模糊表面共用，添加自定义背景后生效 */
   --glass-strength: 40px;
   --card-2: rgb(var(--card2-rgb) / var(--card-alpha, 1)); --card2-rgb: 255 255 255;
   --fill: #EFEFF3;
@@ -3169,252 +3168,26 @@ html[data-custom-bg] .zconn-detail-chain {
   background: var(--glass-btn);
 }
 
-/* 毛玻璃开关关闭（默认）时，自定义背景下原本是毛玻璃的表面（顶栏除外）改回原来的纯色，
-   再乘「其它透明度」（--other-alpha，与卡片透明度分开）；不加 backdrop-filter。
-   毛玻璃开启（html[data-glass="on"]）时以上规则不生效，仍是模糊。顶栏（.appbar）不在此列。 */
-html[data-custom-bg]:not([data-glass="on"]) .tabbar {
-  background: rgb(var(--nav-solid-rgb));
-  background: color-mix(in srgb, rgb(var(--nav-solid-rgb)) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .savebar,
-html[data-custom-bg]:not([data-glass="on"]) .to-top {
-  background: var(--nav-bg);
-  background: color-mix(in srgb, var(--nav-bg) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .proxy-menu,
-html[data-custom-bg]:not([data-glass="on"]) .src-find,
-html[data-custom-bg]:not([data-glass="on"]) .theme-pop,
-html[data-custom-bg]:not([data-glass="on"]) .sheet,
-html[data-custom-bg]:not([data-glass="on"]) .sheet-footer,
-html[data-custom-bg]:not([data-glass="on"]) .sel-pop,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-tab-menu,
-html[data-custom-bg]:not([data-glass="on"]) .gate-card,
-html[data-custom-bg]:not([data-glass="on"]) .dashboard-logbox > div,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-tab.active,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-group-count {
-  background: var(--card-opaque);
-  background: color-mix(in srgb, var(--card-opaque) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .code-wrap.src-editor > .code-gutter,
-html[data-custom-bg]:not([data-glass="on"]) input:focus:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) select:focus:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-field:focus-within,
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-seg.on {
-  background: var(--fill-2);
-  background: color-mix(in srgb, var(--fill-2) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .code-wrap.src-editor:not(.src-finding) > .code-area,
-html[data-custom-bg]:not([data-glass="on"]) .code-wrap.src-editor:not(.src-finding) > .code-area:focus,
-html[data-custom-bg]:not([data-glass="on"]) .anc-item,
-html[data-custom-bg]:not([data-glass="on"]) .logbox,
-html[data-custom-bg]:not([data-glass="on"]) input[type="text"]:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) input[type="url"]:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) input[type="number"]:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) input[type="password"]:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) textarea:not(.code-area):not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) select:not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) textarea:focus:not(.code-area):not(.src-find *),
-html[data-custom-bg]:not([data-glass="on"]) .proxy-view-tabs,
-html[data-custom-bg]:not([data-glass="on"]) .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,
-html[data-custom-bg]:not([data-glass="on"]) .proxy-control-actions .proxy-test-all-btn,
-html[data-custom-bg]:not([data-glass="on"]) .chip,
-html[data-custom-bg]:not([data-glass="on"]) .seg button:not(.on),
-html[data-custom-bg]:not([data-glass="on"]) .btn:not(.pri):not(.danger):not(.ok):not(.ghost),
-html[data-custom-bg]:not([data-glass="on"]) .mini-btn,
-html[data-custom-bg]:not([data-glass="on"]) .selctl,
-html[data-custom-bg]:not([data-glass="on"]) .st-pill.off,
-html[data-custom-bg]:not([data-glass="on"]) .note:not(.warn):not(.danger):not(.ok),
-html[data-custom-bg]:not([data-glass="on"]) #hero .chip,
-html[data-custom-bg]:not([data-glass="on"]) .tag,
-html[data-custom-bg]:not([data-glass="on"]) .badge,
-html[data-custom-bg]:not([data-glass="on"]) .qa button:not(.pri):not(.danger):not(.ok),
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-field,
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-seg-wrap,
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-done,
-html[data-custom-bg]:not([data-glass="on"]) .src-find .src-find-opt:not([aria-pressed="true"]),
-html[data-custom-bg]:not([data-glass="on"]) .proxy-control-actions .proxy-update-all,
-html[data-custom-bg]:not([data-glass="on"]) .qr-box,
-html[data-custom-bg]:not([data-glass="on"]) .home-sk-text::after,
-html[data-custom-bg]:not([data-glass="on"]) .home-sk .dot,
-html[data-custom-bg]:not([data-glass="on"]) .home-sk .switch,
-html[data-custom-bg]:not([data-glass="on"]) .sk,
-html[data-custom-bg]:not([data-glass="on"]) .proxy-node.is-skeleton,
-html[data-custom-bg]:not([data-glass="on"]) .theme-pop-close,
-html[data-custom-bg]:not([data-glass="on"]) .theme-pop-btn,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-tabs,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-search-box,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-icon-btn:not(.selected),
-html[data-custom-bg]:not([data-glass="on"]) .zconn-card,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-group,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-detail-tabs button:not(.active),
-html[data-custom-bg]:not([data-glass="on"]) .zconn-detail-section,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-raw,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-detail-flow,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-detail-proxy {
-  background: var(--fill);
-  background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .proxy-node:not(.selected),
-html[data-custom-bg]:not([data-glass="on"]) .proxy-group-delaytag {
-  background: var(--node-bg);
-  background: color-mix(in srgb, var(--node-bg) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .proxy-node.speed-press:not(.selected),
-html[data-custom-bg]:not([data-glass="on"]) .proxy-node.speed-press:active:not(.selected) {
-  background: var(--node-bg) !important;
-  background: color-mix(in srgb, var(--node-bg) calc(var(--other-alpha, 1) * 100%), transparent) !important;
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .proxy-mode-select,
-html[data-custom-bg]:not([data-glass="on"]) .proxy-search-box,
-html[data-custom-bg]:not([data-glass="on"]) .proxy-view-tabs .proxy-update-all,
-html[data-custom-bg]:not([data-glass="on"]) .zconn-close {
-  background: var(--bg);
-  background: color-mix(in srgb, var(--bg) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .proxy-node:not(.selected) .proxy-latency-tag {
-  background: var(--node-tag-bg);
-  background: color-mix(in srgb, var(--node-tag-bg) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .bd {
-  background: var(--accent-soft);
-  background: color-mix(in srgb, var(--accent-soft) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .toast {
-  background: #1E242B;
-  background: color-mix(in srgb, #1E242B calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .zconn-detail-chain {
-  background: rgb(var(--card2-rgb));
-  background: color-mix(in srgb, rgb(var(--card2-rgb)) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-html[data-custom-bg]:not([data-glass="on"]) .code-wrap.src-editor.src-finding {
-  background: var(--fill);
-  background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-
 /* 连接详情「代理链」里的代理组卡片（与代理页一样是 .card，透明底随卡片透明度）：
-   毛玻璃开启时，卡内的节点与代理链标签已处于模糊的详情弹窗里，嵌套 backdrop-filter 采样不到背景，
-   所以改用半透明的 --glass-btn 底色，不再加模糊。毛玻璃关闭时仍按上面的「原纯色 × 其它透明度」规则。 */
-html[data-custom-bg][data-glass="on"] .connection-proxy-group .proxy-node:not(.selected),
-html[data-custom-bg][data-glass="on"] .zconn-detail-chain {
+   卡内的节点与代理链标签已处于模糊的详情弹窗里，嵌套 backdrop-filter 采样不到背景，
+   所以改用半透明的 --glass-btn 底色，不再加模糊。 */
+html[data-custom-bg] .connection-proxy-group .proxy-node:not(.selected),
+html[data-custom-bg] .zconn-detail-chain {
   background: var(--glass-btn);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 
 /* 弹窗内的实色小块（连通性测试的刷新钮、网速测试的设置卡与「就绪」条、代理操作菜单的按钮）：
-   毛玻璃开启时改用半透明的 --glass-btn 底色，不加模糊（已嵌在模糊弹窗里，嵌套 backdrop-filter 采样不到背景）。
-   按压态保留 --fill-2 反馈。毛玻璃关闭时保持原样。 */
-html[data-custom-bg][data-glass="on"] .proxy-connectivity-refresh,
-html[data-custom-bg][data-glass="on"] .proxy-speed-settings,
-html[data-custom-bg][data-glass="on"] .proxy-speed-result,
-html[data-custom-bg][data-glass="on"] .proxy-action-menu-item {
+   改用半透明的 --glass-btn 底色，不加模糊（已嵌在模糊弹窗里，嵌套 backdrop-filter 采样不到背景）。
+   按压态保留 --fill-2 反馈。 */
+html[data-custom-bg] .proxy-connectivity-refresh,
+html[data-custom-bg] .proxy-speed-settings,
+html[data-custom-bg] .proxy-speed-result,
+html[data-custom-bg] .proxy-action-menu-item {
   background: var(--glass-btn);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
-html[data-custom-bg][data-glass="on"] .proxy-connectivity-refresh:active,
-html[data-custom-bg][data-glass="on"] .proxy-action-menu-item:active {
+html[data-custom-bg] .proxy-connectivity-refresh:active,
+html[data-custom-bg] .proxy-action-menu-item:active {
   background: var(--fill-2);
-}
-
-/* 性能（用户选择「只保留主要界面的模糊」）：毛玻璃开启时，卡内的小块改为半透明 --glass-btn 底色、不再加 backdrop-filter。
-   保留模糊的只有：顶栏、底栏、回到顶部、保存条、弹窗与底部表单、选择层、菜单、查找面板、外观弹窗、toast。
-   卡内小块数量多（代理节点、芯片、按钮、输入框、日志块等），逐个模糊是主要的渲染开销。关闭毛玻璃时不受影响。 */
-html[data-custom-bg][data-glass="on"] .code-wrap.src-editor,
-html[data-custom-bg][data-glass="on"] .anc-item,
-html[data-custom-bg][data-glass="on"] .logbox,
-html[data-custom-bg][data-glass="on"] .dashboard-logbox > div,
-html[data-custom-bg][data-glass="on"] .proxy-node:not(.selected),
-html[data-custom-bg][data-glass="on"] input[type="text"]:not(.src-find *),
-html[data-custom-bg][data-glass="on"] input[type="url"]:not(.src-find *),
-html[data-custom-bg][data-glass="on"] input[type="number"]:not(.src-find *),
-html[data-custom-bg][data-glass="on"] input[type="password"]:not(.src-find *),
-html[data-custom-bg][data-glass="on"] textarea:not(.code-area):not(.src-find *),
-html[data-custom-bg][data-glass="on"] select:not(.src-find *),
-html[data-custom-bg][data-glass="on"] input:focus:not(.src-find *),
-html[data-custom-bg][data-glass="on"] textarea:focus:not(.code-area):not(.src-find *),
-html[data-custom-bg][data-glass="on"] select:focus:not(.src-find *),
-html[data-custom-bg][data-glass="on"] .proxy-view-tabs,
-html[data-custom-bg][data-glass="on"] .proxy-mode-select,
-html[data-custom-bg][data-glass="on"] .proxy-search-box,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-test-all-btn,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-update-all,
-html[data-custom-bg][data-glass="on"] .proxy-view-tabs .proxy-update-all,
-html[data-custom-bg][data-glass="on"] .proxy-group-delaytag,
-html[data-custom-bg][data-glass="on"] .proxy-node:not(.selected) .proxy-latency-tag,
-html[data-custom-bg][data-glass="on"] .qr-box,
-html[data-custom-bg][data-glass="on"] #hero .chip,
-html[data-custom-bg][data-glass="on"] .chip,
-html[data-custom-bg][data-glass="on"] .seg button:not(.on),
-html[data-custom-bg][data-glass="on"] .btn:not(.pri):not(.danger):not(.ok):not(.ghost),
-html[data-custom-bg][data-glass="on"] .mini-btn,
-html[data-custom-bg][data-glass="on"] .selctl,
-html[data-custom-bg][data-glass="on"] .st-pill.off,
-html[data-custom-bg][data-glass="on"] .note:not(.warn):not(.danger):not(.ok),
-html[data-custom-bg][data-glass="on"] .tag,
-html[data-custom-bg][data-glass="on"] .bd,
-html[data-custom-bg][data-glass="on"] .badge,
-html[data-custom-bg][data-glass="on"] .qa button:not(.pri):not(.danger):not(.ok),
-html[data-custom-bg][data-glass="on"] .home-sk-text::after,
-html[data-custom-bg][data-glass="on"] .home-sk .dot,
-html[data-custom-bg][data-glass="on"] .home-sk .switch,
-html[data-custom-bg][data-glass="on"] .sk,
-html[data-custom-bg][data-glass="on"] .proxy-node.is-skeleton,
-html[data-custom-bg][data-glass="on"] .zconn-tabs,
-html[data-custom-bg][data-glass="on"] .zconn-search-box,
-html[data-custom-bg][data-glass="on"] .zconn-icon-btn:not(.selected),
-html[data-custom-bg][data-glass="on"] .zconn-card,
-html[data-custom-bg][data-glass="on"] .zconn-group,
-html[data-custom-bg][data-glass="on"] .zconn-close,
-html[data-custom-bg][data-glass="on"] .zconn-detail-tabs button:not(.active),
-html[data-custom-bg][data-glass="on"] .zconn-detail-section,
-html[data-custom-bg][data-glass="on"] .zconn-raw,
-html[data-custom-bg][data-glass="on"] .zconn-detail-flow,
-html[data-custom-bg][data-glass="on"] .zconn-detail-proxy,
-html[data-custom-bg][data-glass="on"] .zconn-tab.active,
-html[data-custom-bg][data-glass="on"] .zconn-group-count,
-html[data-custom-bg][data-glass="on"] .zconn-detail-chain,
-html[data-custom-bg][data-glass="on"] .theme-pop-close,
-html[data-custom-bg][data-glass="on"] .theme-pop-btn,
-html[data-custom-bg][data-glass="on"] .src-find .src-find-field,
-html[data-custom-bg][data-glass="on"] .src-find .src-find-seg-wrap,
-html[data-custom-bg][data-glass="on"] .src-find .src-find-done,
-html[data-custom-bg][data-glass="on"] .src-find .src-find-opt:not([aria-pressed="true"]) {
-  background: var(--glass-btn);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-/* 按压反馈：半透明底色上按下时用 --fill-2 */
-html[data-custom-bg][data-glass="on"] .chip:active,
-html[data-custom-bg][data-glass="on"] .btn:not(.pri):not(.danger):not(.ok):not(.ghost):active,
-html[data-custom-bg][data-glass="on"] .mini-btn:active,
-html[data-custom-bg][data-glass="on"] .selctl:active,
-html[data-custom-bg][data-glass="on"] .seg button:not(.on):active,
-html[data-custom-bg][data-glass="on"] .qa button:not(.pri):not(.danger):not(.ok):active,
-html[data-custom-bg][data-glass="on"] .theme-pop-btn:active,
-html[data-custom-bg][data-glass="on"] .theme-pop-close:active,
-html[data-custom-bg][data-glass="on"] .zconn-icon-btn:not(.selected):active,
-html[data-custom-bg][data-glass="on"] .zconn-close:active,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-menu-wrap .proxy-menu-btn:active,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-test-all-btn:active,
-html[data-custom-bg][data-glass="on"] .proxy-control-actions .proxy-update-all:active,
-html[data-custom-bg][data-glass="on"] .proxy-view-tabs .proxy-update-all:active,
-html[data-custom-bg][data-glass="on"] .proxy-mode-select:active {
-  background: var(--fill-2);
-}
-html[data-custom-bg][data-glass="on"] .proxy-node.speed-press:not(.selected),
-html[data-custom-bg][data-glass="on"] .proxy-node.speed-press:active:not(.selected) {
-  background: var(--fill-2) !important;
 }
