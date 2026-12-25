@@ -1303,7 +1303,8 @@ function setInboundList(list) {
 
 function renderTunCard() {
   let open = false, c = null;
-  const body = h('div', { class: 'tun-fold-body' });
+  // data-fade-under-glass：卡体内无 backdrop-filter 元素，添加背景后收起也保留透明度淡出（见 collapse-ui.js）
+  const body = h('div', { class: 'tun-fold-body', 'data-fade-under-glass': '' });
   const toggle = createCollapseButton(false, () => setOpen(!open), 'TUN 配置');
   const setOpen = (v) => {
     open = !!v;

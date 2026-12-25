@@ -21,7 +21,9 @@ export function animateCollapseBody(body, open, beforeOpen) {
   const reduced = view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const fromHeight = body.hidden ? 0 : body.getBoundingClientRect().height;
   // 添加背景图后透明度恒为 1（见 glassBackdrop）：1→1 不会让节点失去背景采样
-  const fromOpacity = glassBackdrop(body) ? 1 : (body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1));
+  // 卡体内没有 backdrop-filter 元素的（data-fade-under-glass）例外，仍保留淡出，与无背景时一致。
+  const lockOpacity = glassBackdrop(body) && !body.hasAttribute('data-fade-under-glass');
+  const fromOpacity = lockOpacity ? 1 : (body.hidden ? 0 : Number(view?.getComputedStyle(body).opacity || 1));
   const id = (body._collapseMotionId || 0) + 1;
   body._collapseMotionId = id;
   body._collapseAnimations?.forEach(animation => animation.cancel());
@@ -47,10 +49,10 @@ export function animateCollapseBody(body, open, beforeOpen) {
   body.hidden = false;
   body.classList.add('collapse-motion-height');
   body.style.height = `${fromHeight}px`;
-  body.style.opacity = glassBackdrop(body) ? '' : String(fromOpacity);
+  body.style.opacity = lockOpacity ? '' : String(fromOpacity);
   void body.offsetHeight;
   const targetHeight = isOpen ? body.scrollHeight : 0;
-  const targetOpacity = isOpen || glassBackdrop(body) ? 1 : 0;
+  const targetOpacity = isOpen || lockOpacity ? 1 : 0;
   const duration = 260;
   const easing = 'cubic-bezier(0.34, 0.1, 0.2, 1)';
   const animation = body.animate([
