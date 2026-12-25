@@ -4735,15 +4735,36 @@ function createSrcFind(ed) {
     S.cur = i;
     const st = S.hits[i].s;
     area.setSelectionRange(st, S.hits[i].e);
-    const text = String(area.value || '');
-    const before = text.slice(0, st);
-    const ln = before.split('\n').length;
-    const col = st - (before.lastIndexOf('\n') + 1);
+    paint(); setCount();   // 先画好高亮（含当前处）：换行模式下镜像层与文本区同排版，才能量出匹配的真实位置
     const cs = getComputedStyle(area);
     const lh = parseFloat(cs.lineHeight) || 20;
-    area.scrollTop = Math.max(0, (ln - 4) * lh);
-    area.scrollLeft = Math.max(0, col * charWidth(cs) - 80);
-    paint(); setCount();
+    if (area.classList.contains('wrap')) {
+      // 自动换行：一条逻辑行折成多个视觉行，「逻辑行号×行高」不再对应滚动位置——长行内
+      // 逐处跳转时视图会一直钉在行首（真机：选到第 12 处仍停在原位，当前框留在视口外）。
+      // 改用镜像层里当前 mark 的实测位置做「滚进视口」：上下各留 4 行余量，已在视口内则不动。
+      const el = mirror.querySelectorAll('mark.src-hit')[i];
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const y = r.top - mirror.getBoundingClientRect().top + mirror.scrollTop;
+        const y2 = y + r.height;
+        const topMin = area.scrollTop + 4 * lh, botMax = area.scrollTop + area.clientHeight - 4 * lh;
+        if (y < topMin || y2 > botMax) {
+          // 在视口上方滚到顶部第 5 行；在下方且整段装得下就贴底边留 4 行，装不下（匹配本身
+          // 折的行数比视口还多）也对齐顶部
+          const target = y < topMin || y2 - y > area.clientHeight - 8 * lh ? y - 4 * lh : y2 - area.clientHeight + 4 * lh;
+          area.scrollTop = Math.min(Math.max(0, target), Math.max(0, area.scrollHeight - area.clientHeight));
+        }
+      }
+      area.scrollLeft = 0;   // 换行后没有横向滚动
+    } else {
+      const text = String(area.value || '');
+      const before = text.slice(0, st);
+      const ln = before.split('\n').length;
+      const col = st - (before.lastIndexOf('\n') + 1);
+      area.scrollTop = Math.max(0, (ln - 4) * lh);
+      area.scrollLeft = Math.max(0, col * charWidth(cs) - 80);
+    }
+    mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;
   };
   const firstHitFrom = (pos) => { const k = S.hits.findIndex(x => x.s >= pos); return k < 0 ? 0 : k; };
   const step = (d) => {

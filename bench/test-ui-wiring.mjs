@@ -362,6 +362,28 @@ const strip = (src) => {
   ok(syncAt > paintAt && scrollAt > syncAt, 'paint() 须在复制滚动位置之前先同步镜像层宽度补偿');
 }
 
+// ---------- 4e. 换行模式下查找「定位到当前匹配」须按镜像层实测位置滚动 ----------
+// reveal 原来按「逻辑行号×行高」算滚动位置；开启自动换行后一条逻辑行折成多个视觉行，
+// 长行内逐处跳转视图一直钉在行首（真机：选到第 12 处仍停在原位，当前框在视口外）。
+// 换行模式须先 paint() 再量当前 mark 的 getBoundingClientRect 做滚进视口；非换行模式
+// 保持原逻辑行号定位不变。
+{
+  const app = sources.get('app.js') || '';
+  const revAt = app.indexOf('const reveal = (i) => {');
+  const revEnd = revAt >= 0 ? app.indexOf('const firstHitFrom', revAt) : -1;
+  const rev = revAt >= 0 && revEnd > revAt ? app.slice(revAt, revEnd) : '';
+  const paintCall = rev.indexOf('paint(); setCount();');
+  const wrapAt = rev.indexOf("area.classList.contains('wrap')");
+  const markAt = rev.indexOf("mirror.querySelectorAll('mark.src-hit')");
+  const rectAt = rev.indexOf('getBoundingClientRect()');
+  const syncAt2 = rev.indexOf('mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;');
+  ok(rev && paintCall >= 0 && wrapAt > paintCall, 'reveal 须先 paint() 画好高亮再做定位');
+  ok(wrapAt >= 0 && markAt > wrapAt && rectAt > markAt, '换行模式须用镜像层当前 mark 的 getBoundingClientRect 实测位置');
+  ok(rev.includes('Math.max(0, area.scrollHeight - area.clientHeight)'), '换行模式滚动目标须钳制在可滚动范围内');
+  ok(rev.includes('before.split(\'\\n\').length') && rev.includes('(ln - 4) * lh'), '非换行模式仍按逻辑行号定位（行为不变）');
+  ok(syncAt2 > wrapAt, 'reveal 设完 scrollTop 后须把滚动位置同步回镜像层');
+}
+
 // ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
 {
   const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
