@@ -3313,3 +3313,18 @@ html[data-custom-bg][data-glass="on"] .zconn-detail-chain {
   background: var(--glass-btn);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+
+/* 弹窗内的实色小块（连通性测试的刷新钮、网速测试的设置卡与「就绪」条、代理操作菜单的按钮）：
+   毛玻璃开启时改用半透明的 --glass-btn 底色，不加模糊（已嵌在模糊弹窗里，嵌套 backdrop-filter 采样不到背景）。
+   按压态保留 --fill-2 反馈。毛玻璃关闭时保持原样。 */
+html[data-custom-bg][data-glass="on"] .proxy-connectivity-refresh,
+html[data-custom-bg][data-glass="on"] .proxy-speed-settings,
+html[data-custom-bg][data-glass="on"] .proxy-speed-result,
+html[data-custom-bg][data-glass="on"] .proxy-action-menu-item {
+  background: var(--glass-btn);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+html[data-custom-bg][data-glass="on"] .proxy-connectivity-refresh:active,
+html[data-custom-bg][data-glass="on"] .proxy-action-menu-item:active {
+  background: var(--fill-2);
+}
