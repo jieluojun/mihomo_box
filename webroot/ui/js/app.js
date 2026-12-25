@@ -4210,11 +4210,22 @@ function ensureSrcEditor() {
     if (!wrapOn || area.clientWidth === wrapLastW) return;
     wrapLastW = area.clientWidth; scheduleWrapGutter();
   }).observe(area);
-  // 镜像层内边距与文本区一致，查找高亮才能逐字对齐
+  // 镜像层内边距与文本区一致，查找高亮才能逐字对齐。
+  // 内容宽度也必须逐像素一致：文本区有竖滚动条时内容宽度会少一块滚动条宽（其
+  // clientWidth 本来就不含滚动条，行号测量块也是按 clientWidth 量的，所以行号是对的），
+  // 而镜像层是 overflow:hidden、没有滚动条，默认按整格宽排版、比文本区宽。无换行时
+  // 只影响横向滚动范围、看不出来；自动换行时每视觉行多挤进一两个字，漂移沿长行累积，
+  // 匹配框就逐行错位（真机截图：框落在同列上方几行、或同行偏左几个字）——按实测差把
+  // 镜像层右边距补齐（镜像层可见时用两者 clientWidth 之差；隐藏时量不到镜像层，
+  // 退回文本区自身的 offsetWidth-clientWidth，即滚动条+边框宽，本例边框为 0）。
   function syncMirrorPad() {
     const cs = getComputedStyle(area);
     mirror.style.paddingTop = cs.paddingTop; mirror.style.paddingBottom = cs.paddingBottom;
-    mirror.style.paddingLeft = cs.paddingLeft; mirror.style.paddingRight = cs.paddingRight;
+    mirror.style.paddingLeft = cs.paddingLeft;
+    let extra = 0;
+    if (mirror.clientWidth && area.clientWidth) extra = mirror.clientWidth - area.clientWidth;
+    else if (area.offsetWidth) extra = area.offsetWidth - area.clientWidth;
+    mirror.style.paddingRight = Math.max(0, (parseFloat(cs.paddingRight) || 0) + extra) + 'px';
   }
   // 可见时的滚动位置：弹层一隐藏，文本域的 scrollTop 会被浏览器钳成 0（display:none 后
   // 既读不回原值，也常在钳位时补发一个 scroll 事件），所以只在「确实还渲染着」的时候记一份，
@@ -4582,7 +4593,7 @@ function ensureSrcEditor() {
 
   const saveBarEl = document.getElementById('saveBar');
   if (saveBarEl && typeof MutationObserver === 'function') new MutationObserver(scheduleSrcFit).observe(saveBarEl, { attributes: true, attributeFilter: ['hidden'] });
-  srcEditor = { area, gutter, mirror, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, footRow, checkValid, syncGutter, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
+  srcEditor = { area, gutter, mirror, editorBox, tools, validBadge, undoBtn, tidyBtn, upBtn, fileIn, reloadBtn, saveBtn, footRow, checkValid, syncGutter, syncMirrorPad, syncUndo, recordUndo, setUndoCurrent: value => { lastUndoValue = value; }, jumpToLine, fit, savedTop: () => lastTop };
   srcEditor.find = createSrcFind(srcEditor);
   // 草稿被别处改写时同步编辑器；只在建实例时订阅一次（单例常驻，不必反复挂）。
   onConfigDraftChange(syncSrcEditor);
@@ -4610,7 +4621,7 @@ function openFieldSearch() {
 // 查找 / 替换面板的全部状态与界面。匹配项高亮靠镜像层（ed.mirror）：与文本区同排版、同滚动，
 // 文字透明，只把匹配处的底色与轮廓画出来；文本区本身照常输入、选中、滚动。
 function createSrcFind(ed) {
-  const { area, mirror, editorBox } = ed;
+  const { area, mirror, editorBox, syncMirrorPad } = ed;
   const S = { open: false, mode: 'find', q: '', hits: [], cur: -1, err: '' };
   // 查找选项（区分大小写 / 全词匹配 / 正则）：持久化到 localStorage，下次进入面板沿用
   const OPT_KEY = 'mihomo-src-find-opts';
@@ -4716,6 +4727,7 @@ function createSrcFind(ed) {
     if (pos < text.length) frag.append(text.slice(pos));
     if (!text || text.endsWith('\n')) frag.append(' ');   // 末尾换行在 pre 里不占行，补一格与文本区的末行对齐
     mirror.replaceChildren(frag);
+    if (syncMirrorPad) syncMirrorPad();   // 内容已填好、镜像层可见时按实测宽度差补右边距（换行模式下决定每行折在哪）
     mirror.scrollTop = area.scrollTop; mirror.scrollLeft = area.scrollLeft;
   };
   // 选中第 i 处（不抢焦点：搜索框保持输入），并把它滚到视口内

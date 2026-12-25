@@ -324,6 +324,44 @@ const strip = (src) => {
   ok(/white-space:\s*nowrap/.test(chipDecl), '#hero .chip 应不折行');
 }
 
+// ---------- 4c. 配置编辑「自动换行」开启态蓝色不能被通用按钮底色盖掉 ----------
+// 通用底色规则 .btn:not(.pri):not(.danger):not(.ok):not(.ghost)（其它透明度那段，
+// 含 html[data-custom-bg] 与无前缀两份）有 4 个 :not()，优先级高于原开启态规则
+// .src-tools .src-wrap-btn[aria-pressed="true"]。此前只给有背景图的情况在文末
+// 补了 html[data-custom-bg] 覆盖、无背景图时漏了对应规则，真机上表现为：
+// 没加背景图时点开自动换行按钮不变蓝，加了背景图才变蓝。
+{
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wrapSel = '.src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri):not(.danger):not(.ok):not(.ghost)';
+  const noBgRule = css.match(new RegExp(`^${esc(wrapSel)}\\s*\\{([^}]*)\\}`, 'm'));
+  ok(!!noBgRule, '无自定义背景图时自动换行开启态须有无前缀的蓝色覆盖规则（不得只靠 html[data-custom-bg] 那份）');
+  ok(!!noBgRule && noBgRule[1].includes('background: var(--accent)') && noBgRule[1].includes('color: #fff'), '无背景图时自动换行开启态应为强调色底 + 白字');
+  ok(css.includes(`html[data-custom-bg] ${wrapSel}`), '有自定义背景图时自动换行开启态蓝色覆盖规则仍须存在');
+  // 无前缀覆盖必须排在通用 .btn 底色那段之后（同优先级时后者赢，且它的 :not 链决定了必须靠更高优先级压过）
+  const genericBtnAt = css.indexOf('\n.btn:not(.pri):not(.danger):not(.ok):not(.ghost),\n.chip,');
+  ok(genericBtnAt >= 0 && !!noBgRule && css.indexOf(noBgRule[0]) > genericBtnAt, '自动换行开启态覆盖规则须位于通用按钮底色规则之后');
+}
+
+// ---------- 4d. 自动换行时查找高亮镜像层与文本区内容宽度必须一致 ----------
+// 文本区有竖滚动条时内容宽度少一块滚动条宽，镜像层 overflow:hidden 没有滚动条、按整格宽
+// 排版；不换行时只影响横滚范围看不出来，自动换行后每视觉行多挤一两个字、沿长行累积，
+// 匹配框逐行漂移（真机截图：框落在同列上方几行 / 同行偏左几个字）。syncMirrorPad 须按
+// 实测 clientWidth 差把镜像层右边距补齐，且 paint() 每次绘制高亮时都重新同步。
+{
+  const app = sources.get('app.js') || '';
+  const padAt = app.indexOf('function syncMirrorPad()');
+  const padBody = padAt >= 0 ? app.slice(padAt, app.indexOf('}', app.indexOf('paddingRight', padAt)) + 1) : '';
+  ok(padBody.includes('mirror.clientWidth - area.clientWidth'), '镜像层须按与文本区的 clientWidth 实测差补偿内容宽度');
+  ok(padBody.includes('area.offsetWidth - area.clientWidth'), '镜像层隐藏时须退回 offsetWidth-clientWidth 量滚动条宽');
+  ok(padBody.includes('mirror.style.paddingRight = Math.max(0, (parseFloat(cs.paddingRight) || 0) + extra)'), '镜像层右边距须在文本区右边距之上叠加宽度差');
+  ok(app.includes('syncGutter, syncMirrorPad, syncUndo'), 'srcEditor 须导出 syncMirrorPad 供查找面板调用');
+  ok(app.includes('const { area, mirror, editorBox, syncMirrorPad } = ed;'), '查找面板须从编辑器实例取 syncMirrorPad');
+  const paintAt = app.indexOf('const paint = () => {');
+  const syncAt = paintAt >= 0 ? app.indexOf('syncMirrorPad()', paintAt) : -1;
+  const scrollAt = paintAt >= 0 ? app.indexOf('mirror.scrollTop = area.scrollTop', paintAt) : -1;
+  ok(syncAt > paintAt && scrollAt > syncAt, 'paint() 须在复制滚动位置之前先同步镜像层宽度补偿');
+}
+
 // ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
 {
   const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
