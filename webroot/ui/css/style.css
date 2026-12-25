@@ -436,9 +436,9 @@ html[data-theme="dark"] #themeBtn .i-moon { opacity: 0; transform: rotate(90deg)
 /* 首选 APN 行预留两行高度（行高 1.45）：读取中是一行，读到的协议/漫游文字通常折成两行，
    两者高度一致，弹窗不会在读取完成后突然变高。 */
 .mod-settings-apn-status { line-height: 1.45; min-height: calc(2 * 1.45em); }
-/* TUN 热点 / Tproxy 的「当前状态」行：预留两行（与首选 APN 行一致）。读取中是一行，读到的状态文字常见为两行，
-   读取前后高度一致且读取后不会多出空行。个别状态（如 Tproxy 规则未生效）会折成三行，读取后会略微变高。 */
-.mod-settings-state-status { line-height: 1.45; min-height: calc(2 * 1.45em); }
+/* TUN 热点 / Tproxy 的「当前状态」行：预留三行（读取中是一行；状态文字多为两行，Tproxy 规则未生效等为三行），
+   读取前后弹窗高度一致。个别组合（Tproxy 转发中且名单未生效）可达四行，仍会略微变高。 */
+.mod-settings-state-status { line-height: 1.45; min-height: calc(3 * 1.45em); }
 .f-row .f-ctl { flex: 1 1 auto; min-width: 0; max-width: 58%; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .f-row .f-ctl > * { min-width: 0; max-width: 100%; }
 .chips { max-width: 100%; }
