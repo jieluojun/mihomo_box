@@ -3328,9 +3328,3 @@ html[data-custom-bg][data-glass="on"] .proxy-connectivity-refresh:active,
 html[data-custom-bg][data-glass="on"] .proxy-action-menu-item:active {
   background: var(--fill-2);
 }
-
-/* 性能：弹窗（底部表单、外观弹窗、查找面板、菜单、选择层等）本身已是模糊层，会成为模糊的「背景根」。
-   它内部的子元素再加 backdrop-filter 采样不到弹窗外的背景，只会多一次离屏渲染；去掉它们的模糊，视觉不变。 */
-html[data-custom-bg][data-glass="on"] :is(.sheet, .sheet-footer, .sel-pop, .zconn-tab-menu, .gate-card, .theme-pop, .proxy-menu, .src-find) * {
-  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-}
