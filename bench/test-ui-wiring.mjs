@@ -324,6 +324,24 @@ const strip = (src) => {
   ok(/white-space:\s*nowrap/.test(chipDecl), '#hero .chip 应不折行');
 }
 
+// ---------- 4c. 配置编辑「自动换行」开启态蓝色不能被通用按钮底色盖掉 ----------
+// 通用底色规则 .btn:not(.pri):not(.danger):not(.ok):not(.ghost)（其它透明度那段，
+// 含 html[data-custom-bg] 与无前缀两份）有 4 个 :not()，优先级高于原开启态规则
+// .src-tools .src-wrap-btn[aria-pressed="true"]。此前只给有背景图的情况在文末
+// 补了 html[data-custom-bg] 覆盖、无背景图时漏了对应规则，真机上表现为：
+// 没加背景图时点开自动换行按钮不变蓝，加了背景图才变蓝。
+{
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wrapSel = '.src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri):not(.danger):not(.ok):not(.ghost)';
+  const noBgRule = css.match(new RegExp(`^${esc(wrapSel)}\\s*\\{([^}]*)\\}`, 'm'));
+  ok(!!noBgRule, '无自定义背景图时自动换行开启态须有无前缀的蓝色覆盖规则（不得只靠 html[data-custom-bg] 那份）');
+  ok(!!noBgRule && noBgRule[1].includes('background: var(--accent)') && noBgRule[1].includes('color: #fff'), '无背景图时自动换行开启态应为强调色底 + 白字');
+  ok(css.includes(`html[data-custom-bg] ${wrapSel}`), '有自定义背景图时自动换行开启态蓝色覆盖规则仍须存在');
+  // 无前缀覆盖必须排在通用 .btn 底色那段之后（同优先级时后者赢，且它的 :not 链决定了必须靠更高优先级压过）
+  const genericBtnAt = css.indexOf('\n.btn:not(.pri):not(.danger):not(.ok):not(.ghost),\n.chip,');
+  ok(genericBtnAt >= 0 && !!noBgRule && css.indexOf(noBgRule[0]) > genericBtnAt, '自动换行开启态覆盖规则须位于通用按钮底色规则之后');
+}
+
 // ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
 {
   const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);

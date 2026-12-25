@@ -3411,10 +3411,16 @@ html[data-custom-bg] .badge.o { background: var(--orange-soft); backdrop-filter:
 html[data-custom-bg] .badge.r { background: var(--red-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
 html[data-custom-bg] .badge.p { background: var(--purple-soft); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
-/* 配置编辑工具行的自动换行按钮：开启态（蓝色高亮）优先级高于添加背景后的半透明覆盖，否则会被盖成灰色、看不见。 */
+/* 配置编辑工具行的自动换行按钮：开启态（蓝色高亮）须高于通用按钮底色的覆盖，否则会被盖成灰色、看不见。
+   通用底色是上面的 .btn:not(.pri):not(.danger):not(.ok):not(.ghost)（四个 :not()，含 html[data-custom-bg] 与
+   无前缀两份），优先级高于原开启态规则，所以两份都要在这里各补一条带完整 :not() 链的高优先级覆盖；
+   此前只有有背景图那份，无背景图时点开自动换行不变蓝（真机截图）。 */
 html[data-custom-bg] .src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri):not(.danger):not(.ok):not(.ghost) {
   background: var(--accent); color: #fff;
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri):not(.danger):not(.ok):not(.ghost) {
+  background: var(--accent); color: #fff;
 }
 
 /* 配置源码编辑框（.code-wrap.src-editor）：添加背景后，行号列、文本区、查找镜像层统一为同一底色（--fill）× 其它透明度，
