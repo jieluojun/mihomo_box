@@ -33,7 +33,7 @@
   --card: rgb(var(--card-rgb) / var(--card-alpha, 1));
   --card-rgb: 251 250 252;   /* --card 的 RGB 分量：外观弹窗的卡片透明度用 */
   --card-opaque: #FBFAFC;    /* 弹窗（底部表单、选择菜单等）的实色底：不随卡片透明度变化 */
-  /* 其它透明度（外观弹窗可调，30–100%，默认 100%）：只乘在添加背景后的半透明小块（--glass-btn 底色）上 */
+  /* 其它透明度（外观弹窗可调，30–100%，默认 100%）：乘在卡内小块（节点、标签、按钮、输入框、日志块等）的底色上，有无背景图都生效；100% 与原样式一致 */
   --other-alpha: 1;
   /* 毛玻璃强度（外观弹窗可调，10–40px，默认 40px）：所有纯模糊表面共用，添加自定义背景后生效 */
   --glass-strength: 40px;
@@ -3204,9 +3204,9 @@ html[data-custom-bg] .sel-pop {
   backdrop-filter: blur(var(--glass-strength)); -webkit-backdrop-filter: blur(var(--glass-strength));
 }
 
-/* 添加自定义背景图后：卡内的半透明小块（节点、标签、按钮、输入框、日志块、代理链与连接详情小块、弹窗内小块等）
-   底色是「原纯色 × 其它透明度」（--other-alpha，外观弹窗可调，默认 100% 即不透明），不加 backdrop-filter。
-   调低其它透明度时，这些小块逐渐变透明（性能开销随之降低的反面：透明部分需要重绘）。顶栏、底栏、弹窗、菜单、查找面板、toast 仍为毛玻璃。 */
+/* 卡内的小块（节点、标签、按钮、输入框、日志块、代理链与连接详情小块、弹窗内小块等）：底色是「原纯色 × 其它透明度」（--other-alpha，外观弹窗可调，默认 100% 即不透明），有无背景图都生效。
+   每条规则各有两份：带 html[data-custom-bg] 前缀的（有背景时，同时关闭 backdrop-filter）与紧随其后的无前缀底色副本（无背景时）。
+   无前缀副本在 100% 时与原样式的底色一致；调低其它透明度时小块逐渐变透明（透明部分需要重绘）。顶栏、底栏、弹窗、菜单、查找面板、toast 仍为毛玻璃。 */
 html[data-custom-bg] #hero .chip,
 html[data-custom-bg] .anc-item,
 html[data-custom-bg] .badge,
@@ -3261,10 +3261,67 @@ html[data-custom-bg] textarea:not(.code-area):not(.src-find *) {
   background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+#hero .chip,
+.anc-item,
+.badge,
+.btn:not(.pri):not(.danger):not(.ok):not(.ghost),
+.chip,
+.home-sk .dot,
+.home-sk .switch,
+.home-sk-text::after,
+.logbox,
+.mini-btn,
+.note:not(.warn):not(.danger):not(.ok),
+.proxy-action-menu-item,
+.proxy-connectivity-refresh,
+.proxy-control-actions .proxy-menu-wrap .proxy-menu-btn,
+.proxy-control-actions .proxy-test-all-btn,
+.proxy-control-actions .proxy-update-all,
+.proxy-node.is-skeleton,
+.proxy-speed-result,
+.proxy-speed-settings,
+.proxy-view-tabs,
+.qa button:not(.pri):not(.danger):not(.ok),
+.qr-box,
+.seg button:not(.on),
+.selctl,
+.sk,
+.src-find .src-find-done,
+.src-find .src-find-field,
+.src-find .src-find-opt:not([aria-pressed="true"]),
+.src-find .src-find-seg-wrap,
+.st-pill.off,
+.tag,
+.theme-pop-btn,
+.theme-pop-close,
+.zconn-card,
+.zconn-detail-flow,
+.zconn-detail-proxy,
+.zconn-detail-section,
+.zconn-detail-tabs button:not(.active),
+.zconn-group,
+.zconn-icon-btn:not(.selected),
+.zconn-raw,
+.zconn-search-box,
+.zconn-tabs,
+input[type="number"]:not(.src-find *),
+input[type="password"]:not(.src-find *),
+input[type="text"]:not(.src-find *),
+input[type="url"]:not(.src-find *),
+select:not(.src-find *),
+textarea:focus:not(.code-area):not(.src-find *),
+textarea:not(.code-area):not(.src-find *) {
+  background: var(--fill);
+  background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
+}
 html[data-custom-bg] .bd {
   background: var(--accent-soft);
   background: color-mix(in srgb, var(--accent-soft) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.bd {
+  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent-soft) calc(var(--other-alpha, 1) * 100%), transparent);
 }
 html[data-custom-bg] .code-wrap.src-editor {
   background: transparent;
@@ -3277,12 +3334,24 @@ html[data-custom-bg] .proxy-node:not(.selected) {
   background: color-mix(in srgb, var(--node-bg) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+.connection-proxy-group .proxy-node:not(.selected),
+.proxy-group-delaytag,
+.proxy-node:not(.selected) {
+  background: var(--node-bg);
+  background: color-mix(in srgb, var(--node-bg) calc(var(--other-alpha, 1) * 100%), transparent);
+}
 html[data-custom-bg] .dashboard-logbox > div,
 html[data-custom-bg] .zconn-group-count,
 html[data-custom-bg] .zconn-tab.active {
   background: var(--card-opaque);
   background: color-mix(in srgb, var(--card-opaque) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.dashboard-logbox > div,
+.zconn-group-count,
+.zconn-tab.active {
+  background: var(--card-opaque);
+  background: color-mix(in srgb, var(--card-opaque) calc(var(--other-alpha, 1) * 100%), transparent);
 }
 html[data-custom-bg] .proxy-mode-select,
 html[data-custom-bg] .proxy-search-box,
@@ -3292,10 +3361,21 @@ html[data-custom-bg] .zconn-close {
   background: color-mix(in srgb, var(--bg) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+.proxy-mode-select,
+.proxy-search-box:not(.zconn-search-box),
+.proxy-view-tabs .proxy-update-all,
+.zconn-close {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) calc(var(--other-alpha, 1) * 100%), transparent);
+}
 html[data-custom-bg] .proxy-node:not(.selected) .proxy-latency-tag {
   background: var(--node-tag-bg);
   background: color-mix(in srgb, var(--node-tag-bg) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.proxy-node:not(.selected) .proxy-latency-tag {
+  background: var(--node-tag-bg);
+  background: color-mix(in srgb, var(--node-tag-bg) calc(var(--other-alpha, 1) * 100%), transparent);
 }
 html[data-custom-bg] .src-find .src-find-field:focus-within,
 html[data-custom-bg] .src-find .src-find-seg.on,
@@ -3305,10 +3385,21 @@ html[data-custom-bg] select:focus:not(.src-find *) {
   background: color-mix(in srgb, var(--fill-2) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+.src-find .src-find-field:focus-within,
+.src-find .src-find-seg.on,
+input:focus:not(.src-find *),
+select:focus:not(.src-find *) {
+  background: var(--fill-2);
+  background: color-mix(in srgb, var(--fill-2) calc(var(--other-alpha, 1) * 100%), transparent);
+}
 html[data-custom-bg] .zconn-detail-chain {
   background: rgb(var(--card2-rgb));
   background: color-mix(in srgb, rgb(var(--card2-rgb)) calc(var(--other-alpha, 1) * 100%), transparent);
   backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.zconn-detail-chain {
+  background: rgb(var(--card2-rgb));
+  background: color-mix(in srgb, rgb(var(--card2-rgb)) calc(var(--other-alpha, 1) * 100%), transparent);
 }
 
 /* 彩色徽标（.badge.b/g/o/r/p）保留各自的语义底色（--*-soft），不随背景图被统一成灰色，也不加模糊。 */
@@ -3325,15 +3416,25 @@ html[data-custom-bg] .src-tools .btn.src-wrap-btn[aria-pressed="true"]:not(.pri)
 }
 
 /* 配置源码编辑框（.code-wrap.src-editor）：添加背景后，行号列、文本区、查找镜像层统一为同一底色（--fill）× 其它透明度，
-   与内容框颜色一致；默认 100% 为不透明。无背景图时保持原样。外框保持透明，整块底色由这三部分组成。
+   与内容框颜色一致；默认 100% 为不透明。无背景图时行号列保持原样（--fill-2 底色），内容框与镜像层为 --fill，同样乘其它透明度。外框保持透明，整块底色由这三部分组成。
    查找时文本区透明、镜像层显示底色，两种状态的背景一致。 */
 html[data-custom-bg] .code-wrap.src-editor > .code-gutter {
   background: var(--fill);
   background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
 }
+.code-wrap.src-editor > .code-gutter {
+  background: var(--fill-2);
+  background: color-mix(in srgb, var(--fill-2) calc(var(--other-alpha, 1) * 100%), transparent);
+}
 html[data-custom-bg] .code-wrap.src-editor > .code-area,
 html[data-custom-bg] .code-wrap.src-editor > .code-area:focus,
 html[data-custom-bg] .code-wrap.src-editor > .src-mirror {
+  background: var(--fill);
+  background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
+}
+.code-wrap.src-editor > .code-area,
+.code-wrap.src-editor > .code-area:focus,
+.code-wrap.src-editor > .src-mirror {
   background: var(--fill);
   background: color-mix(in srgb, var(--fill) calc(var(--other-alpha, 1) * 100%), transparent);
 }

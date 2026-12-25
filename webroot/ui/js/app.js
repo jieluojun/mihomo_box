@@ -7171,7 +7171,7 @@ function renderAppbarBtnStrokes() {
 // 功能：上传自定义背景、调节卡片透明度。设置保存在本机 localStorage：
 //   ui.customBg —— 压缩后的 JPEG dataURL（最长边 1280px）；ui.cardAlpha —— 30–100 的整数；
 //   ui.glassBlur —— 毛玻璃强度 10–40 的整数（px），默认 40；添加自定义背景后，所有毛玻璃表面自动生效；
-//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，只作用于添加背景后的半透明小块。
+//   ui.otherAlpha —— 其它透明度 30–100 的整数，默认 100，作用于卡内小块的底色（有无背景图都生效，与卡片透明度一样）。
 const UI_KEYS = { bg: 'ui.customBg', alpha: 'ui.cardAlpha', glass: 'ui.glassBlur', other: 'ui.otherAlpha' };
 const CARD_ALPHA_MIN = 30;
 const OTHER_ALPHA_MIN = 30;
@@ -7196,7 +7196,7 @@ function readOtherAlpha() {
   return Number.isFinite(v) ? Math.min(100, Math.max(OTHER_ALPHA_MIN, v)) : 100;
 }
 function applyOtherAlpha(v) {
-  // 只作用于添加背景后的半透明小块（--glass-btn 底色）；与卡片透明度分开
+  // 卡内小块的底色（有无背景图都生效）；与卡片透明度分开
   document.documentElement.style.setProperty('--other-alpha', (v / 100).toFixed(2));
 }
 function readGlassBlur() {
