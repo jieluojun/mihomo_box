@@ -509,8 +509,8 @@ const strip = (src) => {
   // 运行模式 / 接管方式标签用滚动文字，不换行
   ok(app.includes("marqueeText('运行模式', 'mr-label')") && app.includes("marqueeText('接管方式', 'mr-label')") && app.includes("querySelectorAll('.mr-label').forEach(observeMarqueeText)"), '模式卡标签须用 marqueeText 并登记量宽');
   ok(uiCss.includes('.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; white-space: nowrap; }'), '模式卡标签须 nowrap');
-  // 主页资源徽章：字体调大时换行、高度随字号增长，不得固定 22px 裁切文字
-  ok(uiCss.includes('.bds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;') && uiCss.includes('min-height: 22px; overflow: hidden;') && !/\.bd \{[^}]*[^-]height: 22px/.test(uiCss), '资源徽章须换行且高度随字号增长');
+  // 主页「运行中」胶囊与 PID/CPU/MEM 徽章同高同字号（22px、11.5px 粗体）
+  ok(uiCss.includes('box-sizing: border-box; height: 22px; overflow: hidden;   /* 与下方 PID/CPU/MEM 徽章同高同字号 */') && uiCss.includes('.st-pill b { font-size: 11.5px; font-weight: 700; line-height: 1; }'), '运行中胶囊须与资源徽章同高同字号');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
