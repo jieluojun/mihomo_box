@@ -2023,7 +2023,7 @@ function renderRulesPageCore(el) {
       const curIn = valCtlHolder.firstChild;
       if (curIn) curIn.placeholder=hintFor2(tp);
       nrRow.style.display=isMatch?'none':''; if(isMatch && curIn) curIn.value='';
-      swapRuleValueEl(valCtlHolder, tp, hintFor2(tp), updatePreview2);
+      swapRuleValueEl(valCtlHolder, tp, hintFor2(tp), () => updatePreview2());
     };
     typeSel.addEventListener('change', syncVis2); syncVis2();
     const preview2 = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
@@ -2173,7 +2173,7 @@ function renderRulesPageCore(el) {
       nrRow.style.display = isMatch ? 'none' : '';
       if (isMatch && curInput) curInput.value = '';
       // 动态切换单行/多行输入框
-      swapRuleValueEl(valCtlHolder, tp, hintFor(tp), updatePreview);
+      swapRuleValueEl(valCtlHolder, tp, hintFor(tp), () => updatePreview());
     };
     typeSel.addEventListener('change', syncVis);
     syncVis();
