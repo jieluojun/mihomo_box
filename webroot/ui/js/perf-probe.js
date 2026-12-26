@@ -5,20 +5,12 @@ import { uiLog } from './core.js';
 const WINDOW_MS = 1500;
 const longTasks = [];          // { start, dur }，start 为 performance.now() 时间轴
 let observing = false;
-const loafs = [];              // long-animation-frame：慢帧的阶段拆分（脚本 / 样式布局 / 渲染）
 let switchNo = 0;
 let active = null;   // 当前探针窗口：{ t0, marks }，窗口外的计时直接丢弃
 
 function observeLongTasks() {
   if (observing || typeof PerformanceObserver === 'undefined') return;
   observing = true;
-  try {
-    const lo = new PerformanceObserver(list => {
-      for (const e of list.getEntries()) loafs.push(e);
-      if (loafs.length > 200) loafs.splice(0, 100);
-    });
-    lo.observe({ type: 'long-animation-frame', buffered: false });
-  } catch (_) { /* 不支持 LoAF：只剩长任务和帧间隔 */ }
   try {
     const po = new PerformanceObserver(list => {
       for (const e of list.getEntries()) longTasks.push({ start: e.startTime, dur: e.duration });
@@ -47,16 +39,6 @@ export function startProxySwitchProbe(wasMounted) {
   const finish = () => {
     active = null;
     const gaps = frames.slice(1).map(f => Math.round(f));
-    // 慢帧阶段：startTime 相对切换点；脚本合计、样式布局开始、渲染开始（都相对该帧起点）
-    const slowFrames = loafs
-      .filter(e => e.startTime >= t0 && e.startTime <= t0 + WINDOW_MS)
-      .map(e => {
-        const scripts = (e.scripts || []).reduce((a, sc) => a + sc.duration, 0);
-        const top = (e.scripts || []).slice(0, 2).map(sc => `${sc.invoker || sc.invokerType || '?'}${sc.sourceFunctionName ? '/' + sc.sourceFunctionName : ''}`).join(',');
-        const slAt = e.styleAndLayoutStart ? Math.round(e.styleAndLayoutStart - e.startTime) : '?';
-        const rdAt = e.renderStart ? Math.round(e.renderStart - e.startTime) : '?';
-        return `@${Math.round(e.startTime - t0)}ms 持续${Math.round(e.duration)}ms 脚本${Math.round(scripts)}ms 样式布局@${slAt}ms 渲染@${rdAt}ms${top ? ' 脚本来源:' + top : ''}`;
-      });
     const lts = longTasks
       .filter(x => x.start >= t0 && x.start <= t0 + WINDOW_MS)
       .map(x => `@${Math.round(x.start - t0)}ms 持续${Math.round(x.dur)}ms`);
@@ -68,7 +50,6 @@ export function startProxySwitchProbe(wasMounted) {
       长任务: lts.length ? lts.join('；') : '无',
       ...notes,
       计时: marks.length ? marks.join('；') : '无',
-      慢帧阶段: slowFrames.length ? slowFrames.join('；') : '无',
     });
   };
   requestAnimationFrame(tick);
