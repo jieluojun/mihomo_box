@@ -2534,7 +2534,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
    速率数字用定宽灰条占位，避免骨架空着、加载后数字突然出现。 */
 .home-sk .traffic-title-row > .k.home-sk-text { width: max-content; flex: none; white-space: nowrap; font-size: 15px; font-weight: 700; }   /* 宽度随文字，放大字体也不换行（真实标题不换行） */
 /* 速率数字：保留与真实数字同样的 inline 排版，宽度由透明文字自然撑开，不再写死宽度，放大字体后行高与间距才与加载后一致 */
-.home-sk .spd b.home-sk-text { position: relative; }
+/* 速率数字灰条：沿用最初的 58px 宽样式（高度随文字行高，与真实数字同高）；margin-right 把布局宽度收回真实数字宽度（"2.8" ≈ 1.76em），两组数字的间距才与加载后一致 */
+.home-sk .spd b.home-sk-text { display: inline-block; position: relative; width: 58px; margin-right: calc(1.76em - 58px); }
 .home-sk .spd b.home-sk-text::after { inset: 15% 0; }
 
 /* 引用删除提示：列表和说明卡片使用统一间距，不依赖默认 pre/note 外边距。 */
