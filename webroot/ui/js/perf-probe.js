@@ -43,6 +43,7 @@ export function startProxySwitchProbe(wasMounted) {
       .filter(x => x.start >= t0 && x.start <= t0 + WINDOW_MS)
       .map(x => `@${Math.round(x.start - t0)}ms 持续${Math.round(x.dur)}ms`);
     uiLog('warn', `性能探针 第${no}次切入代理页`, {
+      双列: readTwoColumn(),
       切入前已挂载: !!wasMounted,
       最大帧间隔_ms: gaps.length ? Math.max(...gaps) : 'n/a',
       超过34ms的帧数: gaps.filter(g => g > 34).length,
@@ -55,6 +56,12 @@ export function startProxySwitchProbe(wasMounted) {
   return {
     addNote(key, value) { notes[key] = value; },
   };
+}
+
+// 与 page-proxies.js 的 proxy-prefs 同源（mihomo-state: 前缀），只读，失败记为未知
+function readTwoColumn() {
+  try { return !!JSON.parse(localStorage.getItem('mihomo-state:proxy-prefs') || '{}').twoColumn; }
+  catch (_) { return '未知'; }
 }
 
 function record(label, s, e) {
