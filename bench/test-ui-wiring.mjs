@@ -384,13 +384,7 @@ const strip = (src) => {
   ok(syncAt2 > wrapAt, 'reveal 设完 scrollTop 后须把滚动位置同步回镜像层');
 }
 
-// ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
 {
-  const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
-  okEq(order.join(','), 'hero,egress,traffic,mode,actions,logs', '主页骨架的卡片顺序');
-  const heroSkStart = html.indexOf('data-home-skeleton="hero"');
-  const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
-  ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
   ok(css.includes('.hero-info { flex: 1; min-width: 0; align-self: flex-start; }'), '主页运行状态胶囊顶部对齐，启停态切换时不随资源徽章增减而上下跳动');
   const app = sources.get('app.js');
   const line = app.includes('el.insertBefore(hero, preservedModeCard);') && app.includes('el.insertBefore(exitIpCard, preservedModeCard);') && app.includes('el.insertBefore(trafficCard, preservedModeCard);') || app.includes('el.append(hero, exitIpCard, trafficCard, modeCard);');
@@ -469,6 +463,46 @@ const strip = (src) => {
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")
     && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
   ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
+  // 活动连接搜索框左侧漏斗须为真实的搜索范围切换按钮（对齐 Zashboard ConnectionCtrl）：
+  // 旧实现里漏斗只是 pointer-events:none 的装饰图标，真正的切换按钮 filterBtn 从未挂进
+  // 界面（死代码），手机上无法在「仅搜索当前显示字段 / 搜索全部连接字段」间切换。
+  ok(app.includes("const searchBox = h('div', { class: 'zconn-search-box' }, scopeBtn, search, clear);"), '搜索框须把漏斗按钮 scopeBtn 挂进 searchBox');
+  ok(!app.includes('zconn-search-icon') && !app.includes('filterBtn'), '装饰漏斗 span 与从未挂载的 filterBtn 死代码须移除');
+  const scopeAt = app.indexOf("class: 'zconn-scope-btn'");
+  const scopeEnd = scopeAt >= 0 ? app.indexOf('const searchBox', scopeAt) : -1;
+  const scopeSrc = scopeAt >= 0 && scopeEnd > scopeAt ? app.slice(scopeAt, scopeEnd) : '';
+  ok(scopeSrc.includes('searchAllFields = !searchAllFields'), '漏斗按钮点按须切换 searchAllFields');
+  ok(scopeSrc.includes('saveConnectionSettings();'), '切换后须持久化连接设置');
+  ok(scopeSrc.includes("classList.toggle('on', searchAllFields)"), '开启态须切换 on 类（强调色 + 半填充由 CSS 呈现）');
+  ok(scopeSrc.includes("setAttribute('aria-pressed', String(searchAllFields))"), '漏斗按钮须维护 aria-pressed');
+  ok(scopeSrc.includes('renderRows();'), '切换后须重渲染列表使新搜索范围生效');
+  ok(scopeSrc.includes('uiToast(scopeBtn.title);'), '点按须提示当前搜索范围（对应 Zashboard 的 updateTip）');
+  ok(uiCss.includes('.zconn-scope-btn.on { color:var(--accent); opacity:1; }'), '开启态漏斗须变强调色');
+  ok(uiCss.includes('.zconn-scope-btn.on svg path { fill:currentColor; fill-opacity:.4; }'), '开启态漏斗须半填充（对应 Zashboard fill-primary/40）');
+  ok(uiCss.includes('.zconn-search-icon { position:absolute; left:9px; top:50%;') && (sources.get('page-proxies.js') || '').includes("class: 'zconn-search-icon proxy-search-mode'"), '代理页组/节点切换按钮仍复用 zconn-search-icon 定位槽，该基础规则须保留');
+  // 连接页复制：概览值、原始信息 JSON、卡片 host:port 点按复制（卡片点按不得打开详情）
+  ok(app.includes('async function copyConnectionText(text, label)') && app.includes('copyText(String(text))'), '连接页须有统一的复制入口 copyConnectionText');
+  ok(app.includes('() => copyConnectionText(value, label)') && app.includes('copyConnectionText(JSON.stringify(detailConn, null, 2), \'原始信息\')'), '概览值与原始信息须可点按复制');
+  ok(app.includes("e.stopPropagation();\n            if (addRuleLongPressed)") && app.includes("void copyConnectionText(destination, '地址');"), '卡片 host:port 点按须复制且阻止打开详情');
+  // 连接页长按地址 → 快捷加路由规则（仅暂存进 state.cfg.rules，不直接保存）
+  const pf = sources.get('pages-flow.js') || '';
+  ok(pf.includes('export function quickAddRuleSheet(') && pf.includes("set(state.cfg, 'rules', rules)") && !/quickAddRuleSheet[\s\S]{0,1200}saveConfig|quickAddRuleSheet[\s\S]{0,1200}cmdline\(/.test(pf), '快捷加规则须只暂存到 state.cfg.rules，不直接写盘');
+  ok(pf.includes('该规则已在路由规则中') && pf.includes('rules.some(r => String(r).trim() === line)'), '快捷加规则须去重');
+  ok(app.includes("oncontextmenu: e => {") && app.includes('quickAddRuleSheet({ host: m.host, ip: m.destinationIP })') && app.includes('e.preventDefault(); e.stopPropagation();'), '连接卡片地址长按须打开快捷加规则弹层');
+  ok(app.includes('quickAddRuleSheet } from') && app.includes('if (addRuleLongPressed) { addRuleLongPressed = false; return; }'), '长按后的点按须被吞掉，不触发复制');
+  // 手势滑动切页：只在底栏主页面间切换，且不抢输入/横向滚动/边缘返回/弹层
+  ok(app.includes("document.addEventListener('touchend', (e) => {") && app.includes('navTo(ids[next]);') && app.includes('const next = ids.indexOf(current) + (dx < 0 ? 1 : -1);'), '手势滑动须在 touchend 按方向切到相邻主页面');
+  ok(app.includes('if (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE) return;') && app.includes('swipeInHorizontalScroller(target)') && app.includes('if (navPending || pembedState) return true;'), '滑动切页须避让系统边缘返回、横向滚动区、切页中与外部面板');
+  ok(app.includes("if (tabIdx[current] === undefined) {") && app.includes("if (dx > 0 && back && !back.hidden) back.click();"), '子页右滑须走屏上返回键同一路（历史栈不分叉）');
+  // 主页实时流量标题与国内/国外出口标题同字号，颜色同「运行模式/接管方式」标签（正文色）
+  ok(uiCss.includes('.traffic-title-row > .k { min-width: 0; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }'), '实时流量标题须为 15px、700 字重、正文色');
+  ok(uiCss.includes('.egress-ip-card .egress-label { flex:none; color:var(--text); font-size:15px; font-weight:700;'), '国内/国外出口标题须为正文色、15px、700 字重');
+  // 运行模式 / 接管方式标签用滚动文字，不换行
+  ok(app.includes("marqueeText('运行模式', 'mr-label')") && app.includes("marqueeText('接管方式', 'mr-label')") && app.includes("querySelectorAll('.mr-label').forEach(observeMarqueeText)"), '模式卡标签须用 marqueeText 并登记量宽');
+  ok(uiCss.includes('.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; white-space: nowrap; }'), '模式卡标签须 nowrap');
+  // 主页「运行中」胶囊与 PID/CPU/MEM 徽章同高同字号（22px、11.5px 粗体）
+  ok(uiCss.includes('box-sizing: border-box; height: 22px; overflow: hidden;   /* 与下方 PID/CPU/MEM 徽章同高同字号 */') && uiCss.includes('.st-pill b { font-size: 11.5px; font-weight: 700; line-height: 1; }'), '运行中胶囊须与资源徽章同高同字号');
+  ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")

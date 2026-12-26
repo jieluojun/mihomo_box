@@ -1590,8 +1590,12 @@ function proxyStats(groups, dict, pIndex) {
     // 协议类型显示「未知」的根因：运行时数据里查不到这个节点。
     // 常见原因是 provider 元数据没拉到，或节点名带「provider名/」前缀对不上。
     let noMeta = 0;
-    allNodes.forEach(n => { if (!nodeMeta(n, dict, pIndex)) noMeta++; });
-    if (noMeta) hints.push(`${noMeta} 个节点无运行时数据（类型未知）`);
+    // 提供商元数据（providerData）还没读回来时，订阅节点查不到类型是正常的，不能报成「未知」；
+    // 等提供商数据到位后再统计，避免进页面的瞬间闪出「N 个节点无运行时数据」。
+    if (providerData) {
+      allNodes.forEach(n => { if (!nodeMeta(n, dict, pIndex)) noMeta++; });
+      if (noMeta) hints.push(`${noMeta} 个节点无运行时数据（类型未知）`);
+    }
   }
   return { groups: groups.length, nodes: allNodes.size, dead, live, ready: true, hints };
 }
