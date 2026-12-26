@@ -1298,6 +1298,12 @@ function paintTrafficCard(refs) {
 // 当前页上的流量卡引用（每次重绘更新；null = 页面上没有这张卡）
 let trafficRefs = null;
 
+// 连接页内的一键复制（概览值、原始信息、卡片地址）：复制后给出 toast，失败时提示长按手动选择。
+async function copyConnectionText(text, label) {
+  const ok = await copyText(String(text));
+  uiToast(ok ? `已复制${label}` : '复制失败，请长按手动选择', 2200);
+}
+
 // 主页实时流量卡连接数入口：展示控制器当前活动连接及路由详情。
 async function openDashboardConnections() {
   const icon = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
@@ -1484,7 +1490,7 @@ async function openDashboardConnections() {
       const hideByRegex = !!(hideRe && hideRe.test(allSearch));
       const hidden = inCollapsedGroup || (sourceFilter.value && sourceFilter.value !== String(m.sourceIP || '未知来源')) || (q && re && !matches) || hideByRegex;
       const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
-        h('div', { class: 'zconn-card-head' }, h('strong', { text: destination, title: destination }), h('time', { text: time })),
+        h('div', { class: 'zconn-card-head' }, h('strong', { class: 'zconn-copyable', text: destination, title: '点按复制', onclick: e => { e.stopPropagation(); void copyConnectionText(destination, '地址'); } }), h('time', { text: time })),
         h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
         routeLine,
         h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
@@ -1534,10 +1540,15 @@ async function openDashboardConnections() {
           const dm = detailConn.metadata || m;
           const detailSection = (title, entries) => h('section', { class: 'zconn-detail-section' },
             h('h4', { text: title }),
-            h('div', { class: 'zconn-detail-grid' }, ...entries.flatMap(([label, raw]) => [
-              h('span', { class: 'zconn-detail-label', text: label }),
-              h('strong', { class: 'zconn-detail-value', text: raw === undefined || raw === null || raw === '' ? '—' : String(raw) }),
-            ])));
+            h('div', { class: 'zconn-detail-grid' }, ...entries.flatMap(([label, raw]) => {
+              const empty = raw === undefined || raw === null || raw === '';
+              const value = empty ? '—' : String(raw);
+              return [
+                h('span', { class: 'zconn-detail-label', text: label }),
+                h('strong', { class: empty ? 'zconn-detail-value' : 'zconn-detail-value zconn-copyable', text: value,
+                  title: empty ? '' : '点按复制', onclick: empty ? null : () => copyConnectionText(value, label) }),
+              ];
+            })));
           const endpoint = (ip, port) => ip ? `${String(ip).includes(':') && !String(ip).startsWith('[') ? `[${ip}]` : ip}${port ? ':' + port : ''}` : '—';
           const start = detailConn.start ? new Date(detailConn.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
           const chains = Array.isArray(detailConn.chains) ? detailConn.chains : via;
@@ -1562,7 +1573,8 @@ async function openDashboardConnections() {
           const flow = h('div', { class: 'zconn-detail-flow' }, ...detailFlowRefs);
           const proxies = h('div', { class: 'zconn-detail-proxies' });
           detailProxyContainer = detailMode === 'proxies' ? proxies : null;
-          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw', text: JSON.stringify(detailConn, null, 2) })
+          detailPane.replaceChildren(detailMode === 'raw' ? h('pre', { class: 'zconn-raw zconn-copyable', title: '点按复制原始信息', text: JSON.stringify(detailConn, null, 2),
+            onclick: () => copyConnectionText(JSON.stringify(detailConn, null, 2), '原始信息') })
             : detailMode === 'flow' ? flow : detailMode === 'proxies' ? proxies : overview);
           if (detailMode === 'proxies') void loadConnectionProxyGroups(proxies);
         };

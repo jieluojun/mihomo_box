@@ -486,6 +486,10 @@ const strip = (src) => {
   ok(uiCss.includes('.zconn-scope-btn.on { color:var(--accent); opacity:1; }'), '开启态漏斗须变强调色');
   ok(uiCss.includes('.zconn-scope-btn.on svg path { fill:currentColor; fill-opacity:.4; }'), '开启态漏斗须半填充（对应 Zashboard fill-primary/40）');
   ok(uiCss.includes('.zconn-search-icon { position:absolute; left:9px; top:50%;') && (sources.get('page-proxies.js') || '').includes("class: 'zconn-search-icon proxy-search-mode'"), '代理页组/节点切换按钮仍复用 zconn-search-icon 定位槽，该基础规则须保留');
+  // 连接页复制：概览值、原始信息 JSON、卡片 host:port 点按复制（卡片点按不得打开详情）
+  ok(app.includes('async function copyConnectionText(text, label)') && app.includes('copyText(String(text))'), '连接页须有统一的复制入口 copyConnectionText');
+  ok(app.includes('() => copyConnectionText(value, label)') && app.includes('copyConnectionText(JSON.stringify(detailConn, null, 2), \'原始信息\')'), '概览值与原始信息须可点按复制');
+  ok(app.includes("onclick: e => { e.stopPropagation(); void copyConnectionText(destination, '地址'); }"), '卡片 host:port 点按须复制且阻止打开详情');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
