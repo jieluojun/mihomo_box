@@ -120,6 +120,8 @@ function record(label, s, e) {
   if (rel < 0 || rel > WINDOW_MS) return;
   active.marks.push(`${label} @${Math.round(rel)}ms 耗时${Math.round(e - s)}ms`);
 }
+// 当前是否处于切页探针窗口内（窗口外调用方不得做任何额外的强制布局）
+export function probeActive() { return !!active; }
 // 同步函数计时：窗口外几乎零开销（直接调用）
 export function probeSpan(label, fn) {
   if (!active) return fn();

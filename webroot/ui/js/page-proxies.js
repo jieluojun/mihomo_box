@@ -6,7 +6,7 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // ============================================================
 import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, openChildSheet, closeSheet, closeSelPop, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { qrSvg } from './qr.js';
-import { probeSpan, probeSpanAsync } from './perf-probe.js';   // 临时诊断，定位后删除
+import { probeSpan, probeSpanAsync, probeActive } from './perf-probe.js';   // 临时诊断，定位后删除
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -1710,7 +1710,13 @@ function setProxySummary(el, text) {
 }
 
 function renderProxyData(el) {
-  return probeSpan('渲染代理列表', () => renderProxyDataImpl(el));   // 临时诊断
+  // 临时诊断：仅在切页探针窗口内，记录渲染前后各一次强制布局的耗时（窗口外不做任何额外布局）
+  return probeSpan('渲染代理列表', () => {
+    if (probeActive()) probeSpan('布局前强制', () => el.offsetHeight);
+    const out = renderProxyDataImpl(el);
+    if (probeActive()) probeSpan('布局后强制', () => el.offsetHeight);
+    return out;
+  });   // 临时诊断
 }
 function renderProxyDataImpl(el) {
   if (!el) return;
