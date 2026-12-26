@@ -1,5 +1,6 @@
 import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
+import { startProxySwitchProbe } from './perf-probe.js';   // 临时诊断，定位后删除
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic, subscribeConnections } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
@@ -158,6 +159,9 @@ function showPage(id) {
   document.getElementById('pageSubtitle').textContent = sec.dataset.sub || '';
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
+  // 临时诊断：从其他页切入代理页时开始记录（定位后删除）。必须在 current = id 之前判断来源页。
+  const probe = id === 'page-proxies' && current !== id
+    ? startProxySwitchProbe(!!(document.getElementById(id) || {})._proxyMounted) : null;
   current = id;
   if (id !== 'page-c-source' && srcEditor && srcEditor.find) srcEditor.find.close();   // 离开配置编辑页：查找面板一并收起
   // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
@@ -176,8 +180,10 @@ function showPage(id) {
     && (id === 'page-core' || id === 'page-tools' || id === 'page-proxies')
     && PAGE_RENDER[id] && !pageIsFresh(id);
   if (prebuild) {
+    const prebuildT0 = performance.now();
     try {
       PAGE_RENDER[id](sec);
+      if (probe) probe.addNote('预构建_ms', Math.round(performance.now() - prebuildT0));
       landedRev[id] = uiRev();
       landedAt[id] = Date.now();
     } catch (e) {
