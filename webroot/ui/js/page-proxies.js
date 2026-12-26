@@ -4458,6 +4458,11 @@ async function loadProxyData(el, force = false, soft = false) {
   }
 }
 
+// 切入代理页时，数据加载（拉取 + 整页重建）推迟到平移动画结束之后，避免和入场动画争主线程。
+// 骨架壳仍在切换前同步绘制（很轻），动画第一帧不会空白。
+let proxyLoadDelayUntil = 0;
+export function deferProxyLoad(ms) { proxyLoadDelayUntil = Math.max(proxyLoadDelayUntil, Date.now() + ms); }
+
 export function renderProxyPage(el) {
   if (!el) return;
   if (coreIsStopped()) {
@@ -4487,5 +4492,5 @@ export function renderProxyPage(el) {
     el._proxyScheduled = false;
     if (!el.isConnected) return;
     loadProxyData(el, !!liveData);
-  }, 0));
+  }, Math.max(0, proxyLoadDelayUntil - Date.now())));
 }
