@@ -159,9 +159,9 @@ function showPage(id) {
   document.getElementById('pageSubtitle').textContent = sec.dataset.sub || '';
   document.getElementById('backBtn').hidden = !sec.dataset.parent;
   syncProxyPageActions(id);
-  // 临时诊断：任何页面切入都记录（用于比较代理页与其他页的切换成本，定位后删除）。必须在 current = id 之前判断来源页。
-  const probe = current !== id
-    ? startProxySwitchProbe(!!(document.getElementById(id) || {})._proxyMounted, id) : null;
+  // 临时诊断：从其他页切入代理页时开始记录（定位后删除）。必须在 current = id 之前判断来源页。
+  const probe = id === 'page-proxies' && current !== id
+    ? startProxySwitchProbe(!!(document.getElementById(id) || {})._proxyMounted) : null;
   current = id;
   if (id !== 'page-c-source' && srcEditor && srcEditor.find) srcEditor.find.close();   // 离开配置编辑页：查找面板一并收起
   // showPage 会先按页面 data-sub 重置副标题；回到主页时立即用最新状态恢复内核版本，
