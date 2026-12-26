@@ -610,7 +610,7 @@ const strip = (src) => {
     && proxyPage.includes('el._proxyNeedsRefresh = false;')
     && appForProxyResume.includes('const proxyWasMounted = !!sec._proxyMounted;')
     && appForProxyResume.includes("if (id === 'page-proxies' && proxyWasMounted) {") && appForProxyResume.includes("setTimeout(() => { if (current === 'page-proxies') refreshProxyDataSoft(true); }, PAGE_SLIDE_MS);")
-    && appForProxyResume.includes("deferProxyLoad(PAGE_SLIDE_MS)") && proxyPage.includes("Math.max(0, proxyLoadDelayUntil - Date.now())"),
+    && appForProxyResume.includes("deferProxyLoad(PAGE_SLIDE_MS)") && proxyPage.includes("Math.max(0, proxyLoadDelayUntil - Date.now())"), proxyPage.includes("await waitForSlideEnd();"),
     '从配置/工具等页面返回代理页时强制重读运行快照，不执行主动测速');
   ok(proxyPage.includes('if (!adoptProxyData(j)) {') && proxyPage.includes('el._proxyNeedsRefresh = false;'),
     '仅在接受到新的代理快照后清除代理页待刷新标记');

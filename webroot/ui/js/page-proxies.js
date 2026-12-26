@@ -4340,6 +4340,8 @@ async function loadProxyData(el, force = false, soft = false) {
   try {
     let r = await proxyPromise;
     if (loadId !== proxyLoadGeneration) return;
+    await waitForSlideEnd();
+    if (loadId !== proxyLoadGeneration) return;
     let j = parseJsonLoose(r && r.stdout);
     if ((!j || !j.proxies) && !liveData && inStartGrace() && !coreIsStopped()) {
       // 内核刚启动、控制器还没监听：骨架原样保留，每 0.7 秒静默重试，最多约 9 秒。
@@ -4461,7 +4463,17 @@ async function loadProxyData(el, force = false, soft = false) {
 // 切入代理页时，数据加载（拉取 + 整页重建）推迟到平移动画结束之后，避免和入场动画争主线程。
 // 骨架壳仍在切换前同步绘制（很轻），动画第一帧不会空白。
 let proxyLoadDelayUntil = 0;
-export function deferProxyLoad(ms) { proxyLoadDelayUntil = Math.max(proxyLoadDelayUntil, Date.now() + ms); }
+let proxySlideUntil = 0;   // 切页平移动画结束的时刻（动画中不做整页重建）
+export function deferProxyLoad(ms) {
+  const until = Date.now() + ms;
+  proxyLoadDelayUntil = Math.max(proxyLoadDelayUntil, until);
+  proxySlideUntil = Math.max(proxySlideUntil, until);
+}
+// 回读的 /proxies 在切页动画中才到：JSON 解析与整页重建推迟到动画结束再做。
+function waitForSlideEnd() {
+  const ms = proxySlideUntil - Date.now();
+  return ms > 0 ? sleep(ms) : Promise.resolve();
+}
 
 export function renderProxyPage(el) {
   if (!el) return;
