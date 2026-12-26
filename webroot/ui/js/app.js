@@ -11,9 +11,7 @@ import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnE
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
 import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules, quickAddRuleSheet } from './pages-flow.js';
 import { renderCore } from './pages-core.js';
-import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, deferProxyLoad, renderConnectionProxyGroupCards, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
-// 页面平移动画时长（见 style.css .page.slide-from-*：0.3s）加一点余量
-const PAGE_SLIDE_MS = 340;
+import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, renderConnectionProxyGroupCards, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
 import { qrSvg } from './qr.js';
 import { REMOTE as IS_REMOTE, getToken, setToken, probeAuth, setUnauthorizedHandler } from './kernelsu.js';
 
@@ -172,8 +170,6 @@ function showPage(id) {
   // Remember whether proxies was mounted before prebuild; first visits use the
   // normal initial load and should not launch a duplicate refresh below.
   const proxyWasMounted = !!sec._proxyMounted;
-  // 代理页的数据加载与整页重建推迟到平移结束：切入时只做轻量骨架，避免与入场动画抢主线程（掉帧）
-  if (id === 'page-proxies' && fromEl !== null) deferProxyLoad(PAGE_SLIDE_MS);
   // 代理页、内核页和工具页在切换前预构建：首次落地即可同步画出内容，
   // 预构建后揭开时第一帧就不是空白，切换平滑秒开。
   const prebuild = !DEMO
@@ -195,9 +191,7 @@ function showPage(id) {
   // generic page-render TTL can otherwise preserve old delay history on return.
   // Refresh the live snapshot on every actual navigation back to proxies; this is a
   // data reload only and does not launch active latency tests.
-  if (id === 'page-proxies' && proxyWasMounted) {
-    setTimeout(() => { if (current === 'page-proxies') refreshProxyDataSoft(true); }, PAGE_SLIDE_MS);
-  }
+  if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true);
   navScrollTo = Math.max(0, scrollMem[id] | 0);
   window.scrollTo({ top: navScrollTo });
   updateToTop();   // 位置没变则无滚动事件，切页落地时顺带刷一次按钮
