@@ -2608,11 +2608,14 @@ function observeMarqueeClip(clip) {
   if (typeof IntersectionObserver === 'undefined') { measureMarquee(clip); return; }
   if (!marqueeObserver) {
     marqueeObserver = new IntersectionObserver(entries => {
+      // 同一批进入视口的节点一起量（见 measureMarqueeBatch），不逐个交错读写。
+      const hit = [];
       entries.forEach(e => {
         if (!e.isIntersecting) return;
         marqueeObserver.unobserve(e.target);   // 量过一次就不再关注
-        measureMarquee(e.target);
+        hit.push(e.target);
       });
+      if (hit.length) measureMarqueeBatch(hit);
     }, { rootMargin: '160px 0px' });
   }
   marqueeObserver.observe(clip);
@@ -2641,21 +2644,34 @@ function refreshCardNowMarquee(card) {
   refreshNowMarquee(card.querySelector('.proxy-group-now-clip'));
 }
 
-function measureMarquee(clip) {
-  const text = clip.querySelector('.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text, .proxy-group-count-text');
-  if (!text) return;
-  clip.classList.remove('is-overflow');
-  clip.style.removeProperty('--node-shift');
-  // 还没布局（比如在收起的组里）就先不判定，等它真正可见时再量。
-  // 组头「当前：」前缀固定不滚：滚动 clip 是前缀之后的独立 flex 项，
-  // 它的 clientWidth 天然就是名字的可滚宽度，无需再扣前缀。
-  if (!clip.clientWidth) return;
-  const distance = Math.max(0, text.scrollWidth - clip.clientWidth);
-  if (distance > 2) {
-    clip.style.setProperty('--node-shift', `${distance + 10}px`);
-    clip.classList.add('is-overflow');
+const MARQUEE_TEXT_SEL = '.proxy-node-name-text, .proxy-node-server-address-text, .proxy-group-now-text, .proxy-group-name-text, .proxy-group-count-text';
+// 批量量跑马灯：先统一撤掉旧状态（写），再统一读宽度（只触发一次同步布局），
+// 最后统一写回结论。逐个量时「写 class → 读 clientWidth」交错，每个节点都会
+// 强制同步重排一次；双列时窄列里超宽的节点成倍增加，这部分开销会被放大。
+function measureMarqueeBatch(clips) {
+  const items = [];
+  for (const clip of clips) {
+    const text = clip.querySelector(MARQUEE_TEXT_SEL);
+    if (!text) continue;
+    clip.classList.remove('is-overflow');
+    clip.style.removeProperty('--node-shift');
+    items.push({ clip, text });
+  }
+  const results = items.map(({ clip, text }) => {
+    // 还没布局（比如在收起的组里）就先不判定，等它真正可见时再量。
+    // 组头「当前：」前缀固定不滚：滚动 clip 是前缀之后的独立 flex 项，
+    // 它的 clientWidth 天然就是名字的可滚宽度，无需再扣前缀。
+    if (!clip.clientWidth) return null;
+    return { clip, distance: Math.max(0, text.scrollWidth - clip.clientWidth) };
+  });
+  for (const r of results) {
+    if (r && r.distance > 2) {
+      r.clip.style.setProperty('--node-shift', `${r.distance + 10}px`);
+      r.clip.classList.add('is-overflow');
+    }
   }
 }
+function measureMarquee(clip) { measureMarqueeBatch([clip]); }
 
 // 与 zashboard 一致：第二行是「协议类型 / 能力」，不再单独挂一枚类型徽章
 function nodeTypeText(apiProxy, type) {
