@@ -1,6 +1,6 @@
 import { createCollapseButton, syncCollapseButton, bindCollapsibleCard, animateDynamicCollapseBody } from './collapse-ui.js';
 import { createConnectionModeTracker } from './connection-mode.js';
-import { startProxySwitchProbe } from './perf-probe.js';   // 临时诊断，定位后删除
+import { startProxySwitchProbe, probeSpan } from './perf-probe.js';   // 临时诊断，定位后删除
 import { controller, patchMode, getConfigs, getConnections, restartService, subscribeTraffic, subscribeConnections } from './mihomo-api.js';
 import { loadState, saveState } from './executor.js';
 import { showUpdateAllProviders } from './subscription-actions.js';
@@ -7071,7 +7071,7 @@ async function boot() {
         const sec = document.getElementById(pid);
         if (!sec || !PAGE_RENDER[pid] || pageIsFresh(pid)) continue;
         try {
-          PAGE_RENDER[pid](sec);
+          probeSpan(`空闲预热 ${pid}`, () => PAGE_RENDER[pid](sec));   // 临时诊断
           landedRev[pid] = uiRev();
           landedAt[pid] = Date.now();
         } catch (e) {

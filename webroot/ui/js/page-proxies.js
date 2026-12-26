@@ -6,6 +6,7 @@ import { putProxy, fetchProxySnapshot, closeGroupConnections, patchMode, control
 // ============================================================
 import { h, state, cmdline, shell, parseJsonLoose, parseConfigText, shq, WORKDIR, uiToast, uiLog, note, card, badge, openSheet, openChildSheet, closeSheet, closeSelPop, copyText, onCoreConfigApplied, selectCtl } from './core.js';
 import { qrSvg } from './qr.js';
+import { probeSpan, probeSpanAsync } from './perf-probe.js';   // 临时诊断，定位后删除
 import { POLICY, apiGet as executorApiGet, loadState, saveState, makeThrottledSaver } from './executor.js';
 
 const TEST_URL = 'https://www.gstatic.com/generate_204';
@@ -1705,6 +1706,9 @@ function setProxySummary(el, text) {
 }
 
 function renderProxyData(el) {
+  return probeSpan('渲染代理列表', () => renderProxyDataImpl(el));   // 临时诊断
+}
+function renderProxyDataImpl(el) {
   if (!el) return;
   // Warm the address map as soon as proxy data is rendered, regardless of the
   // display toggle. This keeps disk reads off the user's first opt-in path.
@@ -4314,6 +4318,9 @@ function coreIsStopped() {
 }
 
 async function loadProxyData(el, force = false, soft = false) {
+  return probeSpanAsync('加载代理数据(请求+渲染)', () => loadProxyDataImpl(el, force, soft));   // 临时诊断
+}
+async function loadProxyDataImpl(el, force = false, soft = false) {
   if (!el) return;
   if (coreIsStopped()) {   // 停止态：不发任何请求，直接出「内核未运行」
     liveData = null;

@@ -6,6 +6,7 @@ const WINDOW_MS = 1500;
 const longTasks = [];          // { start, dur }，start 为 performance.now() 时间轴
 let observing = false;
 let switchNo = 0;
+let active = null;   // 当前探针窗口：{ t0, marks }，窗口外的计时直接丢弃
 
 function observeLongTasks() {
   if (observing || typeof PerformanceObserver === 'undefined') return;
@@ -25,6 +26,8 @@ export function startProxySwitchProbe(wasMounted) {
   const no = ++switchNo;
   const t0 = performance.now();
   const notes = {};
+  const marks = [];
+  active = { t0, marks };
   const frames = [];
   let last = t0;
   const tick = (t) => {
@@ -34,20 +37,41 @@ export function startProxySwitchProbe(wasMounted) {
     else finish();
   };
   const finish = () => {
+    active = null;
     const gaps = frames.slice(1).map(f => Math.round(f));
     const lts = longTasks
       .filter(x => x.start >= t0 && x.start <= t0 + WINDOW_MS)
       .map(x => `@${Math.round(x.start - t0)}ms 持续${Math.round(x.dur)}ms`);
     uiLog('warn', `性能探针 第${no}次切入代理页`, {
-      首次进入: !wasMounted,
+      切入前已挂载: !!wasMounted,
       最大帧间隔_ms: gaps.length ? Math.max(...gaps) : 'n/a',
       超过34ms的帧数: gaps.filter(g => g > 34).length,
       长任务: lts.length ? lts.join('；') : '无',
       ...notes,
+      计时: marks.length ? marks.join('；') : '无',
     });
   };
   requestAnimationFrame(tick);
   return {
     addNote(key, value) { notes[key] = value; },
   };
+}
+
+function record(label, s, e) {
+  if (!active) return;
+  const rel = s - active.t0;
+  if (rel < 0 || rel > WINDOW_MS) return;
+  active.marks.push(`${label} @${Math.round(rel)}ms 耗时${Math.round(e - s)}ms`);
+}
+// 同步函数计时：窗口外几乎零开销（直接调用）
+export function probeSpan(label, fn) {
+  if (!active) return fn();
+  const s = performance.now();
+  try { return fn(); } finally { record(label, s, performance.now()); }
+}
+// 异步函数计时：记录从开始到结束的整段时间
+export async function probeSpanAsync(label, fn) {
+  if (!active) return fn();
+  const s = performance.now();
+  try { return await fn(); } finally { record(label, s, performance.now()); }
 }
