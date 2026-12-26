@@ -1,4 +1,3 @@
-import { probeSpan } from './perf-probe.js';   // 临时诊断，定位后删除
 // ============================================================
 // 统一执行层（HTTP 单通道版）
 //
@@ -74,9 +73,7 @@ export async function apiPut(path, body) {
 async function directRead(path, timeout) {
   try {
     const data = await controller.request('GET', path, undefined, {timeout});
-    // 临时诊断：直连读取的 /proxies 再序列化耗时（定位后删除）
-    const out = path === '/proxies' ? probeSpan('直连序列化/proxies', () => (data == null ? '' : JSON.stringify(data))) : (data == null ? '' : JSON.stringify(data));
-    return {errno: 0, stdout: out, stderr: ''};
+    return {errno: 0, stdout: data == null ? '' : JSON.stringify(data), stderr: ''};
   } catch (e) {
     const status = Number(e && e.status) || 0;
     return {errno: 1, stdout: JSON.stringify({message: e.message}), stderr: e.message, status};
