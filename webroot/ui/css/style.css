@@ -670,11 +670,12 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .st-pill.off .dot { background: var(--text-3); }
 
 /* 资源徽章行（PID / CPU / MEM）：与状态胶囊同一行，小号浅蓝胶囊 */
-.bds { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; max-width: 100%; margin-top: 8px; }
+/* 字体调大时徽章换到第二行、高度随字号增长，不再固定 22px 把文字裁掉（与状态胶囊保持同样的完整显示） */
+.bds { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; row-gap: 6px; min-width: 0; max-width: 100%; margin-top: 8px; }
 .bd {
   display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; max-width: 100%;
-  box-sizing: border-box; height: 22px; overflow: hidden;
-  font-size: 11.5px; font-weight: 700; line-height: 1; padding: 0 9px; border-radius: 999px;
+  box-sizing: border-box; min-height: 22px; overflow: hidden;
+  font-size: 11.5px; font-weight: 700; line-height: 1.25; padding: 3px 9px; border-radius: 999px;
   background: var(--accent-soft); color: var(--accent);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
