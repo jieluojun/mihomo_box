@@ -1518,11 +1518,7 @@ onCoreConfigApplied(invalidateProxyData);
 let softPending = false;
 let coreAppliedRefreshTimer = 0;
 let coreAppliedRefreshGeneration = 0;
-// quietFirstPaint：进入代理页这类「只是切页回来」的强制刷新用它。有旧数据时，
-// /proxies 回来后不整页重画，等 /providers 回来后只渲染一次（见 loadProxyData 的
-// quietFirst）。没有旧数据时 quietFirst 不成立，仍然正常渲染，不会出现空白。
-// 服务重启、内核启动确认等生命周期刷新不传这个参数，保持原有的完整渲染路径。
-export function refreshProxyDataSoft(forceLatest = false, quietFirstPaint = false) {
+export function refreshProxyDataSoft(forceLatest = false) {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('page-proxies');
   if (!el || !el._proxyMounted || !el.isConnected) return;   // 没打开过代理页：下次进入自然会拉新数据
@@ -1536,7 +1532,7 @@ export function refreshProxyDataSoft(forceLatest = false, quietFirstPaint = fals
   // A lifecycle-confirmed refresh should follow the same full-render path as
   // entering the proxies page; suppressing its first paint can leave the old
   // provider tab empty while a slow /providers request is in flight.
-  loadProxyData(el, true, !forceLatest || quietFirstPaint);
+  loadProxyData(el, true, !forceLatest);
 }
 
 async function refreshSelectionAfterTest() {

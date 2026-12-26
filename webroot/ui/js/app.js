@@ -197,7 +197,7 @@ function showPage(id) {
   // generic page-render TTL can otherwise preserve old delay history on return.
   // Refresh the live snapshot on every actual navigation back to proxies; this is a
   // data reload only and does not launch active latency tests.
-  if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true, true);
+  if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true);
   navScrollTo = Math.max(0, scrollMem[id] | 0);
   window.scrollTo({ top: navScrollTo });
   updateToTop();   // 位置没变则无滚动事件，切页落地时顺带刷一次按钮
