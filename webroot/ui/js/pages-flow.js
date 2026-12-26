@@ -1771,13 +1771,11 @@ const RULE_TYPES = ['DOMAIN','DOMAIN-SUFFIX','DOMAIN-KEYWORD','DOMAIN-REGEX','DO
 // host 为域名时默认 DOMAIN，否则按目标 IP 生成 IP-CIDR(/32 或 /128)；类型、匹配值、策略均可在弹层内改。
 const QUICK_RULE_TYPES = ['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6'];
 const isIpLiteral = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) || (s.includes(':') && /^[0-9a-f:.]+$/i.test(s));
-// 暂存的规则插到 DST-PORT,53 规则下面（DNS 类规则通常要先于其他规则匹配）；
-// 没有 53 端口的规则时退到第一条 DST-PORT 规则下面；都没有就放最上方。
+// 暂存的规则插到 DST-PORT,53 规则下面（DNS 类规则通常要先于其他规则匹配）；没有则放最上方。
 function insertStagedRule(rules, line) {
   const typeOf = r => String(r).trim().split(',')[0].trim().toUpperCase();
   const valueOf = r => String(r).trim().split(',')[1]?.trim();
   let at = rules.findIndex(r => typeOf(r) === 'DST-PORT' && valueOf(r) === '53');
-  if (at < 0) at = rules.findIndex(r => typeOf(r) === 'DST-PORT');
   rules.splice(at < 0 ? 0 : at + 1, 0, line);
   return rules;
 }
