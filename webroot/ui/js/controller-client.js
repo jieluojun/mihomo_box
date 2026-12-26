@@ -1,3 +1,4 @@
+import { probeSpan, probeSpanAsync } from './perf-probe.js';   // 临时诊断，定位后删除
 // Minimal mihomo REST transport. No UI, shell parsing, or implicit write retries.
 export function createControllerClient({ connection, bridge, fetcher = (...args) => fetch(...args), onEvent = () => {} }) {
   let probeKey = '', probePromise = null;
@@ -21,9 +22,11 @@ export function createControllerClient({ connection, bridge, fetcher = (...args)
         method, headers, credentials: 'omit', cache: 'no-store', redirect: 'error',
         signal: abort.signal, ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
-      const text = await response.text();
+      // 临时诊断：/proxies 的正文读取与解析计时（定位后删除）
+      const diagProxies = path === '/proxies';
+      const text = diagProxies ? await probeSpanAsync('读取/proxies正文', () => response.text()) : await response.text();
       let data;
-      try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+      try { data = text ? (diagProxies ? probeSpan('传输层解析/proxies', () => JSON.parse(text)) : JSON.parse(text)) : null; } catch (_) { data = null; }
       if (!response.ok) throw error((data && (data.message || data.error)) || `控制器 HTTP ${response.status}`, response.status);
       if (text && data === null) throw error('控制器返回的不是有效 JSON', response.status);
       return data;
