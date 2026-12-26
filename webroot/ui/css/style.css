@@ -2532,8 +2532,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 /* 实时流量标题是块级 flex 容器，骨架灰条按标题真实宽度收窄（不铺满整行）；模式行标签本身定宽 58px */
 /* 实时流量卡骨架：结构与真实卡一致（标题行 + 速率行 + 三枚标签）。标题灰条按真实标题宽度收窄；
    速率数字用定宽灰条占位，避免骨架空着、加载后数字突然出现。 */
-.home-sk .traffic-title-row > .k.home-sk-text { width: 64px; flex: none; font-size: 15px; font-weight: 700; }
-.home-sk .spd b.home-sk-text { display: inline-block; position: relative; width: 40px; height: 1em; }   /* 与真实速率数字宽度接近，两组数字的间距才与加载后一致 */
+.home-sk .traffic-title-row > .k.home-sk-text { width: max-content; flex: none; white-space: nowrap; font-size: 15px; font-weight: 700; }   /* 宽度随文字，放大字体也不换行（真实标题不换行） */
+/* 速率数字：保留与真实数字同样的 inline 排版，宽度由透明文字自然撑开，不再写死宽度，放大字体后行高与间距才与加载后一致 */
+.home-sk .spd b.home-sk-text { position: relative; }
 .home-sk .spd b.home-sk-text::after { inset: 15% 0; }
 
 /* 引用删除提示：列表和说明卡片使用统一间距，不依赖默认 pre/note 外边距。 */
