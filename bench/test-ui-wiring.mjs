@@ -489,7 +489,13 @@ const strip = (src) => {
   // 连接页复制：概览值、原始信息 JSON、卡片 host:port 点按复制（卡片点按不得打开详情）
   ok(app.includes('async function copyConnectionText(text, label)') && app.includes('copyText(String(text))'), '连接页须有统一的复制入口 copyConnectionText');
   ok(app.includes('() => copyConnectionText(value, label)') && app.includes('copyConnectionText(JSON.stringify(detailConn, null, 2), \'原始信息\')'), '概览值与原始信息须可点按复制');
-  ok(app.includes("onclick: e => { e.stopPropagation(); void copyConnectionText(destination, '地址'); }"), '卡片 host:port 点按须复制且阻止打开详情');
+  ok(app.includes("e.stopPropagation();\n            if (addRuleLongPressed)") && app.includes("void copyConnectionText(destination, '地址');"), '卡片 host:port 点按须复制且阻止打开详情');
+  // 连接页长按地址 → 快捷加路由规则（仅暂存进 state.cfg.rules，不直接保存）
+  const pf = sources.get('pages-flow.js') || '';
+  ok(pf.includes('export function quickAddRuleSheet(') && pf.includes("set(state.cfg, 'rules', rules)") && !/quickAddRuleSheet[\s\S]{0,1200}saveConfig|quickAddRuleSheet[\s\S]{0,1200}cmdline\(/.test(pf), '快捷加规则须只暂存到 state.cfg.rules，不直接写盘');
+  ok(pf.includes('该规则已在路由规则中') && pf.includes('rules.some(r => String(r).trim() === line)'), '快捷加规则须去重');
+  ok(app.includes("oncontextmenu: e => {") && app.includes('quickAddRuleSheet({ host: m.host, ip: m.destinationIP })') && app.includes('e.preventDefault(); e.stopPropagation();'), '连接卡片地址长按须打开快捷加规则弹层');
+  ok(app.includes('quickAddRuleSheet } from') && app.includes('if (addRuleLongPressed) { addRuleLongPressed = false; return; }'), '长按后的点按须被吞掉，不触发复制');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")

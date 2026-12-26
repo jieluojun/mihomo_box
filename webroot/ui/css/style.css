@@ -850,7 +850,7 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-detail-label { color:var(--text-3); }
 .zconn-detail-value { min-width:0; overflow-wrap:anywhere; color:var(--text); font-weight:500; }
 /* 连接页可点按复制的文本（概览值、原始信息、卡片地址）：点按有轻微反馈 */
-.zconn-copyable { cursor:copy; -webkit-tap-highlight-color:transparent; }
+.zconn-copyable { cursor:copy; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
 .zconn-copyable:active { opacity:.6; }
 .zconn-detail-chains { display:flex; flex-wrap:wrap; gap:4px; }
 .zconn-detail-chain { max-width:100%; padding:3px 8px; border-radius:6px; background:var(--card-2); color:var(--text); font-size:12px; overflow-wrap:anywhere; }

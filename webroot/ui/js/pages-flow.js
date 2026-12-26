@@ -1,7 +1,7 @@
 // ============================================================
 // 出站/集合/组/规则子页：出站代理 / 代理集合 / 代理组 / 路由规则 / 规则集合 / 子规则（入口已并入配置页）
 // ============================================================
-import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, confirmSheet, openSheet, openChildSheet, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, shq, subsSheet, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue } from './core.js';
+import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, uiToast, confirmSheet, openSheet, openChildSheet, setSheetFooter, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, shq, subsSheet, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue } from './core.js';
 import { fieldRow, listEditor, boolAsPick } from './fields.js';
 import { openProxyUriImport, PROXY_INPUT_PLACEHOLDER } from './proxy-uri-sheet.js';
 import { ensureProxiesRoot } from './proxy-uri.js';
@@ -1766,6 +1766,63 @@ function renderGroupsCore(el) {
 // 分流规则 rules / rule-providers / sub-rules
 // ============================================================
 const RULE_TYPES = ['DOMAIN','DOMAIN-SUFFIX','DOMAIN-KEYWORD','DOMAIN-REGEX','DOMAIN-WILDCARD','GEOSITE','GEOIP','IP-CIDR','IP-CIDR6','IP-SUFFIX','IP-ASN','SRC-GEOIP','SRC-IP-ASN','SRC-IP-CIDR','SRC-IP-SUFFIX','DST-PORT','SRC-PORT','IN-PORT','IN-TYPE','IN-USER','IN-NAME','REMATCH-NAME','PROCESS-NAME','PROCESS-NAME-REGEX','PROCESS-NAME-WILDCARD','PROCESS-PATH','PROCESS-PATH-REGEX','PROCESS-PATH-WILDCARD','UID','NETWORK','DSCP','RULE-SET','AND','OR','NOT','SUB-RULE','MATCH'];
+
+// 连接页长按目标地址 → 快捷新增路由规则（仅暂存到 state.cfg.rules，由配置页底部保存条统一保存）。
+// host 为域名时默认 DOMAIN，否则按目标 IP 生成 IP-CIDR(/32 或 /128)；类型、匹配值、策略均可在弹层内改。
+const QUICK_RULE_TYPES = ['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6'];
+const isIpLiteral = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) || (s.includes(':') && /^[0-9a-f:.]+$/i.test(s));
+export function quickAddRuleSheet({ host = '', ip = '' } = {}) {
+  const hostVal = String(host || '').trim();
+  const ipVal = String(ip || '').trim();
+  const byDomain = !!hostVal && !isIpLiteral(hostVal);
+  const initType = byDomain ? 'DOMAIN' : (ipVal.includes(':') ? 'IP-CIDR6' : 'IP-CIDR');
+  const initValue = byDomain ? hostVal : (ipVal || hostVal);
+  const typeSel = selectCtl(QUICK_RULE_TYPES.map(v => [v, v]), initType, { title: '规则类型' });
+  const valInput = h('input', { type: 'text', value: initValue, placeholder: '域名 / IP / 网段', style: 'width:100%' });
+  const pols = policyNames();
+  const policySel = selectCtl(pols.map(v => [v, v]), pols.includes('DIRECT') ? 'DIRECT' : (pols[0] || 'DIRECT'), { title: '目标策略' });
+  const nrCb = h('input', { type: 'checkbox' });
+  const nrRow = h('div', { class: 'f-row' },
+    h('div', { class: 'f-label' }, 'no-resolve', h('div', { class: 'f-desc', text: '仅 IP 类规则有效，跳过 DNS 解析' })),
+    h('div', { class: 'f-ctl' }, h('label', { class: 'switch' }, nrCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))));
+  const preview = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
+  const isIpType = () => typeSel.value === 'IP-CIDR' || typeSel.value === 'IP-CIDR6';
+  // IP 类规则若只填了单个地址，自动补 /32（IPv4）或 /128（IPv6）
+  const normalizedValue = () => {
+    const v = valInput.value.trim();
+    if (!isIpType() || !v || v.includes('/')) return v;
+    return isIpLiteral(v) ? v + (v.includes(':') ? '/128' : '/32') : v;
+  };
+  const buildLine = () => [typeSel.value, normalizedValue(), policySel.value, (isIpType() && nrCb.checked) ? 'no-resolve' : ''].filter(Boolean).join(',');
+  const updatePreview = () => {
+    nrRow.style.display = isIpType() ? '' : 'none';
+    preview.textContent = '预览：' + (valInput.value.trim() ? buildLine() : '<请填写匹配值>');
+  };
+  typeSel.addEventListener('change', updatePreview);
+  policySel.addEventListener('change', updatePreview);
+  nrCb.addEventListener('change', updatePreview);
+  valInput.addEventListener('input', updatePreview);
+  updatePreview();
+  const close = openChildSheet('添加路由规则（暂存）',
+    h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '规则类型'), h('div', { class: 'f-ctl' }, typeSel)),
+    h('div', { class: 'f-row', style: 'align-items:flex-start' }, h('div', { class: 'f-label' }, '匹配值'), h('div', { class: 'f-ctl', style: 'max-width:60%' }, valInput)),
+    h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '目标策略', h('div', { class: 'f-desc', text: 'DIRECT / REJECT / 代理组' })), h('div', { class: 'f-ctl' }, policySel)),
+    nrRow, preview);
+  setSheetFooter(
+    h('button', { type: 'button', class: 'btn block', text: '取消', onclick: () => close() }),
+    h('button', { type: 'button', class: 'btn block pri', text: '暂存', onclick: () => {
+      if (!valInput.value.trim()) { ntoast('请填写匹配值'); return; }
+      const line = buildLine();
+      const rules = Array.isArray(state.cfg.rules) ? [...state.cfg.rules] : [];
+      if (rules.some(r => String(r).trim() === line)) { uiToast('该规则已在路由规则中'); return; }
+      rules.push(line);
+      if (set(state.cfg, 'rules', rules) === false) return;
+      uiToast(`已暂存：${line}，请到配置页保存`, 3000);
+      close();
+      const page = document.getElementById('page-f-rules');
+      if (page && !page.hidden) renderRulesPage(page);
+    } }));
+}
 
 export function renderRules(el) { renderRulesPage(el); }
 export function renderRulesPage(el) { return renderKeepScroll(() => renderRulesPageCore(el)); }
