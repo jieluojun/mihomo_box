@@ -384,13 +384,7 @@ const strip = (src) => {
   ok(syncAt2 > wrapAt, 'reveal 设完 scrollTop 后须把滚动位置同步回镜像层');
 }
 
-// ---------- 5. 主页首屏骨架与真实渲染的挂载顺序一致 ----------
 {
-  const order = [...html.matchAll(/data-home-skeleton="([a-z]+)"/g)].map((m) => m[1]);
-  okEq(order.join(','), 'hero,egress,traffic,mode,actions,logs', '主页骨架的卡片顺序');
-  const heroSkStart = html.indexOf('data-home-skeleton="hero"');
-  const egressSkStart = html.indexOf('data-home-skeleton="egress"', heroSkStart);
-  ok(heroSkStart >= 0 && egressSkStart > heroSkStart && !html.slice(heroSkStart, egressSkStart).includes('hero-version'), '主页状态卡骨架不再预留已移至导航栏的内核版本行');
   ok(css.includes('.hero-info { flex: 1; min-width: 0; align-self: flex-start; }'), '主页运行状态胶囊顶部对齐，启停态切换时不随资源徽章增减而上下跳动');
   const app = sources.get('app.js');
   const line = app.includes('el.insertBefore(hero, preservedModeCard);') && app.includes('el.insertBefore(exitIpCard, preservedModeCard);') && app.includes('el.insertBefore(trafficCard, preservedModeCard);') || app.includes('el.append(hero, exitIpCard, trafficCard, modeCard);');
@@ -503,18 +497,11 @@ const strip = (src) => {
   // 主页实时流量标题与国内/国外出口标题同字号，颜色同「运行模式/接管方式」标签（正文色）
   ok(uiCss.includes('.traffic-title-row > .k { min-width: 0; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }'), '实时流量标题须为 15px、700 字重、正文色');
   ok(uiCss.includes('.egress-ip-card .egress-label { flex:none; color:var(--text); font-size:15px; font-weight:700;'), '国内/国外出口标题须为正文色、15px、700 字重');
-  // 首屏骨架：实时流量 / 运行模式 / 接管方式 标题须有灰条占位
-  const idx = html;
-  ok(idx.includes('<div class="k home-sk-text">实时流量</div>') && idx.includes('<span class="home-sk-text">运行模式</span>') && idx.includes('<span class="home-sk-text">接管方式</span>'), '首屏骨架的实时流量/运行模式/接管方式标题须带 home-sk-text 灰条');
   // 运行模式 / 接管方式标签用滚动文字，不换行
   ok(app.includes("marqueeText('运行模式', 'mr-label')") && app.includes("marqueeText('接管方式', 'mr-label')") && app.includes("querySelectorAll('.mr-label').forEach(observeMarqueeText)"), '模式卡标签须用 marqueeText 并登记量宽');
   ok(uiCss.includes('.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; white-space: nowrap; }'), '模式卡标签须 nowrap');
   // 主页「运行中」胶囊与 PID/CPU/MEM 徽章同高同字号（22px、11.5px 粗体）
   ok(uiCss.includes('box-sizing: border-box; height: 22px; overflow: hidden;   /* 与下方 PID/CPU/MEM 徽章同高同字号 */') && uiCss.includes('.st-pill b { font-size: 11.5px; font-weight: 700; line-height: 1; }'), '运行中胶囊须与资源徽章同高同字号');
-  // 实时流量骨架结构与真实卡一致：标题行（含连接标签）+ 速率灰条 + 三枚标签
-  ok(html.includes('<div class="traffic-title-row"><div class="k home-sk-text">实时流量</div><button type="button" disabled class="tag traffic-connections">连接 21</button></div>') && html.includes('<span class="dn"><b class="home-sk-text home-sk-dash">—</b></span>') && html.includes('<span class="tag">上传 1.54 GB</span>'), '实时流量骨架须与真实卡结构一致');
-  ok(uiCss.includes('.home-sk .spd b.home-sk-dash::after { inset: 22% 0; }') && html.includes('<b class="home-sk-text home-sk-dash">—</b>'), '速率数字骨架须为灰色占位条（不显示字符），排版与加载前「—」一致');
-  ok(html.includes('<button type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"></svg>重启</button>') && html.includes('<svg viewBox="0 0 24 24" aria-hidden="true"></svg>面板</button>'), '快捷操作骨架按钮须带 17px 图标占位，与加载后按钮同高');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")

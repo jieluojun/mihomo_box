@@ -23,7 +23,6 @@ document.addEventListener('DOMContentLoaded', boot);
 
 // ================= 路由 =================
 const pages = [...document.querySelectorAll('.page')];
-const initialDashboardMarkup = document.getElementById('page-dashboard')?.innerHTML || '正在加载主页…';
 const PAGE_RENDER = {};
 let current = 'page-dashboard';
 let pageStack = [];
@@ -3564,10 +3563,11 @@ function renderDashboard(el) {
   if (preservedModeCard) {
     [...el.children].forEach(child => { if (child !== preservedModeCard) child.remove(); });
   } else el.innerHTML = '';
-  const st = state.status;
-
-  if (!st && !state.statusErr) { el.innerHTML = initialDashboardMarkup; return; }
-  if (!st) {
+  // 状态未回来前直接绘制真实版式（不再显示骨架）：状态字段显示「—」、操作按钮禁用，
+  // 数据回来后整卡重建。
+  const loading = !state.status && !state.statusErr;
+  const st = state.status || {};
+  if (!state.status && state.statusErr) {
     // 多半不是「模块没装」，而是没连上设备上的面板服务（服务未起 / 令牌被拒），
     // 重刷模块之前先试试重载页面，服务看门狗通常已经把它拉起来了。
     el.append(note('无法与设备上的面板服务通信。请先点「重试」重载页面；若反复不行，在「工具 → 面板服务」里重启服务，或重刷一次模块。', 'danger'));
@@ -3651,7 +3651,7 @@ function renderDashboard(el) {
   // 状态胶囊：运行中（绿）/ 启动中 / 已停止（灰）。含一个会呼吸的小圆点。
   const stPill = h('span', { class: `st-pill${running ? '' : ' off'}` },
     h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
-    h('b', { text: starting ? '启动中' : (running ? '运行中' : '已停止') }));
+    h('b', { text: loading ? '—' : (starting ? '启动中' : (running ? '运行中' : '已停止')) }));
   // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
   const bds = h('div', { class: 'bds' },
     running && st.pid ? h('span', { class: 'bd' }, h('span', { class: 'bd-text', text: 'PID ' + st.pid })) : null,
@@ -3664,6 +3664,7 @@ function renderDashboard(el) {
   // 关闭态仍然可点（灰圆），点即启动——不再需要先找到别处的开关。
   const blobBtn = h('button', {
     type: 'button', class: `blob-sw${running ? ' on' : ' off'}`,
+    disabled: loading,
     'aria-label': running ? '关闭内核' : '启动内核',
     'aria-pressed': String(running),
   },
@@ -3681,6 +3682,7 @@ function renderDashboard(el) {
   // 点击 = 走与旧版总开关完全相同的启停流程（把 checked 语义换成目标值 v）。
   // 这里只接管「按下」：真正启停成功后 renderDashboard 会重建整卡，按钮状态随之刷新。
   blobBtn.addEventListener('click', () => {
+    if (loading) return;
     if (svcBusy || serviceRestartBusy || serviceRestartChain || state.saveBusy) {
       uiToast(dashboardProxyModeGuardMessage() || '操作正在进行，请稍候', 2600); return;
     }
@@ -3806,7 +3808,7 @@ function renderDashboard(el) {
   modeCard.classList.add('dashboard-mode-card');
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
-  let curMode = st.mode || state.cfg.mode || 'rule';
+  let curMode = loading ? '' : (st.mode || state.cfg.mode || 'rule');
   if (running && modeOverride && String(modeOverride.pid) === String(st.pid)) curMode = modeOverride.mode;
   const doSwitchMode = async (v, b) => {
     // 主页常驻时，代理页也可能切换运行模式；闭包里的 curMode 会过期，
@@ -3886,6 +3888,8 @@ function renderDashboard(el) {
   // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
   const pmCard = dashboardProxyModeCard(st);
   const pmSeg = pmCard.querySelector('.seg');
+  // 加载中（状态未回来）：接管方式按钮同样禁用，避免在没有真实状态时写配置
+  if (loading) pmSeg.querySelectorAll('button').forEach(b => { b.disabled = true; });
   modeCard.append(h('div', { class: 'mr' }, marqueeText('接管方式', 'mr-label'), pmSeg));
   // 标签放不下（字体调大）时走滚动文字，不换行；量宽与重量沿用通用 marquee 逻辑
   modeCard.querySelectorAll('.mr-label').forEach(observeMarqueeText);
@@ -3941,20 +3945,20 @@ function renderDashboard(el) {
   };
   act.append(h('div', { class: 'qa' },
     qaBtn(serviceRestartBusy ? '重启中' : '重启', icon.restart, restartDashboardService, {
-      disabled: serviceRestartBusy, busy: serviceRestartBusy,
+      disabled: loading || serviceRestartBusy, busy: serviceRestartBusy,
       title: serviceRestartBusy ? '重启中…' : '重启模块服务', dataset: { serviceRestart: '1' },
     }),
     qaBtn(configTestBusy ? '校验中' : '校验', icon.check, checkDashboardConfig, {
-      disabled: configTestBusy, busy: configTestBusy,
+      disabled: loading || configTestBusy, busy: configTestBusy,
       title: configTestBusy ? '校验中…' : '校验配置', dataset: { configTest: '1' },
     }),
     qaBtn('订阅', icon.update, async () => {
       if (!running) { uiToast('内核未运行'); return; }
       showUpdateAllProviders();
-    }, { title: '更新所有订阅' }),
+    }, { title: '更新所有订阅', disabled: loading }),
     // 内嵌打开：WebUI 不导航，返回时主页原地还在（不再整页重载）。
     // 内核运行时外部面板会自动下载（metacubexd），层内另有「新窗口」可开真标签页。
-    qaBtn('面板', icon.panel, () => openExternalPanel(st), { title: '打开外部面板' }),
+    qaBtn('面板', icon.panel, () => openExternalPanel(st), { title: '打开外部面板', disabled: loading }),
   ));
   el.append(act);
 
@@ -6957,9 +6961,9 @@ async function boot() {
     pages.forEach(p => { p.hidden = p.id !== 'page-dashboard'; });
     current = 'page-dashboard';
     const dashEl = document.getElementById('page-dashboard');
-    // 首屏直铺骨架：设备数据回来后由 boot 末尾的 rerenderCurrent 正常渲染
-    if (dashEl && !dashEl.firstChild) {
-      dashEl.innerHTML = '<div class="card" style="padding:18px"><div style="height:16px;width:42%;background:var(--fill);border-radius:8px;margin-bottom:12px"></div><div style="height:12px;width:68%;background:var(--fill);border-radius:8px;margin-bottom:10px"></div><div style="display:flex;gap:8px"><div style="flex:1;height:56px;background:var(--fill);border-radius:14px"></div><div style="flex:1;height:56px;background:var(--fill);border-radius:14px"></div><div style="flex:1;height:56px;background:var(--fill);border-radius:14px"></div></div></div><div class="card" style="padding:18px"><div style="height:14px;width:28%;background:var(--fill);border-radius:8px;margin-bottom:10px"></div><div style="height:10px;width:100%;background:var(--fill);border-radius:8px;margin-bottom:8px"></div><div style="height:10px;width:84%;background:var(--fill);border-radius:8px"></div></div>';
+    // 首屏直接绘制真实主页（加载中字段为「—」）；设备数据回来后由状态心跳整卡重绘
+    if (dashEl && !dashEl.childElementCount) {
+      try { renderDashboardKeepingScroll(dashEl); } catch (e) { uiLog('error', '主页首屏绘制失败: ' + (e && e.message)); }
     }
   } catch(e) {}
 
