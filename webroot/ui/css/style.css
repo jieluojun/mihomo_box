@@ -2534,8 +2534,9 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
    速率数字用定宽灰条占位，避免骨架空着、加载后数字突然出现。 */
 .home-sk .traffic-title-row > .k.home-sk-text { width: max-content; flex: none; white-space: nowrap; font-size: 15px; font-weight: 700; }   /* 宽度随文字，放大字体也不换行（真实标题不换行） */
 /* 速率数字：保留与真实数字同样的 inline 排版，宽度由透明文字自然撑开，不再写死宽度，放大字体后行高与间距才与加载后一致 */
-/* 速率数字：加载前真实卡显示「—」（无单位），骨架照此绘制，保持可见（不走灰条的透明文字） */
-.home-sk .spd b.home-sk-dash { color: var(--text) !important; }
+/* 速率数字骨架：加载前真实卡显示「—」（无单位）。骨架保留同样的透明「—」排版（位置与加载前一致），
+   再用一条灰色占位条覆盖在字形中线上，与其他骨架一样只显示灰块，不显示字符。 */
+.home-sk .spd b.home-sk-dash::after { inset: 22% 0; }
 
 /* 引用删除提示：列表和说明卡片使用统一间距，不依赖默认 pre/note 外边距。 */
 .reference-delete-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
