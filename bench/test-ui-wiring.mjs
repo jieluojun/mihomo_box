@@ -512,7 +512,7 @@ const strip = (src) => {
   // 主页「运行中」胶囊与 PID/CPU/MEM 徽章同高同字号（22px、11.5px 粗体）
   ok(uiCss.includes('box-sizing: border-box; height: 22px; overflow: hidden;   /* 与下方 PID/CPU/MEM 徽章同高同字号 */') && uiCss.includes('.st-pill b { font-size: 11.5px; font-weight: 700; line-height: 1; }'), '运行中胶囊须与资源徽章同高同字号');
   // 实时流量骨架结构与真实卡一致：标题行（含连接标签）+ 速率灰条 + 三枚标签
-  ok(html.includes('<div class="traffic-title-row"><div class="k home-sk-text">实时流量</div><span class="tag traffic-connections">连接 —</span></div>') && html.includes('<span class="dn"><b class="home-sk-text">0.0</b>KB/s</span>') && html.includes('<span class="tag">上传 —</span>'), '实时流量骨架须与真实卡结构一致');
+  ok(html.includes('<div class="traffic-title-row"><div class="k home-sk-text">实时流量</div><button type="button" disabled class="tag traffic-connections">连接 —</button></div>') && html.includes('<span class="dn"><b class="home-sk-text">0.0</b>KB/s</span>') && html.includes('<span class="tag">上传 —</span>'), '实时流量骨架须与真实卡结构一致');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
