@@ -514,6 +514,7 @@ const strip = (src) => {
   // 实时流量骨架结构与真实卡一致：标题行（含连接标签）+ 速率灰条 + 三枚标签
   ok(html.includes('<div class="traffic-title-row"><div class="k home-sk-text">实时流量</div><button type="button" disabled class="tag traffic-connections">连接 21</button></div>') && html.includes('<span class="dn"><b class="home-sk-text home-sk-dash">—</b></span>') && html.includes('<span class="tag">上传 1.54 GB</span>'), '实时流量骨架须与真实卡结构一致');
   ok(uiCss.includes('.home-sk .spd b.home-sk-dash::after { inset: 22% 0; }') && html.includes('<b class="home-sk-text home-sk-dash">—</b>'), '速率数字骨架须为灰色占位条（不显示字符），排版与加载前「—」一致');
+  ok(html.includes('<button type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"></svg>重启</button>') && html.includes('<svg viewBox="0 0 24 24" aria-hidden="true"></svg>面板</button>'), '快捷操作骨架按钮须带 17px 图标占位，与加载后按钮同高');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
