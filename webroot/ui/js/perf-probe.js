@@ -28,17 +28,7 @@ function observeLongTasks() {
   } catch (_) { /* 旧内核不支持 longtask：只剩帧间隔 */ }
 }
 
-// 窗口内的 rAF 回调：按注册位置（文件:行）汇总执行次数与耗时，用来找出切页时跑的是哪段代码。
-function callSite() {
-  const lines = (new Error().stack || '').split('\n');
-  for (const ln of lines) {
-    if (ln.includes('perf-probe.js')) continue;
-    const m = ln.match(/([^/\s?()]+\.js)(?:\?[^:]*)?:(\d+):\d+\)?\s*$/);
-    if (m) return `${m[1]}:${m[2]}`;
-  }
-  return '?';
-}
-
+// 在 showPage 里、切换显隐之前调用。返回 { addNote(k, v) } 供调用方补充数据。
 export function startProxySwitchProbe(wasMounted, pageId = 'page-proxies') {
   observeLongTasks();
   const no = ++switchNo;
@@ -47,35 +37,15 @@ export function startProxySwitchProbe(wasMounted, pageId = 'page-proxies') {
   const marks = [];
   active = { t0, marks };
   const frames = [];
-  const rafStat = new Map();   // 注册位置 -> { n, ms }
-  const realRaf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => {
-    const site = callSite();
-    return realRaf((ts) => {
-      const s = performance.now();
-      try { return cb(ts); } finally {
-        const e = performance.now();
-        if (s >= t0 && s <= t0 + WINDOW_MS) {
-          const r = rafStat.get(site) || { n: 0, ms: 0 };
-          r.n += 1; r.ms += e - s;
-          rafStat.set(site, r);
-        }
-      }
-    });
-  };
   let last = t0;
   const tick = (t) => {
     frames.push(t - last);
     last = t;
-    if (t - t0 < WINDOW_MS) realRaf(tick);
+    if (t - t0 < WINDOW_MS) requestAnimationFrame(tick);
     else finish();
   };
   const finish = () => {
-    window.requestAnimationFrame = realRaf;
     active = null;
-    const rafTop = [...rafStat.entries()]
-      .sort((a, b) => b[1].ms - a[1].ms).slice(0, 8)
-      .map(([k, v]) => `${k} ×${v.n} 合计${Math.round(v.ms)}ms`).join('；');
     const gaps = frames.slice(1).map(f => Math.round(f));
     // 慢帧阶段：startTime 相对切换点；脚本合计、样式布局开始、渲染开始（都相对该帧起点）
     const slowFrames = loafs
@@ -98,11 +68,10 @@ export function startProxySwitchProbe(wasMounted, pageId = 'page-proxies') {
       长任务: lts.length ? lts.join('；') : '无',
       ...notes,
       计时: marks.length ? marks.join('；') : '无',
-      rAF来源: rafTop || '无',
       慢帧阶段: slowFrames.length ? slowFrames.join('；') : '无',
     });
   };
-  realRaf(tick);
+  requestAnimationFrame(tick);
   return {
     addNote(key, value) { notes[key] = value; },
   };
