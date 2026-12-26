@@ -394,6 +394,59 @@ window.addEventListener('resize', barReposition, { passive: true });
 barReposition();
 window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不经点击的切页）
 
+// ================= 手势滑动切页（底栏主页面之间） =================
+// 在内容区水平滑动：左滑切到右边一个主页面，右滑切到左边一个（不环绕，到头即停）。
+// 只在底栏四个主页面之间切换；子页仍由手势返回/返回键处理。以下情况不接管，保持原样：
+//   · 起点距屏幕左右边缘 24px 内（让给系统返回手势）；
+//   · 起点在输入框、文本编辑器、底栏、弹层上，或在可横向滚动的元素内（横向滑动归它自己）；
+//   · 有底部弹层、外部面板、切页动画进行中，或多指触摸；
+//   · 纵向为主的滑动（让给竖向滚动），或水平位移不足 / 手势过慢。
+const SWIPE_MIN_DX = 64, SWIPE_RATIO = 2.2, SWIPE_EDGE = 24, SWIPE_MAX_MS = 700;
+const SWIPE_SKIP = 'input, textarea, select, [contenteditable], .cm-editor, .tabbar, .sheet, .sheet-mask, [data-no-swipe]';
+let swipeG = null;
+function swipeInHorizontalScroller(el) {
+  for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    if (n.scrollWidth - n.clientWidth > 4) {
+      const ox = getComputedStyle(n).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+    }
+  }
+  return false;
+}
+function swipeBlocked() {
+  if (navPending || pembedState) return true;
+  const mask = document.getElementById('sheetMask');
+  if (mask && !mask.hidden) return true;
+  return tabIdx[current] === undefined;   // 子页不接管
+}
+document.addEventListener('touchstart', (e) => {
+  swipeG = null;
+  if (e.touches.length !== 1 || swipeBlocked()) return;
+  const t = e.touches[0];
+  if (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE) return;
+  const target = e.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest(SWIPE_SKIP) || swipeInHorizontalScroller(target)) return;
+  swipeG = { x: t.clientX, y: t.clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (swipeG && e.touches.length !== 1) swipeG = null;   // 变成多指（缩放等）就放弃
+}, { passive: true });
+document.addEventListener('touchcancel', () => { swipeG = null; }, { passive: true });
+document.addEventListener('touchend', (e) => {
+  const g = swipeG;
+  swipeG = null;
+  if (!g || e.changedTouches.length !== 1 || swipeBlocked()) return;
+  if (Date.now() - g.t > SWIPE_MAX_MS) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - g.x, dy = t.clientY - g.y;
+  if (Math.abs(dx) < SWIPE_MIN_DX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
+  const ids = [...document.querySelectorAll('#tabbar .tab[data-page]')].map(b => b.dataset.page);
+  const next = ids.indexOf(current) + (dx < 0 ? 1 : -1);
+  if (next < 0 || next >= ids.length) return;
+  navTo(ids[next]);
+}, { passive: true });
+
 // ================= 主题 =================
 const themeBtn = document.getElementById('themeBtn');
 function applyTheme(t) {

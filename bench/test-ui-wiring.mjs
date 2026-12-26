@@ -496,6 +496,10 @@ const strip = (src) => {
   ok(pf.includes('该规则已在路由规则中') && pf.includes('rules.some(r => String(r).trim() === line)'), '快捷加规则须去重');
   ok(app.includes("oncontextmenu: e => {") && app.includes('quickAddRuleSheet({ host: m.host, ip: m.destinationIP })') && app.includes('e.preventDefault(); e.stopPropagation();'), '连接卡片地址长按须打开快捷加规则弹层');
   ok(app.includes('quickAddRuleSheet } from') && app.includes('if (addRuleLongPressed) { addRuleLongPressed = false; return; }'), '长按后的点按须被吞掉，不触发复制');
+  // 手势滑动切页：只在底栏主页面间切换，且不抢输入/横向滚动/边缘返回/弹层
+  ok(app.includes("document.addEventListener('touchend', (e) => {") && app.includes('navTo(ids[next]);') && app.includes('const next = ids.indexOf(current) + (dx < 0 ? 1 : -1);'), '手势滑动须在 touchend 按方向切到相邻主页面');
+  ok(app.includes('if (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE) return;') && app.includes('swipeInHorizontalScroller(target)') && app.includes('if (navPending || pembedState) return true;'), '滑动切页须避让系统边缘返回、横向滚动区、切页中与外部面板');
+  ok(app.includes("return tabIdx[current] === undefined;   // 子页不接管"), '子页不得接管滑动切页');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
