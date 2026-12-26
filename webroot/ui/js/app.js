@@ -191,7 +191,12 @@ function showPage(id) {
   // generic page-render TTL can otherwise preserve old delay history on return.
   // Refresh the live snapshot on every actual navigation back to proxies; this is a
   // data reload only and does not launch active latency tests.
-  if (id === 'page-proxies' && proxyWasMounted) refreshProxyDataSoft(true);
+  // 实验：滑动动画（.page.slide-* 为 .3s）结束后再刷新代理数据，动画期间不做拉取与渲染。
+  // 只有仍停留在代理页时才刷新，避免切走后白做一次整页重建。
+  if (id === 'page-proxies' && proxyWasMounted) setTimeout(() => {
+    const pe = document.getElementById('page-proxies');
+    if (pe && !pe.hidden) refreshProxyDataSoft(true);
+  }, 300);
   navScrollTo = Math.max(0, scrollMem[id] | 0);
   window.scrollTo({ top: navScrollTo });
   updateToTop();   // 位置没变则无滚动事件，切页落地时顺带刷一次按钮
