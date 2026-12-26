@@ -29,7 +29,7 @@ function observeLongTasks() {
 }
 
 // 在 showPage 里、切换显隐之前调用。返回 { addNote(k, v) } 供调用方补充数据。
-export function startProxySwitchProbe(wasMounted) {
+export function startProxySwitchProbe(wasMounted, pageId = 'page-proxies') {
   observeLongTasks();
   const no = ++switchNo;
   const t0 = performance.now();
@@ -60,7 +60,7 @@ export function startProxySwitchProbe(wasMounted) {
     const lts = longTasks
       .filter(x => x.start >= t0 && x.start <= t0 + WINDOW_MS)
       .map(x => `@${Math.round(x.start - t0)}ms 持续${Math.round(x.dur)}ms`);
-    uiLog('warn', `性能探针 第${no}次切入代理页`, {
+    uiLog('warn', `性能探针 第${no}次切入 ${pageId}`, {
       双列: readTwoColumn(),
       切入前已挂载: !!wasMounted,
       最大帧间隔_ms: gaps.length ? Math.max(...gaps) : 'n/a',
