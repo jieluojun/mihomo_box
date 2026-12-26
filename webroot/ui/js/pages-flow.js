@@ -1770,6 +1770,142 @@ const RULE_TYPES = ['DOMAIN','DOMAIN-SUFFIX','DOMAIN-KEYWORD','DOMAIN-REGEX','DO
 // 连接页长按目标地址 → 快捷新增路由规则（仅暂存到 state.cfg.rules，由配置页底部保存条统一保存）。
 // host 为域名时默认 DOMAIN，否则按目标 IP 生成 IP-CIDR(/32 或 /128)；类型、匹配值、策略均可在弹层内改。
 const QUICK_RULE_TYPES = ['DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6'];
+
+// ---- AND / OR 可视化：逐条添加「(类型,值)」条件，拼成 ((T1,V1),(T2,V2)) ----
+const LOGIC_TYPES = ['AND', 'OR'];
+const LOGIC_SUB_TYPES = RULE_TYPES.filter(t => !['AND', 'OR', 'NOT', 'SUB-RULE', 'MATCH', 'RULE-SET'].includes(t));
+// 顶层逗号切分：括号内的逗号不切（匹配值里可能有 (a|b) 这类括号）
+function splitTopLevel(str) {
+  const out = []; let depth = 0; let cur = '';
+  for (const ch of str) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+function firstTopComma(str) {
+  let depth = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    else if (ch === ',' && depth === 0) return i;
+  }
+  return -1;
+}
+// 整段是否恰好被一对外层括号包住
+function isWrapped(str) {
+  if (str[0] !== '(' || str[str.length - 1] !== ')') return false;
+  let depth = 0;
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] === '(') depth++;
+    else if (str[i] === ')') { depth--; if (depth === 0) return i === str.length - 1; }
+  }
+  return false;
+}
+// 把 AND/OR 的值解析成 [{type, value}]；格式不认识返回 null（调用方退回文本编辑）
+function parseLogicValue(str) {
+  const s = String(str || '').trim();
+  if (!s) return [];
+  const parts = splitTopLevel(s);
+  const allWrapped = arr => arr.length > 0 && arr.every(isWrapped);
+  let groups = null;
+  if (parts.length === 1 && isWrapped(s)) {
+    const inner = splitTopLevel(s.slice(1, -1));
+    groups = allWrapped(inner) ? inner : parts;   // ((A),(B)) 或单条 (A)
+  } else {
+    groups = allWrapped(parts) ? parts : null;   // (A),(B)
+  }
+  if (!groups) return null;
+  const rows = [];
+  for (const g of groups) {
+    const body = g.slice(1, -1);
+    const c = firstTopComma(body);
+    if (c < 0) return null;
+    const type = body.slice(0, c).trim().toUpperCase();
+    if (!LOGIC_SUB_TYPES.includes(type)) return null;
+    rows.push({ type, value: body.slice(c + 1).trim() });
+  }
+  return rows;
+}
+// 行 → 文本；值为空的行不写入
+function buildLogicValue(rows) {
+  const items = rows.filter(r => r.type && String(r.value || '').trim())
+    .map(r => `(${r.type},${String(r.value).trim()})`);
+  return items.length ? `(${items.join(',')})` : '';
+}
+// 规则值用哪种输入：AND/OR 能解析用条件列表，否则文本框；NOT/SUB-RULE 仍是文本框；其余单行
+function ruleValueKind(tp, text) {
+  if (LOGIC_TYPES.includes(tp)) {
+    const t = String(text || '').trim();
+    return (!t || parseLogicValue(t) !== null) ? 'logic' : 'textarea';
+  }
+  return ['NOT', 'SUB-RULE'].includes(tp) ? 'textarea' : 'input';
+}
+// AND/OR 的条件列表编辑器。外部读写 .value（文本），变化时派发 input 事件
+function makeLogicEditor(initial) {
+  let rows = [];
+  let raw = '';   // 无法解析的原文：只在切换到文本框时用到
+  const box = h('div', { class: 'logic-rules', style: 'width:100%;display:flex;flex-direction:column;gap:8px' });
+  const list = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
+  const addBtn = h('button', { type: 'button', class: 'btn sm', style: 'align-self:flex-start', text: '+ 添加条件' });
+  box.append(list, addBtn);
+  const notify = () => box.dispatchEvent(new Event('input'));
+  const render = () => {
+    list.innerHTML = '';
+    rows.forEach((r, idx) => {
+      const typeSel = selectCtl(LOGIC_SUB_TYPES.map(v => [v, v]), r.type, { title: '条件类型' });
+      typeSel.addEventListener('change', () => { r.type = typeSel.value; notify(); });
+      const valIn = h('input', { type: 'text', value: r.value, placeholder: '匹配值，如 example.com / 443 / UDP', style: 'width:100%' });
+      valIn.addEventListener('input', () => { r.value = valIn.value; notify(); });
+      const del = h('button', { type: 'button', class: 'btn sm', text: '删除', onclick: () => { rows.splice(idx, 1); render(); notify(); } });
+      list.append(h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center' },
+        h('div', { style: 'flex:1 1 120px;min-width:0' }, typeSel),
+        h('div', { style: 'flex:2 1 140px;min-width:0' }, valIn),
+        del));
+    });
+  };
+  addBtn.addEventListener('click', () => { rows.push({ type: LOGIC_SUB_TYPES[0], value: '' }); render(); notify(); });
+  Object.defineProperty(box, 'value', {
+    get: () => (raw ? raw : buildLogicValue(rows)),
+    set: (v) => {
+      const str = String(v || '').trim();
+      const parsed = parseLogicValue(str);
+      if (parsed === null) { raw = str; rows = []; }
+      else { raw = ''; rows = parsed.length ? parsed : [{ type: LOGIC_SUB_TYPES[0], value: '' }]; }
+      render();
+    },
+  });
+  box.dataset.kind = 'logic';
+  box.value = initial;
+  return box;
+}
+function makeRuleValueEl(kind, text, placeholder) {
+  if (kind === 'logic') return makeLogicEditor(text);
+  if (kind === 'textarea') {
+    const ta = h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder });
+    ta.value = text;
+    return ta;
+  }
+  return h('input', { type: 'text', value: text, placeholder, style: 'width:100%' });
+}
+// 切换规则类型时替换值控件；只在控件形态真的变化时重建。返回是否重建。
+function swapRuleValueEl(holder, tp, placeholder, onInput) {
+  const cur = holder.firstChild;
+  const curKind = cur ? (cur.dataset && cur.dataset.kind) || (cur.tagName === 'TEXTAREA' ? 'textarea' : 'input') : null;
+  const srcText = cur ? cur.value : '';
+  // 条件列表的内容不带到其他类型里，其他类型的文本也不带进条件列表
+  const text = LOGIC_TYPES.includes(tp) ? (curKind === 'logic' ? srcText : '') : (curKind === 'logic' ? '' : srcText);
+  const kind = ruleValueKind(tp, text);
+  if (cur && kind === curKind) return false;
+  const el = makeRuleValueEl(kind, text, placeholder);
+  el.addEventListener('input', onInput);
+  holder.innerHTML = '';
+  holder.append(el);
+  return true;
+}
 const isIpLiteral = s => /^(\d{1,3}\.){3}\d{1,3}$/.test(s) || (s.includes(':') && /^[0-9a-f:.]+$/i.test(s));
 // 暂存的规则插到 DST-PORT,53 规则下面（DNS 类规则通常要先于其他规则匹配）；没有则放最上方。
 function insertStagedRule(rules, line) {
@@ -1867,10 +2003,7 @@ function renderRulesPageCore(el) {
     // 复用可视化编辑器，新建一条空规则（类型默认选中列表第一项，与选择器初始高亮一致）
     const cur = { type: RULE_TYPES[0], value: '', policy: (policyNames()[0] || 'DIRECT'), noResolve: false };
     const typeSel = selectCtl(RULE_TYPES.map(v => [v, v]), cur.type, { title: '规则类型' });
-    const isMultiAdd = ['AND','OR','NOT','SUB-RULE'].includes(cur.type);
-    const valInput = isMultiAdd
-      ? h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder: '多参数组合，如 (DOMAIN-REGEX,(whos.tv)|(shlii.io)),(DST-PORT,446)' })
-      : h('input', { type: 'text', value: '', placeholder: '匹配值，如 example.com / 1.1.1.0/24 / cn', style: 'width:100%' });
+    const valInput = makeRuleValueEl(ruleValueKind(cur.type, ''), '', '匹配值，如 example.com / 1.1.1.0/24 / cn');
     const valCtlHolder = h('div', { style: 'width:100%' }, valInput);
     const policySel = selectCtl(policyNames().map(v => [v, v]), cur.policy || 'DIRECT', { title: '目标策略' });
     const pols = policyNames(); if (cur.policy && !pols.includes(cur.policy)) pols.unshift(cur.policy);
@@ -1890,16 +2023,7 @@ function renderRulesPageCore(el) {
       const curIn = valCtlHolder.firstChild;
       if (curIn) curIn.placeholder=hintFor2(tp);
       nrRow.style.display=isMatch?'none':''; if(isMatch && curIn) curIn.value='';
-      const needMulti = ['AND','OR','NOT','SUB-RULE'].includes(tp);
-      const isNowMulti = curIn && curIn.tagName === 'TEXTAREA';
-      if (needMulti !== isNowMulti) {
-        const newEl = needMulti
-          ? h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder: hintFor2(tp) })
-          : h('input', { type: 'text', placeholder: hintFor2(tp), style: 'width:100%' });
-        newEl.value = curIn ? curIn.value : '';
-        newEl.addEventListener('input', updatePreview2);
-        valCtlHolder.innerHTML=''; valCtlHolder.append(newEl);
-      }
+      swapRuleValueEl(valCtlHolder, tp, hintFor2(tp), updatePreview2);
     };
     typeSel.addEventListener('change', syncVis2); syncVis2();
     const preview2 = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
@@ -1974,11 +2098,7 @@ function renderRulesPageCore(el) {
   function editRuleSheet(i, r) {
     const cur = parseRule(r);
     const typeSel = selectCtl(RULE_TYPES.map(v => [v, v]), cur.type, { title: '规则类型' });
-    const isMulti = ['AND','OR','NOT','SUB-RULE'].includes(cur.type);
-    const valInput = isMulti
-      ? h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder: '多参数组合，如 (DOMAIN-REGEX,(whos.tv)|(shlii.io)),(DST-PORT,446) 或 ((NETWORK,UDP),(DST-PORT,443))' })
-      : h('input', { type: 'text', value: cur.value, placeholder: '匹配值，如 example.com / 1.1.1.0/24 / cn', style: 'width:100%' });
-    if (isMulti) valInput.value = cur.value;
+    const valInput = makeRuleValueEl(ruleValueKind(cur.type, cur.value), cur.value, cur.type === 'AND' || cur.type === 'OR' || cur.type === 'NOT' || cur.type === 'SUB-RULE' ? '多参数组合，如 (DOMAIN-REGEX,(whos.tv)|(shlii.io)),(DST-PORT,446)' : '匹配值，如 example.com / 1.1.1.0/24 / cn');
     // 切换类型时动态替换输入框形态
     const valCtlHolder = h('div', { style: 'width:100%' }, valInput);
     const policySel = selectCtl(policyNames().map(v => [v, v]), cur.policy || 'DIRECT', { title: '目标策略' });
@@ -2053,18 +2173,7 @@ function renderRulesPageCore(el) {
       nrRow.style.display = isMatch ? 'none' : '';
       if (isMatch && curInput) curInput.value = '';
       // 动态切换单行/多行输入框
-      const needMulti = ['AND','OR','NOT','SUB-RULE'].includes(tp);
-      const isNowMulti = curInput && curInput.tagName === 'TEXTAREA';
-      if (needMulti !== isNowMulti) {
-        const newEl = needMulti
-          ? h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder: hintFor(tp) })
-          : h('input', { type: 'text', placeholder: hintFor(tp), style: 'width:100%' });
-        newEl.value = curInput ? curInput.value : '';
-        // 重新绑定预览更新
-        newEl.addEventListener('input', updatePreview);
-        valCtlHolder.innerHTML = '';
-        valCtlHolder.append(newEl);
-      }
+      swapRuleValueEl(valCtlHolder, tp, hintFor(tp), updatePreview);
     };
     typeSel.addEventListener('change', syncVis);
     syncVis();
