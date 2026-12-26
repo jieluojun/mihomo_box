@@ -3881,12 +3881,14 @@ function renderDashboard(el) {
     return b;
   });
   const modeSeg = h('div', { class: 'seg has-ind', style: 'width:100%;display:flex' }, h('i', { 'aria-hidden': 'true' }), modeBtns);
-  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '运行模式' }), modeSeg));
+  modeCard.append(h('div', { class: 'mr' }, marqueeText('运行模式', 'mr-label'), modeSeg));
   // 接管方式行（TUN / eBPF / Tproxy）沿用 dashboardProxyModeCard 的完整逻辑
   // （护栏提示、草稿标记、切换中禁用、重启链路），这里只把它的卡壳换成 .mr 行。
   const pmCard = dashboardProxyModeCard(st);
   const pmSeg = pmCard.querySelector('.seg');
-  modeCard.append(h('div', { class: 'mr' }, h('span', { text: '接管方式' }), pmSeg));
+  modeCard.append(h('div', { class: 'mr' }, marqueeText('接管方式', 'mr-label'), pmSeg));
+  // 标签放不下（字体调大）时走滚动文字，不换行；量宽与重量沿用通用 marquee 逻辑
+  modeCard.querySelectorAll('.mr-label').forEach(observeMarqueeText);
   // 接管方式分段控件挂载后才量得到真实宽度 → 双 rAF 对齐滑块。
   // 运行模式恢复主线的按钮自身高亮，不再使用滑块指示器，避免状态刷新时指示器往返动画。
   const syncSegs = () => { segSync(modeSeg); segSync(pmSeg); };

@@ -506,6 +506,9 @@ const strip = (src) => {
   // 首屏骨架：实时流量 / 运行模式 / 接管方式 标题须有灰条占位
   const idx = html;
   ok(idx.includes('<div class="k home-sk-text">实时流量</div>') && idx.includes('<span class="home-sk-text">运行模式</span>') && idx.includes('<span class="home-sk-text">接管方式</span>'), '首屏骨架的实时流量/运行模式/接管方式标题须带 home-sk-text 灰条');
+  // 运行模式 / 接管方式标签用滚动文字，不换行
+  ok(app.includes("marqueeText('运行模式', 'mr-label')") && app.includes("marqueeText('接管方式', 'mr-label')") && app.includes("querySelectorAll('.mr-label').forEach(observeMarqueeText)"), '模式卡标签须用 marqueeText 并登记量宽');
+  ok(uiCss.includes('.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; white-space: nowrap; }'), '模式卡标签须 nowrap');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")

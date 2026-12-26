@@ -947,7 +947,9 @@ html[data-theme="dark"] .ms { color: #6ee09a; background: rgba(48, 207, 139, .2)
 /* ---------- 模式卡：.mr 行（标签 + 分段控件） ---------- */
 .mr { display: flex; align-items: center; gap: 10px; width: 100%; }
 .mr + .mr { margin-top: 9px; }
-.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; }
+.mr > span { width: 58px; font-size: 14px; font-weight: 700; flex: none; white-space: nowrap; }
+/* 标签用通用滚动文字（.marquee）：字体调大放不下时来回滚动，不换行 */
+.mr > .mr-label { overflow: hidden; }
 
 /* ---------- 快捷操作：四键等分 ---------- */
 .qa { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
