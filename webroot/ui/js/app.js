@@ -3601,6 +3601,7 @@ function renderDashboard(el) {
   // otherwise use the newly wired card so start/stop transitions update clickability.
   const oldRunModeDisabled = preservedModeCard?.querySelector('[data-run-mode]')?.disabled;
   const reuseModeCard = !!(preservedModeCard
+    && (preservedModeCard.dataset.loading || '') === (loading ? '1' : '')
     && (oldRunModeDisabled === !running || oldRunModeDisabled === false));
   // 与脚本 core_path 同一套选择：official / jieluojun 之外（含空值）一律按 liuran001
   const coreKey = currentCoreKey(st);
@@ -3653,10 +3654,14 @@ function renderDashboard(el) {
     h('span', { class: `dot ${running ? 'on' : 'off'}`, 'aria-hidden': 'true' }),
     h('b', { text: loading ? '—' : (starting ? '启动中' : (running ? '运行中' : '已停止')) }));
   // 资源徽章行：只在拿到 pid 后才有意义（未起核时后端也没有 CPU/内存样本）
+  // 资源徽章始终显示标题（与「累计 / 下载 / 上传」一致）：拿不到数据时值为「—」
+  const liveRes = running && !!st.pid;
+  // 占位徽章不带 data-cpu / data-mem：资源刷新按这些属性改写文字，会把「—」覆盖成「CPU …」
+  const plainBd = (text) => h('span', { class: 'bd' }, h('span', { class: 'bd-text', text }));
   const bds = h('div', { class: 'bds' },
-    running && st.pid ? h('span', { class: 'bd' }, h('span', { class: 'bd-text', text: 'PID ' + st.pid })) : null,
-    running && st.pid ? resBadge('cpu', st) : null,
-    running && st.pid ? resBadge('mem', st) : null);
+    liveRes ? h('span', { class: 'bd' }, h('span', { class: 'bd-text', text: 'PID ' + st.pid })) : plainBd('PID —'),
+    liveRes ? resBadge('cpu', st) : plainBd('CPU —'),
+    liveRes ? resBadge('mem', st) : plainBd('MEM —'));
 
 
   // 圆形总开关（液体波）：静止时是实心圆，开启时换成波浪圆并持续慢转。
@@ -3766,7 +3771,7 @@ function renderDashboard(el) {
     trafficCard.append(h('div', { class: 'lead' },
       h('div', { class: 'm' },
         h('div', { class: 'traffic-title-row' },
-          h('div', { class: 'k', text: running ? '实时流量' : '实时流量（内核未运行）' }), tagConns),
+          h('div', { class: 'k', text: '实时流量' }), tagConns),
         h('div', { class: 'spd' },
           h('span', { class: 'dn' }, dnEl, 'B/s'),
           h('span', {}, upEl, 'B/s'),
@@ -3806,6 +3811,7 @@ function renderDashboard(el) {
   // 运行模式走控制器 API（PATCH /configs），接管方式走配置草稿 + 重启。
   const modeCard = card();
   modeCard.classList.add('dashboard-mode-card');
+  modeCard.dataset.loading = loading ? '1' : '';
   const modes = [['rule', '规则'], ['global', '全局'], ['direct', '直连']];
   // 内核运行时 st.mode 是 status 从 API 回读的实时值；回读不可用时用本会话的切换记忆兜底
   let curMode = loading ? '' : (st.mode || state.cfg.mode || 'rule');
@@ -3909,7 +3915,7 @@ function renderDashboard(el) {
     paintDashboardProxyModeSelection();
   } else {
     if (preservedModeCard) preservedModeCard.remove();
-    if (!preservedModeCard) requestAnimationFrame(() => requestAnimationFrame(syncSegs));
+    requestAnimationFrame(() => requestAnimationFrame(syncSegs));
     el.append(hero, exitIpCard, trafficCard, modeCard);
   }
   // First mount/re-entry of the WebUI should populate the card automatically. All
