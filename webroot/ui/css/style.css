@@ -2526,6 +2526,8 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
   content: ''; position: absolute; inset: 20% 0;
   background: var(--fill); border-radius: 6px;
 }
+/* 实时流量标题是块级 flex 容器，骨架灰条按标题真实宽度收窄（不铺满整行）；模式行标签本身定宽 58px */
+.home-sk .lead .m > .k.home-sk-text { width: 64px; flex: none; font-size: 15px; }
 
 /* 引用删除提示：列表和说明卡片使用统一间距，不依赖默认 pre/note 外边距。 */
 .reference-delete-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

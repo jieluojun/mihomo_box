@@ -503,6 +503,9 @@ const strip = (src) => {
   // 主页实时流量标题与国内/国外出口标题同字号，颜色同「运行模式/接管方式」标签（正文色）
   ok(uiCss.includes('.traffic-title-row > .k { min-width: 0; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }'), '实时流量标题须为 15px、700 字重、正文色');
   ok(uiCss.includes('.egress-ip-card .egress-label { flex:none; color:var(--text); font-size:15px; font-weight:700;'), '国内/国外出口标题须为正文色、15px、700 字重');
+  // 首屏骨架：实时流量 / 运行模式 / 接管方式 标题须有灰条占位
+  const idx = html;
+  ok(idx.includes('<div class="k home-sk-text">实时流量</div>') && idx.includes('<span class="home-sk-text">运行模式</span>') && idx.includes('<span class="home-sk-text">接管方式</span>'), '首屏骨架的实时流量/运行模式/接管方式标题须带 home-sk-text 灰条');
   ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
