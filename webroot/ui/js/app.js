@@ -394,9 +394,10 @@ window.addEventListener('resize', barReposition, { passive: true });
 barReposition();
 window.__tabIndSnap = indSnap;   // 供 showPage/手势返回同步滑块（不经点击的切页）
 
-// ================= 手势滑动切页（底栏主页面之间） =================
-// 在内容区水平滑动：左滑切到右边一个主页面，右滑切到左边一个（不环绕，到头即停）。
-// 只在底栏四个主页面之间切换；子页仍由手势返回/返回键处理。以下情况不接管，保持原样：
+// ================= 手势滑动（所有页面） =================
+// 主页面（底栏四项）：左滑切到右边一个主页面，右滑切到左边一个（不环绕，到头即停）。
+// 子页：右滑返回上一层（与屏上返回键同路，历史栈不分叉）；子页左滑不做任何事。
+// 以下情况不接管，保持原样：
 //   · 起点距屏幕左右边缘 24px 内（让给系统返回手势）；
 //   · 起点在输入框、文本编辑器、底栏、弹层上，或在可横向滚动的元素内（横向滑动归它自己）；
 //   · 有底部弹层、外部面板、切页动画进行中，或多指触摸；
@@ -416,8 +417,7 @@ function swipeInHorizontalScroller(el) {
 function swipeBlocked() {
   if (navPending || pembedState) return true;
   const mask = document.getElementById('sheetMask');
-  if (mask && !mask.hidden) return true;
-  return tabIdx[current] === undefined;   // 子页不接管
+  return !!(mask && !mask.hidden);
 }
 document.addEventListener('touchstart', (e) => {
   swipeG = null;
@@ -441,6 +441,12 @@ document.addEventListener('touchend', (e) => {
   const t = e.changedTouches[0];
   const dx = t.clientX - g.x, dy = t.clientY - g.y;
   if (Math.abs(dx) < SWIPE_MIN_DX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
+  if (tabIdx[current] === undefined) {
+    // 子页：右滑＝返回（走屏上返回键同一条路，历史与栈一致）
+    const back = document.getElementById('backBtn');
+    if (dx > 0 && back && !back.hidden) back.click();
+    return;
+  }
   const ids = [...document.querySelectorAll('#tabbar .tab[data-page]')].map(b => b.dataset.page);
   const next = ids.indexOf(current) + (dx < 0 ? 1 : -1);
   if (next < 0 || next >= ids.length) return;
