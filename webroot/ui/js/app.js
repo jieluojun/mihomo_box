@@ -1355,10 +1355,6 @@ async function openDashboardConnections() {
   const sortBtn = mkButton('no-highlight', '切换排序方向', descending ? sortDownPath : sortUpPath);
   const groupsBtn = mkButton('', '展开/收起全部分组', '<path d="m6 9 6 6 6-6"/>');
   const settingsBtn = mkButton('', '连接设置', '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/>');
-  const filterBtn = mkButton('', '切换搜索范围', '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>');
-  filterBtn.classList.toggle('selected', searchAllFields);
-  filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
-  filterBtn.setAttribute('aria-label', filterBtn.title);
   const linkPath = '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>';
   const unlinkPath = `${linkPath}<path d="m3 3 18 18"/>`;
   const linkBtn = mkButton('link-toggle', '隐藏匹配连接', linkPath);
@@ -1375,7 +1371,28 @@ async function openDashboardConnections() {
   sourceFilter.setAttribute('aria-label', '筛选来源 IP');
   const search = h('input', { type: 'search', class: 'zconn-search', placeholder: '搜索 | Regex', 'aria-label': '搜索连接（支持正则）' });
   const clear = h('button', { type: 'button', class: 'zconn-clear', text: '×', title: '清除搜索' });
-  const searchBox = h('div', { class: 'zconn-search-box' }, h('span', { class: 'zconn-search-icon', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>') }), search, clear);
+  // 搜索框左侧漏斗：搜索范围切换按钮（对齐 Zashboard ConnectionCtrl 的漏斗按钮）。点按在
+  // 「仅搜索当前显示字段」与「搜索全部连接字段」之间切换，开启时漏斗变强调色并半填充、
+  // 再点还原；切换即持久化并重渲染列表。旧实现这里只是 pointer-events:none 的装饰图标，
+  // 真正的切换按钮从未挂进界面，手机上一直无法切换搜索范围。
+  const scopeBtn = h('button', {
+    type: 'button', class: 'zconn-scope-btn', html: icon('<path d="M3 4h18l-7 8v6l-4 2v-8z"/>'),
+    title: searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段',
+    'aria-pressed': String(searchAllFields),
+    onclick: () => {
+      searchAllFields = !searchAllFields;
+      saveConnectionSettings();
+      scopeBtn.classList.toggle('on', searchAllFields);
+      scopeBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
+      scopeBtn.setAttribute('aria-label', scopeBtn.title);
+      scopeBtn.setAttribute('aria-pressed', String(searchAllFields));
+      renderRows();
+      uiToast(scopeBtn.title);
+    },
+  });
+  scopeBtn.setAttribute('aria-label', scopeBtn.title);
+  scopeBtn.classList.toggle('on', searchAllFields);
+  const searchBox = h('div', { class: 'zconn-search-box' }, scopeBtn, search, clear);
   const controls = h('div', { class: 'zconn-controls' }, tabs, controls1, h('div', { class: 'zconn-control-row' }, sourceFilter, searchBox));
   const rows = h('div', { class: 'zconn-rows' }, note('正在读取活动连接…'));
   const body = h('div', { class: 'dashboard-connection-list zconn-list' }, controls, rows);
@@ -1649,14 +1666,6 @@ async function openDashboardConnections() {
         } }))),
       h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '扩展详情'), h('div', { class: 'f-ctl' }, hideRule))));
     setSheetFooter(h('button', { class: 'btn pri block', text: '完成', onclick: closeSettings }));
-  };
-  filterBtn.onclick = () => {
-    searchAllFields = !searchAllFields;
-    saveConnectionSettings();
-    filterBtn.classList.toggle('selected', searchAllFields);
-    filterBtn.title = searchAllFields ? '搜索全部连接字段' : '仅搜索当前显示字段';
-    filterBtn.setAttribute('aria-label', filterBtn.title);
-    renderRows();
   };
   linkBtn.onclick = () => {
     quickFilterEnabled = !quickFilterEnabled;

@@ -469,6 +469,23 @@ const strip = (src) => {
     && app.includes("mkButton('no-highlight', '暂停自动刷新'")
     && app.includes("mkButton('danger no-highlight', '关闭全部连接'"), '暂停与断开全部按钮保持中性、不显示蓝色触摸高亮');
   ok(uiCss.includes('.zconn-icon-btn.no-highlight:active') && uiCss.includes('-webkit-tap-highlight-color:transparent'), '暂停与断开全部按钮覆盖 WebView 的触摸高亮色');
+  // 活动连接搜索框左侧漏斗须为真实的搜索范围切换按钮（对齐 Zashboard ConnectionCtrl）：
+  // 旧实现里漏斗只是 pointer-events:none 的装饰图标，真正的切换按钮 filterBtn 从未挂进
+  // 界面（死代码），手机上无法在「仅搜索当前显示字段 / 搜索全部连接字段」间切换。
+  ok(app.includes("const searchBox = h('div', { class: 'zconn-search-box' }, scopeBtn, search, clear);"), '搜索框须把漏斗按钮 scopeBtn 挂进 searchBox');
+  ok(!app.includes('zconn-search-icon') && !app.includes('filterBtn'), '装饰漏斗 span 与从未挂载的 filterBtn 死代码须移除');
+  const scopeAt = app.indexOf("class: 'zconn-scope-btn'");
+  const scopeEnd = scopeAt >= 0 ? app.indexOf('const searchBox', scopeAt) : -1;
+  const scopeSrc = scopeAt >= 0 && scopeEnd > scopeAt ? app.slice(scopeAt, scopeEnd) : '';
+  ok(scopeSrc.includes('searchAllFields = !searchAllFields'), '漏斗按钮点按须切换 searchAllFields');
+  ok(scopeSrc.includes('saveConnectionSettings();'), '切换后须持久化连接设置');
+  ok(scopeSrc.includes("classList.toggle('on', searchAllFields)"), '开启态须切换 on 类（强调色 + 半填充由 CSS 呈现）');
+  ok(scopeSrc.includes("setAttribute('aria-pressed', String(searchAllFields))"), '漏斗按钮须维护 aria-pressed');
+  ok(scopeSrc.includes('renderRows();'), '切换后须重渲染列表使新搜索范围生效');
+  ok(scopeSrc.includes('uiToast(scopeBtn.title);'), '点按须提示当前搜索范围（对应 Zashboard 的 updateTip）');
+  ok(uiCss.includes('.zconn-scope-btn.on { color:var(--accent); opacity:1; }'), '开启态漏斗须变强调色');
+  ok(uiCss.includes('.zconn-scope-btn.on svg path { fill:currentColor; fill-opacity:.4; }'), '开启态漏斗须半填充（对应 Zashboard fill-primary/40）');
+  ok(!uiCss.includes('.zconn-search-icon'), '旧装饰漏斗 CSS 须移除');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")
