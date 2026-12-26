@@ -485,7 +485,8 @@ const strip = (src) => {
   ok(scopeSrc.includes('uiToast(scopeBtn.title);'), '点按须提示当前搜索范围（对应 Zashboard 的 updateTip）');
   ok(uiCss.includes('.zconn-scope-btn.on { color:var(--accent); opacity:1; }'), '开启态漏斗须变强调色');
   ok(uiCss.includes('.zconn-scope-btn.on svg path { fill:currentColor; fill-opacity:.4; }'), '开启态漏斗须半填充（对应 Zashboard fill-primary/40）');
-  ok(!uiCss.includes('.zconn-search-icon'), '旧装饰漏斗 CSS 须移除');
+  ok(uiCss.includes('.zconn-search-icon { position:absolute; left:9px; top:50%;') && (sources.get('page-proxies.js') || '').includes("class: 'zconn-search-icon proxy-search-mode'"), '代理页组/节点切换按钮仍复用 zconn-search-icon 定位槽，该基础规则须保留');
+  ok(uiCss.includes('.proxy-controls .proxy-search-mode{z-index:2;') && uiCss.includes('pointer-events:auto}'), '代理页图标槽按钮须在叠加规则里恢复 pointer-events');
   ok((sources.get('page-proxies.js') || '').includes('function addProviderServerAddress(target, configs, config, proxy)')
     && (sources.get('page-proxies.js') || '').includes("override['additional-prefix']")
     && (sources.get('page-proxies.js') || '').includes("override['additional-suffix']")

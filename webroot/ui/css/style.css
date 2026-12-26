@@ -815,6 +815,11 @@ html[data-theme="dark"] .st-pill { background: rgba(48, 207, 139, .2); color: #6
 .zconn-search-box { position:relative; flex:1; min-width:0; display:flex; align-items:center; height:38px; border:1px solid var(--sep); border-radius:10px; background:var(--fill); }
 .zconn-search { width:100%; min-width:0; height:100%; padding:0 30px 0 34px; border:0!important; outline:0!important; background:transparent!important; color:var(--text); font:inherit; font-size:13px; box-shadow:none!important; }
 .zconn-search.invalid { box-shadow:inset 0 0 0 1px var(--red)!important; }
+/* 搜索框左侧图标槽的基础定位。连接页的槽位是搜索范围切换按钮（.zconn-scope-btn，自带
+   定位）；代理页的槽位是组/节点搜索切换按钮（.proxy-search-mode 同时挂本类取定位，
+   .proxy-controls .proxy-search-mode 再叠加尺寸/颜色并恢复 pointer-events）。 */
+.zconn-search-icon { position:absolute; left:9px; top:50%; display:flex; transform:translateY(-50%); opacity:.55; pointer-events:none; }
+.zconn-search-icon svg { width:15px; height:15px; }
 /* 搜索框左侧漏斗是真实按钮（切换搜索范围，对齐 Zashboard）：默认半透明；开启「搜索全部
    连接字段」时变强调色并半填充（对应 Zashboard 的 fill-primary/40），按压有浅蓝反馈。 */
 .zconn-scope-btn { position:absolute; left:4px; top:50%; width:30px; height:30px; transform:translateY(-50%); display:flex; align-items:center; justify-content:center; border:0; border-radius:50%; background:transparent; color:var(--text); opacity:.5; -webkit-tap-highlight-color:transparent; }
