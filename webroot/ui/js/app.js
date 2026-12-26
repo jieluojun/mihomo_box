@@ -7292,7 +7292,7 @@ function renderAppbarBtnStrokes() {
   if (appbarBtnRaf) return;
   appbarBtnRaf = requestAnimationFrame(() => {
     appbarBtnRaf = 0;
-    document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(paintBtnStroke);
+    probeSpan('顶栏描边重绘', () => document.querySelectorAll('#appbar .icon-btn, #appbar .back-btn').forEach(paintBtnStroke));   // 临时诊断
   });
 }
 (function initAppbarBtnStrokes() {
