@@ -2619,7 +2619,7 @@ function observeMarqueeClip(clip) {
       entries.forEach(e => {
         if (!e.isIntersecting) return;
         marqueeObserver.unobserve(e.target);   // 量过一次就不再关注
-        probeSpan('跑马灯可见测量', () => measureMarquee(e.target));   // 临时诊断
+        measureMarquee(e.target);
       });
     }, { rootMargin: '160px 0px' });
   }
@@ -4342,7 +4342,7 @@ async function loadProxyDataImpl(el, force = false, soft = false) {
   const revision = proxyMutationRev;
   liveError = '';
   // 先显示 /proxies 的组列表，provider 元数据在后台补齐；不让第二个请求阻塞首屏。
-  const proxyPromise = apiGet('/proxies', { big: true }).then(res => { probeSpan('/proxies返回', () => 0); return res; });   // 临时诊断
+  const proxyPromise = apiGet('/proxies', { big: true });
   // trim：服务端只保留每个节点最近 3 条延迟 history。上百个订阅节点时这个
   // 响应能到几 MB，过 CGI 桥会被压垮（拿到空响应 → 节点类型全未知）。
   // 留 3 条是为了保住延迟显示：显示与过滤均取最后一条 history，不向前寻找旧的成功值。
@@ -4351,7 +4351,7 @@ async function loadProxyDataImpl(el, force = false, soft = false) {
   try {
     let r = await proxyPromise;
     if (loadId !== proxyLoadGeneration) return;
-    let j = probeSpan('解析/proxies', () => parseJsonLoose(r && r.stdout));   // 临时诊断
+    let j = parseJsonLoose(r && r.stdout);
     if ((!j || !j.proxies) && !liveData && inStartGrace() && !coreIsStopped()) {
       // 内核刚启动、控制器还没监听：骨架原样保留，每 0.7 秒静默重试，最多约 9 秒。
       // 静默等待期间给出解释；软刷新不写（旧内容原样保留，不闪状态行）
