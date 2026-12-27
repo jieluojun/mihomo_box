@@ -788,13 +788,15 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(uiCss.includes('.sheet.sheet-resizing { transition: height .24s cubic-bezier(.32,.72,.35,1); }'),
     '高度过渡只在动画期间生效，平时不给 height 写过渡');
   // 6. 代理集合列表：套用「钉钉直连」写法的订阅在类型徽章左侧标注同款胶囊徽章
-  ok(pf.includes("const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;")
+  ok(pf.includes("const ddBadge = ddName ? badge(ddName, 'b') : null;")
+    && pf.includes('dingtalkDirectWriteName(cfg)')
     && pf.includes("h('span', { class: 'ep-name', text: name }), obfBadge, ddBadge, badge(stype, 'b')"),
-    '订阅行须在类型徽章左侧插入「钉钉直连」徽章（与类型徽章同款胶囊）');
+    '订阅行须在类型徽章左侧插入钉钉直连徽章，内容为当前写法名（写法一/写法二）');
   // 6a2. 继承了「混淆覆写」锚点的订阅：同款胶囊徽章，内容为生效的 .servername 值
-  ok(pf.includes("? badge(obfServername(providerExprs(cfg)) || obfAnchorSni || '混淆', 'b') : null;")
-    && pf.includes("subInheritsAnchor('proxy-providers', name, 'override', obfAnchor)"),
-    '继承混淆覆写锚点的订阅须以 .servername 值作徽章内容');
+  ok(pf.includes("const obfSni = inheritsObf ? (localSni || obfAnchorSni || '混淆') : localSni;")
+    && pf.includes("subInheritsAnchor('proxy-providers', name, 'override', obfAnchor)")
+    && pf.includes("h('span', { class: 'badge b obf-badge', title: obfSni }"),
+    '混淆覆写徽章须以 .servername 值作内容（继承与非继承订阅都显示），长值截断');
   // 6b. 判读与快捷按钮共用同一份定义：标记 → 预设表达式文本，改预设不会让徽章判定漂移
   ok(pf.includes('const DINGTALK_DIRECT_MARKS = [')
     && pf.includes('const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS')
