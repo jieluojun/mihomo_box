@@ -1533,7 +1533,7 @@ function renderSubsCore(el) {
       onFieldRules() { if (obfHooks.sync) obfHooks.sync(); if (obfHooks.rows) obfHooks.rows(); },
     });
     // 「混淆覆写」开关行挂在本分区末尾（二级锚点下方），见下方 obfHost.append
-    const obfHost = h('div', {});
+    const obfHost = h('div', { class: 'obf-host' });
     sec('YAML 锚点', ...anch.nodes, obfHost);
     // 回填字段级规则来源并再刷一次表达式列表：anch 建好后才认得出哪些行继承 *锚点（只读展示）
     ovRuleOf = () => anch.getFieldRule('override');

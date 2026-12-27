@@ -901,6 +901,7 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes('if (!applyConfigDraft(patched)) return false;')
     && pf.includes("function obfCommitSni() {")
     && pf.includes("obfValEl.addEventListener('focus', () => { setTimeout(revealObfInput, 120)")
+    && uiCss.includes('.f-row:has(+ .obf-host[hidden]) { border-bottom: none; }')
     && pf.includes("obfValEl.addEventListener('change', () => obfCommitSni());")
     && pf.includes('obfRefreshModel(before)'),
     '混淆域名在右侧输入框内直接改顶层定义块（失焦/回车提交），且刷新表单里继承来的表达式');
