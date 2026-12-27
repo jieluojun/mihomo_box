@@ -97,7 +97,7 @@ dns:
 
 hosts:
   # 将国内镜像域名 CNAME 到 googleapis.com，修复 Google Play 下载失败问题
-  services.googleapis.cn: [services.googleapis.com]
+  services.googleapis.cn: services.googleapis.com
 
 proxies:
   - { name: DNS_Hijack, type: dns }
