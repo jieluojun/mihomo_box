@@ -1899,9 +1899,9 @@ function makeLogicEditor(initial, logicType) {
         if (node.type === 'NETWORK') {
           node.value = normNetwork(node.value);
           const sel = selectCtl(NETWORK_VALUES, node.value, { title: '网络类型' });
-          sel.style.width = '100%';   // 撑满所在格子，与同行输入框对齐，删除按钮靠右
           sel.addEventListener('change', () => { node.value = sel.value; notify(); });
-          head.append(h('div', { style: 'flex:2 1 140px;min-width:0' }, sel));
+          // 选择器保持内容宽度，靠右紧挨删除按钮
+          head.append(h('div', { style: 'flex:0 0 auto;margin-left:auto' }, sel));
         } else {
           const valIn = h('input', { type: 'text', value: node.value || '', placeholder: '匹配值，如 example.com / 443 / UDP', style: 'width:100%' });
           valIn.addEventListener('input', () => { node.value = valIn.value; notify(); });
