@@ -4863,7 +4863,12 @@ export function openSheet(title, ...children) {
   return mountSheet(null, title, children);
 }
 // 嵌套编辑保留父层的 DOM、输入值、锚点选择、按钮与滚动，不靠重建表单猜回原内容。
-export function openChildSheet(title, ...children) {
+// opts 可选（放在标题之后的第一个参数）：{ fit: true } 表示子层高度按自己的内容自适应，
+// 不沿用父层量出的高度——父层是活动连接这类被 CSS 钉成近全屏的列表时，短表单照搬父层
+// 高度会留大片空白。传非对象（DOM 节点/数组/字符串）时按原来的子节点处理。
+export function openChildSheet(title, opts, ...children) {
+  const isOpts = !!opts && typeof opts === 'object' && !opts.nodeType && !Array.isArray(opts);
+  if (!isOpts) children.unshift(opts);   // 旧调用：第二个参数就是子节点
   let parent = null;
   if (activeSheet && !document.getElementById('sheet').hidden) {
     const sheet = document.getElementById('sheet');
@@ -4876,15 +4881,45 @@ export function openChildSheet(title, ...children) {
       height: sheet.getBoundingClientRect().height, heightStyle: sheet.style.height,
     };
   }
-  return mountSheet(parent, title, children);
+  return mountSheet(parent, title, children, isOpts ? opts : null);
 }
-function mountSheet(parent, title, children) {
+// 面板高度动画：从 fromH 平滑过渡到「toStyle 下的自然高度」（toStyle='' 即按内容自适应）。
+// 先落到 toStyle 量出目标高度，再写回起点强制回流，下一帧才过渡到目标 px —— 收尾时把内联
+// 高度交还 toStyle，之后表单增删字段（如切文本编辑）继续走内容自适应。
+// sheetFitSeq 是代际号：中途又开/关了弹层就作废本次动画，否则滞后的 rAF/定时器会把
+// 新一层的高度写乱。
+let sheetFitSeq = 0;
+function cancelSheetResize(sheet) { sheetFitSeq++; sheet.classList.remove('sheet-resizing'); }
+function animateSheetHeight(sheet, fromH, toStyle) {
+  const seq = ++sheetFitSeq;
+  sheet.style.height = toStyle || '';
+  const toH = Math.round(sheet.getBoundingClientRect().height);
+  if (!fromH || !toH || Math.abs(fromH - toH) < 8) return;   // 差得太少，停在目标态即可
+  sheet.style.height = `${fromH}px`;   // 动画起点：本帧还没绘制，不会先跳到起点再回落
+  void sheet.offsetHeight;
+  sheet.classList.add('sheet-resizing');
+  requestAnimationFrame(() => { if (seq === sheetFitSeq) sheet.style.height = `${toH}px`; });
+  const finish = (e) => {
+    if (seq !== sheetFitSeq) return;
+    if (e && (e.target !== sheet || e.propertyName !== 'height')) return;
+    sheet.removeEventListener('transitionend', finish);
+    clearTimeout(timer);
+    sheet.classList.remove('sheet-resizing');
+    sheet.style.height = toStyle || '';
+  };
+  sheet.addEventListener('transitionend', finish);
+  const timer = setTimeout(finish, 520);   // 过渡被打断（切后台、键盘顶起）也要收尾
+}
+function mountSheet(parent, title, children, opts) {
   const mask = document.getElementById('sheetMask');
   const sheet = document.getElementById('sheet');
   const content = document.getElementById('sheetContent');
   const footer = document.getElementById('sheetFooter');
+  cancelSheetResize(sheet);   // 作废上一层可能还在跑的高度动画
   // Keep nested sheets at the parent's measured height while swapping content; otherwise
   // intrinsic content height changes mid-entry and the panel visibly jumps/stalls.
+  // 例外：opts.fit 的子层按自身内容取高（下面 mount 完再平滑过渡过去，避免瞬间塌缩）。
+  const fit = !!(parent && opts && opts.fit);
   sheet.style.height = parent ? `${parent.height}px` : '';
   if (parent) sheet.classList.add('sheet-child-view');
   else sheet.classList.remove('sheet-child-view');
@@ -4914,6 +4949,9 @@ function mountSheet(parent, title, children) {
   resetTop();
   // 内容里的图片/长文本可能异步撑高，首帧高度不够时浏览器会把位置钳在半路，下一帧再补一次。
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resetTop);
+  // fit 子层：内容就位后从父层高度收拢到自己的自然高度（父层是活动连接这类近全屏列表时，
+  // 短表单不该照搬父层高度留大片空白）；收尾交还 auto，之后切文本编辑/MATCH 隐藏字段都跟高。
+  if (fit) animateSheetHeight(sheet, parent.height, '');
   const close = () => {
     if (activeSheet !== owner) return;   // 旧按钮/旧异步回调不能关掉后来打开的弹层
     // 弹层被抓条、遮罩或键盘关闭时统一触发清理；不能只依赖面板内的关闭按钮。
@@ -4921,14 +4959,17 @@ function mountSheet(parent, title, children) {
       try { close.onClose(); } catch (_) { /* 清理回调失败不应阻止弹层关闭 */ }
     }
     if (parent) {
+      const fromH = fit ? Math.round(sheet.getBoundingClientRect().height) : 0;
       clearEl(content); content.append(...parent.content);
       clearSheetFooter(); footer.append(...parent.footer); footer.hidden = parent.footerHidden;
       content.scrollTop = parent.top;
-      sheet.style.height = parent.heightStyle || '';
+      if (fit) animateSheetHeight(sheet, fromH, parent.heightStyle || '');   // 长回父层高度
+      else sheet.style.height = parent.heightStyle || '';
       activeSheet = parent.owner; mask.onclick = parent.owner.close;
     } else {
       // 收起前清零（还在显示状态，赋值有效）：滚动位置属于本次弹层，不带给下一个弹层。
       resetTop();
+      cancelSheetResize(sheet);
       mask.hidden = true; sheet.hidden = true; sheet.style.height = ''; sheet.classList.remove('sheet-child-view'); clearSheetFooter(); activeSheet = null;
       if (sheet._grabReset) sheet._grabReset();
     }
@@ -4978,6 +5019,7 @@ export function closeSheet() {
   if (content) content.scrollTop = 0;  // 隐藏前清零（见 mountSheet 注释：隐藏后赋值无效）
   document.getElementById('sheetMask').hidden = true;
   const sheet = document.getElementById('sheet');
+  if (sheet) cancelSheetResize(sheet); // 作废在跑的高度动画，别在隐藏后再改内联高度
   sheet.hidden = true;
   sheet.style.height = '';
   sheet.classList.remove('sheet-child-view');

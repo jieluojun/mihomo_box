@@ -744,6 +744,8 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
 {
   const pf = sources.get('pages-flow.js');
   const app = sources.get('app.js');
+  const coreSource = sources.get('core.js') || '';
+  const uiCss = css;
   // 1. 表达式「加入待保存」重建父层表单后恢复滚动（与取消一致），不跳回顶部
   ok(pf.includes('const keepTop = scroller ? scroller.scrollTop : 0;')
     && pf.includes('if (keepTop) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollTop = keepTop; });'),
@@ -766,9 +768,25 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(connFn.includes('timer = setInterval') && connFn.trimEnd().endsWith('void refresh();\n}'),
     '活动连接打开时须立即刷新首屏');
   // 4. 暂存路由规则弹窗叠在活动连接弹窗上层（子弹层），关闭回到列表而非整层替换
-  ok(pf.includes('const close2 = openChildSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,')
-    && !pf.includes('const close2 = openSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,'),
+  ok(pf.includes('const close2 = openChildSheet(title, { fit: true }, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,')
+    && !pf.includes('const close2 = openSheet(title,') && !pf.includes('openChildSheet(title, typeRow'),
     '暂存路由规则弹窗须用子弹层叠在活动连接上层');
+  // 4b. 子弹层须能按内容自适应高度：活动连接被 CSS 钉成近全屏，短表单照搬父层高度会留空白
+  ok(coreSource.includes('export function openChildSheet(title, opts, ...children)')
+    && coreSource.includes("!opts.nodeType && !Array.isArray(opts)")
+    && coreSource.includes('const fit = !!(parent && opts && opts.fit);')
+    && coreSource.includes("if (fit) animateSheetHeight(sheet, parent.height, '');")
+    && coreSource.includes(`if (fit) animateSheetHeight(sheet, fromH, parent.heightStyle || ''`)
+    && coreSource.includes('function animateSheetHeight(sheet, fromH, toStyle)')
+    && coreSource.includes("if (seq !== sheetFitSeq) return;")
+    && coreSource.includes('sheet.addEventListener(\'transitionend\', finish);')
+    && coreSource.includes('const timer = setTimeout(finish, 520);'),
+    '子弹层须支持 fit 自适应高度并在关闭时长回父层高度，动画可被打断作废');
+  ok(coreSource.includes('cancelSheetResize(sheet);')
+    && coreSource.includes('function cancelSheetResize(sheet) { sheetFitSeq++; sheet.classList.remove(\'sheet-resizing\'); }'),
+    '新开/关闭弹层须作废在跑的高度动画，避免滞后回调写乱新层高度');
+  ok(uiCss.includes('.sheet.sheet-resizing { transition: height .24s cubic-bezier(.32,.72,.35,1); }'),
+    '高度过渡只在动画期间生效，平时不给 height 写过渡');
   // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
   ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
     && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),

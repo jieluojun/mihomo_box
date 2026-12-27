@@ -50,7 +50,8 @@ const { JSDOM } = jsdomMod;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-ui-render-'));
 const entry = path.join(tmp, 'entry.mjs');
 const outfile = path.join(tmp, 'app.bundle.js');
-fs.writeFileSync(entry, `import * as app from ${JSON.stringify(path.join(UI, 'js/app.js'))};\nexport { app };\n`);
+fs.writeFileSync(entry, `import * as app from ${JSON.stringify(path.join(UI, 'js/app.js'))};\n`
+  + `import * as core from ${JSON.stringify(path.join(UI, 'js/core.js'))};\nexport { app, core };\n`);
 esbuild.buildSync({
   entryPoints: [entry], bundle: true, format: 'iife', globalName: 'MB',
   outfile, logLevel: 'silent', loader: { '.js': 'js' },
@@ -367,6 +368,61 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     '图标尺寸应由 .icon-btn svg 统一为 19px');
   ok(/\.proxy-control-actions \.proxy-menu-wrap \.proxy-menu-btn[^{}]*\.proxy-test-all-btn\s*\{[^}]*width:\s*30px[^}]*background:\s*var\(--fill\)/.test(css),
     '移入控制栏的菜单与全部测速按钮应使用与组测速一致的30px灰底圆形样式');
+}
+
+// ---------- 7. 子弹层高度：fit 子层按内容自适应，其余仍锁父层高度 ----------
+{
+  const core = window.MB.core;
+  const sheet = document.getElementById('sheet');
+  const realRect = sheet.getBoundingClientRect.bind(sheet);
+  // jsdom 没有布局引擎，量不出内容高度：装一个几何桩 —— 内联写了 px 就用它，
+  // 否则按当前挂载的内容给「自然高度」（表单短、列表长），与真机行为一致。
+  const contentEl = document.getElementById('sheetContent');
+  const naturalOf = () => (/暂存|plain/.test(contentEl.textContent || '') ? 420 : 1200);
+  sheet.getBoundingClientRect = () => {
+    const px = parseFloat(sheet.style.height || '');
+    const height = Number.isFinite(px) ? px : naturalOf();
+    return { height, width: 360, top: 0, left: 0, right: 360, bottom: height, toJSON() {} };
+  };
+  const endHeightTransition = () => {
+    const ev = new window.Event('transitionend');
+    ev.propertyName = 'height';
+    sheet.dispatchEvent(ev);
+  };
+  try {
+    // 父层：活动连接这类被 CSS 钉成近全屏的列表（1200）
+    const closeParent = core.openSheet('活动连接', core.h('div', { class: 'dashboard-connection-list', text: '连接列表' }));
+    // 子层：暂存路由规则表单（420）
+    const closeFit = core.openChildSheet('添加路由规则（暂存）', { fit: true }, core.h('div', { text: '规则表单' }));
+    ok(sheet.classList.contains('sheet-resizing'), 'fit 子弹层打开时播放高度收拢动画，不瞬间塌缩');
+    await tick(40);
+    ok(sheet.style.height === '420px', `fit 子弹层收拢到内容高度（实际 ${sheet.style.height}）`);
+    endHeightTransition();
+    ok(!sheet.classList.contains('sheet-resizing') && sheet.style.height === '',
+      '动画收尾后交还内容自适应高度，不遗留内联固定高度');
+    closeFit();
+    await tick(40);
+    ok(sheet.style.height === '1200px', `关闭 fit 子弹层长回父层高度（实际 ${sheet.style.height}）`);
+    endHeightTransition();
+    ok(sheet.style.height === '' && !sheet.classList.contains('sheet-resizing'),
+      '回到父层后收尾同样不遗留内联高度');
+    // 对照：其它子弹层仍沿用父层测量高度（避免中途内容重算导致跳动）
+    const closePlain = core.openChildSheet('编辑条目', core.h('div', { text: 'plain 表单' }));
+    ok(sheet.style.height === '1200px' && !sheet.classList.contains('sheet-resizing'),
+      '普通子弹层仍锁定父层高度，不受 fit 改动影响');
+    closePlain();
+    closeParent();
+    ok(sheet.hidden === true && sheet.style.height === '', '整条弹层链关闭后面板复位（隐藏且无内联高度）');
+  } catch (e) {
+    ok(false, 'fit 子弹层高度测试执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    // 几何桩与弹层状态复位：#sheet 是全场共用节点，别把桩和残留高度留给后面的断言
+    sheet.getBoundingClientRect = realRect;
+    sheet.style.height = '';
+    sheet.classList.remove('sheet-resizing');
+    sheet.hidden = true;
+    document.getElementById('sheetMask').hidden = true;
+  }
 }
 
 // ---------- 汇总 ----------

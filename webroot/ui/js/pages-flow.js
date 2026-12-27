@@ -2117,7 +2117,9 @@ function openAddRuleSheet({ prefill = null, title = '添加路由规则 — 可�
   // 用 openChildSheet：从活动连接长按进来时叠在活动连接弹窗上层，关闭后回到列表
   //（列表的 WS 数据流与滚动都保留）；从路由规则页打开时无父层，行为与 openSheet 一致。
   // 旧实现用 openSheet 会把活动连接弹窗整层替换掉，数据流也被判定为脱离而停掉。
-  const close2 = openChildSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
+  // fit：子层高度按自己的内容自适应 —— 活动连接弹窗被 CSS 钉成近全屏（列表要占满），
+  // 子弹层若照搬父层高度，这个短表单下方会留大片空白（与路由规则页里的自适应高度不一致）。
+  const close2 = openChildSheet(title, { fit: true }, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
     h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
       h('button', { class: 'btn block', text: '取消', onclick: () => close2() }),
       h('button', { class: 'btn block pri', text: confirmText, onclick: () => {
