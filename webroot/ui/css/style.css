@@ -1941,6 +1941,8 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 }
 .selctl:active { background: var(--fill-2); }
 .selctl .sv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logic-type-sel { height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+.logic-type-sel .sv { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-all; line-height: 1.3; text-align: left; }
 .selctl .sel-chev { width: 14px; height: 14px; color: var(--text-3); flex: none; display: inline-flex; }
 .selctl .sel-chev svg { width: 100%; height: 100%; }
 .selctl[disabled] { opacity: .4; }

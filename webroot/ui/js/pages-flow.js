@@ -1098,6 +1098,7 @@ function renderSubsCore(el) {
         }
         mode = v; vWrap.hidden = v !== 'visual'; tBox.hidden = v !== 'text';
       }) : null;
+      if (seg) seg.classList.add('anchor-mode-seg');   // 与锚点管理一致：两个按钮等宽、文字完整显示
       // 初始显示状态：可视化模式隐藏文本区，纯文本模式隐藏可视化区（否则弹层打开时文本框裸露）
       if (seg) tBox.hidden = true; else { vWrap.hidden = true; tBox.hidden = false; }
       const close = openChildSheet(
@@ -1894,6 +1895,7 @@ function makeLogicEditor(initial, logicType) {
     container.innerHTML = '';
     arr.forEach((node, idx) => {
       const typeSel = selectCtl(LOGIC_SUB_TYPES.map(v => [v, v]), node.type, { title: '条件类型' });
+      typeSel.classList.add('logic-type-sel');   // 长类型名（如 PROCESS-PATH-WILDCARD）换行完整显示，不省略
       typeSel.addEventListener('change', () => {
         const nt = typeSel.value;
         const wasGroup = LOGIC_TYPES.includes(node.type), isGroup = LOGIC_TYPES.includes(nt);
