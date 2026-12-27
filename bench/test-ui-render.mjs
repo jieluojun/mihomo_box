@@ -537,7 +537,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(!!row, '订阅编辑器里有「混淆覆写」开关行');
     const swInput = row && row.querySelector('.switch input');
     ok(!!swInput && swInput.checked === false, '未继承时开关默认关闭');
-    ok(row && row.querySelector('button.obf-chip').hidden === true, '关闭时不显示混淆域名值徽章');
+    ok(row && row.querySelector('input.obf-chip').hidden === true, '关闭时不显示混淆域名输入框');
     // 常用表达式快捷按钮不再放「混淆覆写」：那会往订阅里塞一份本地表达式，与顶层定义块成两套来源
     const presetLabels = [...document.querySelectorAll('#sheetContent button.btn.sm')]
       .map(b => (b.textContent || '').trim()).filter(t => t && t !== '×' && t !== '✎');
@@ -567,10 +567,11 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(defNew.includes('.["http-opts"].headers.Host) = [.servername]')
       && defNew.includes('(select(.type == "cns") | .headers.Host) = .servername'), '网络条件段原样在链上');
     ok(!/(^|\|\s*)select\(/.test(defNew.replace(/\(select\(/g, '')), '没有把 select 写成链首（条件不命中会让整条链没有输出）');
-    const chip = row.querySelector('button.obf-chip');
-    okEq(chip.hidden, false, '开启后显示混淆域名值徽章（hidden 标记）');
-    okEq(chip.textContent, 'v.qq.com', '值徽章显示定义块里生效的 .servername，且不带引号');
-    ok(!row.querySelector('.f-desc'), '开关行不带说明小字（手机端别把表达式列表挤远）');
+    const chip = row.querySelector('input.obf-chip');
+    okEq(chip.hidden, false, '开启后显示混淆域名输入框（hidden 标记）');
+    okEq(chip.value, 'v.qq.com', '输入框显示定义块里生效的 .servername，且不带引号');
+    ok(/免流混淆域名，不用写引号/.test((row.querySelector('.f-label') || {}).textContent || ''),
+      '说明小字放在「混淆覆写」标题下方');
     ok(/&host/.test(obfRow().querySelector('.switch').title || ''),
       '继承的锚点名放在开关 title 里，不在行内占高度');
     ok([...document.querySelectorAll('#sheetContent .chip:not(.obf-chip) span')]
@@ -595,7 +596,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const row2 = obfRow();
     const sw2 = row2.querySelector('.switch input');
     okEq(sw2.checked, true, '重新打开编辑器时开关按继承状态还原');
-    okEq(row2.querySelector('button.obf-chip').textContent, 'v.qq.com', '重新打开时值徽章仍在');
+    okEq(row2.querySelector('input.obf-chip').value, 'v.qq.com', '重新打开时输入框仍显示当前值');
     const defLineOff = core.state.raw.split('\n').find(l => /^混淆覆写:/.test(l));
     ok(/override-expr/.test(defLineOff || ''), '关闭前定义块本身有内容（用例前提）');
     sw2.checked = false;
@@ -707,15 +708,11 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     edit('CNS订阅');
     const r1 = obfRowEl();
     okEq(r1.querySelector('.switch input').checked, true, '已有继承的订阅打开编辑器即还原为开启');
-    okEq(r1.querySelector('button.obf-chip').textContent, 'v.qq.com', '值徽章显示当前混淆域名');
-    // 点值 → 子弹层改混淆域名（改的是顶层定义块，全部继承者一起变）
-    r1.querySelector('button.obf-chip').click();
-    const sheetTitle = (document.querySelector('#sheetContent h3') || {}).textContent;
-    okEq(sheetTitle, '修改混淆域名', '点值打开「修改混淆域名」子弹层');
-    const inp = document.querySelector('#sheetContent input[type=text]');
-    okEq(inp.value, 'v.qq.com', '输入框预填当前值（不带引号）');
-    inp.value = ' mq.qq.com ';
-    findBtn2('加入待保存').click();
+    okEq(r1.querySelector('input.obf-chip').value, 'v.qq.com', '输入框显示当前混淆域名');
+    // 直接在右侧输入框改（失焦/回车触发 change）→ 改的是顶层定义块，全部继承者一起变
+    const chip1 = r1.querySelector('input.obf-chip');
+    chip1.value = ' mq.qq.com ';
+    chip1.dispatchEvent(new window.Event('change'));
     ok(/\.servername = "mq\.qq\.com"/.test(core.state.raw), '定义块里的 .servername 已改写');
     ok(!/\.servername = "v\.qq\.com"/.test(core.state.raw), '旧值不再残留');
     ok(/\.sni = \.servername/.test(core.state.raw), '定义块其它表达式原样保留（保结构改写）');
@@ -727,12 +724,10 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
       '改定义块后继承订阅的徽章值同步更新');
     okEq([...rowTags('免流节点')].map(b => b.textContent).join(','), 'mq.qq.com,file',
       '另一个继承订阅同步反映新值（全局一处维护）');
-    // 取消子弹层不改文本
+    // 只改输入框内容、没有触发提交（失焦/回车）时不写入定义块
     edit('CNS订阅');
-    obfRowEl().querySelector('button.obf-chip').click();
-    document.querySelector('#sheetContent input[type=text]').value = 'zzz.com';
-    findBtn2('取消').click();
-    ok(!/zzz\.com/.test(core.state.raw), '子弹层点取消不写入定义块');
+    obfRowEl().querySelector('input.obf-chip').value = 'zzz.com';
+    ok(!/zzz\.com/.test(core.state.raw), '未提交（未失焦/回车）时不写入定义块');
     ok(/\.servername = "mq\.qq\.com"/.test(core.state.raw), '取消后定义块保持原值');
     // 纯继承订阅关闭继承：override 全靠锚点 → 连键行一起摘除，不留空字段
     edit('免流节点');
@@ -846,7 +841,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     row.querySelector('.ep-acts .mini-btn').click();   // ✎ 打开编辑
     const obfRow = [...document.querySelectorAll('#sheetContent .f-row')]
       .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
-    okEq(obfRow.querySelector('button.obf-chip').textContent, 'x.com', '开关旁的值徽章读链式定义块');
+    okEq(obfRow.querySelector('input.obf-chip').value, 'x.com', '开关旁的输入框读链式定义块');
     const code = [...document.querySelectorAll('#sheetContent .rule-item code')]
       .find(c => /\.servername/.test(c.textContent || ''));
     const cs = (code.getAttribute('style') || '').replace(/\s+/g, '');
@@ -858,12 +853,10 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     okEq((Y.load(raw)['混淆覆写']['override-expr'] || []).length, 1, '定义块写成一条链式表达式（单条目）');
 
     // 点值改混淆域名：链内原地替换命中的那一段，其余段与串接原样保留
-    obfRow.querySelector('button.obf-chip').click();
-    const inp = document.querySelector('#sheetContent input[type=text]');
-    okEq(inp.value, 'x.com', '改值弹层预填链式条目里生效的 .servername');
-    inp.value = 'mq.com';
-    [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
-      .find(b => /加入待保存/.test(b.textContent)).click();   // 子层按钮被挂到 sheetFooter
+    const chip9 = obfRow.querySelector('input.obf-chip');
+    okEq(chip9.value, 'x.com', '输入框预填链式条目里生效的 .servername');
+    chip9.value = 'mq.com';
+    chip9.dispatchEvent(new window.Event('change'));
     const defLine = (core.state.raw.match(/^混淆覆写:.*$/m) || [''])[0];
     ok(defLine.includes('.servername = "mq.com" | .sni = .servername'),
       `链内改值不拆条、不叠条（实际 ${defLine.slice(0, 120)}…）`);
@@ -980,11 +973,10 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const obfRow = [...document.querySelectorAll('#sheetContent .f-row')]
       .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
     okEq(obfRow.querySelector('.switch input').checked, true, '定义块空了但 <<: *host 还在 → 开关仍为开启');
-    okEq(obfRow.querySelector('button.obf-chip').textContent, '未设置', '空定义块显示「未设置」');
-    obfRow.querySelector('button.obf-chip').click();
-    const inp = document.querySelector('#sheetContent input[type=text]');
-    inp.value = 'v.qq.com';
-    [...document.querySelectorAll('#sheetFooter button, #sheetContent button')].find(b => /加入待保存/.test(b.textContent)).click();
+    okEq(obfRow.querySelector('input.obf-chip').value, '', '空定义块输入框为空（占位显示「未设置」）');
+    const chipE = obfRow.querySelector('input.obf-chip');
+    chipE.value = 'v.qq.com';
+    chipE.dispatchEvent(new window.Event('change'));
     ok(/^混淆覆写: &host \{ override-expr: \['\.servername = "v\.qq\.com"/.test(core.state.raw.split('\n')[0]),
       `重新填写把表达式补回定义块的 {} 里、内侧空格归一（实际 ${JSON.stringify((core.state.raw.split('\n')[0] || '').slice(0, 60))}…）`);
     okEq((Y.load(core.state.raw)['混淆覆写']['override-expr'] || []).length, 1, '补回后仍是一个条目');
@@ -1002,7 +994,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     sw3.checked = true; sw3.dispatchEvent(new window.Event('change'));
     ok(/\.servername = "v\.qq\.com"/.test(core.state.raw.split('\n')[0]),
       `重新开启开关即补齐被掏空的定义块（实际 ${JSON.stringify((core.state.raw.split('\n')[0] || '').slice(0, 90))}…）`);
-    okEq(r3.querySelector('button.obf-chip').textContent, 'v.qq.com', '补齐后值徽章显示生效混淆域名');
+    okEq(r3.querySelector('input.obf-chip').value, 'v.qq.com', '补齐后输入框显示生效混淆域名');
     ok(!/\{  \}/.test(core.state.raw), '不再残留空的 {  } 定义块');
   } catch (e) {
     ok(false, '继承表达式只读回归执行异常：' + (e && e.message ? e.message : String(e)));

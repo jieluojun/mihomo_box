@@ -899,10 +899,10 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(pf.includes('function patchObfuscationSni(anchor, sni) {')
     && pf.includes('patched = patchAnchorDefBlock(text, OBFUSCATION_KEY, next)')
     && pf.includes('if (!applyConfigDraft(patched)) return false;')
-    && pf.includes("const obfEditSni = () => {")
-    && pf.includes("openChildSheet('修改混淆域名', { fit: true },")
+    && pf.includes("function obfCommitSni() {")
+    && pf.includes("obfValEl.addEventListener('change', () => obfCommitSni());")
     && pf.includes('obfRefreshModel(before)'),
-    '混淆域名要一键改顶层定义块，且刷新表单里继承来的表达式');
+    '混淆域名在右侧输入框内直接改顶层定义块（失焦/回车提交），且刷新表单里继承来的表达式');
   // 7d. 字段被模型整体删除时不再发摘除操作（否则「找不到本地行」拒收整笔提交）
   ok(pf.includes('if (fv === undefined) continue;')
     && (pf.match(/if \(fv === undefined\) continue;/g) || []).length >= 2,
@@ -915,8 +915,8 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(pf.includes("const MODE_LAB = { def: '定义', merge: '继承 <<:', alias: '引用' };")
     && pf.includes("r.mode === 'def' ? ' &' + r.value : ' *' + r.value"),
     '二级锚点 chips 的锚点前缀只能出现一次');
-  ok(uiCss.includes('button.chip.obf-chip {'),
-    '混淆域名值徽章要有可点胶囊样式（区分于只读 chip）');
+  ok(uiCss.includes('input.obf-chip') && !uiCss.includes('button.chip.obf-chip'),
+    '混淆覆写右侧是直接可编辑的输入框（无弹层按钮样式）');
   // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
   ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
     && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),

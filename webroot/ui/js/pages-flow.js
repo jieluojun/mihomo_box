@@ -1550,7 +1550,9 @@ function renderSubsCore(el) {
     let obfBeforeText = '';
     const obfAnchorName = () => topKeyAnchor(state.raw, OBFUSCATION_KEY);
     const obfDefExprs = (a) => a ? providerExprs({ override: anchorDefValue(state.raw, a) || {} }) : [];
-    const obfValEl = h('button', { class: 'chip obf-chip', type: 'button', hidden: true, onclick: () => obfEditSni() });
+    // 值直接是输入框：失焦 / 回车即写回顶层定义块（不再弹层）
+    const obfValEl = h('input', { type: 'text', class: 'obf-chip', placeholder: '未设置', hidden: true, title: '混淆域名，改后失焦或回车生效（改定义块，所有继承者一起生效）' });
+    obfValEl.addEventListener('change', () => obfCommitSni());
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();
@@ -1560,15 +1562,14 @@ function renderSubsCore(el) {
       obfValEl.hidden = !on;
       // 显示生效值优先看本订阅自己的 override：YAML 合并时显式键覆盖锚点同名键，
       // 本地也写了 .servername 的话生效的是本地值；没有本地覆写才回落到定义块。
-      if (on) {
-        const sniTxt = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '未设置';
-        obfValEl.replaceChildren(h('span', { text: sniTxt }));
-        obfValEl.title = sniTxt;
+      // 正在输入时不回写，避免把用户刚敲的字覆盖掉
+      if (on && document.activeElement !== obfValEl) {
+        obfValEl.value = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '';
       }
       // 开关行不放说明小字（手机端把下方表达式列表挤得太远）；语义写在代码注释里，
       // 生效细节由值徽章 + 「二级锚点」chips 自证：开 = override 继承 <<: *&host。
       obfSw.title = on
-        ? `已继承顶层「${OBFUSCATION_KEY}: &${a}」，点右侧值可改混淆域名（改定义块，全部继承者一起生效）`
+        ? `已继承顶层「${OBFUSCATION_KEY}: &${a}」，可直接在右侧输入框改混淆域名（改定义块，全部继承者一起生效）`
         : `开启后本订阅 override 继承顶层「${OBFUSCATION_KEY}」锚点，表达式只维护一份`;
     };
     obfHooks.sync = obfSync;
@@ -1607,31 +1608,19 @@ function renderSubsCore(el) {
       if (Object.keys(rest).length) target.override = rest; else delete target.override;
       refreshProviderForm({});
     };
-    // 点值 → 子弹层快速改混淆域名（写回定义块，保结构 patch，不动其它键与锚点名）
-    const obfEditSni = () => {
+    // 右侧输入框失焦/回车 → 直接改混淆域名（写回定义块，保结构 patch，不动其它键与锚点名）
+    function obfCommitSni() {
       const a = obfAnchorName();
-      if (!a) { ntoast('请先开启混淆覆写'); return; }
+      if (!a) { ntoast('请先开启混淆覆写'); obfSync(); return; }
+      const v = (obfValEl.value || '').trim().replace(/^[\"']+|[\"']+$/g, '');
+      if (!v) { ntoast('请填写混淆域名'); obfSync(); return; }
+      if (v === obfServername(obfDefExprs(a))) return;   // 没变：无需提交
       const before = anchorDefValue(state.raw, a);
-      const cur = obfServername(obfDefExprs(a)) || obfServername(providerExprs(target));
-      const inp = h('input', { type: 'text', value: cur, placeholder: '混淆域名，如 v.qq.com', style: 'width:100%' });
-      const close3 = openChildSheet('修改混淆域名', { fit: true },
-        h('div', { class: 'note', text: `值取自配置顶部的「${OBFUSCATION_KEY}: &${a}」定义块；改这里 = 改定义块，所有继承 *${a} 的订阅同步生效。` }),
-        h('div', { class: 'f-row' },
-          h('div', { class: 'f-label' }, '.servername', h('div', { class: 'f-desc', text: '免流混淆域名，不用写引号；.sni 与各类 headers.Host 都跟着它走' })),
-          h('div', { class: 'f-ctl' }, inp)),
-        h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
-          h('button', { class: 'btn block', text: '取消', onclick: () => close3() }),
-          h('button', { class: 'btn block pri', text: '加入待保存', onclick: () => {
-            const v = (inp.value || '').trim().replace(/^["']+|["']+$/g, '');
-            if (!v) { ntoast('请填写混淆域名'); return; }
-            if (!patchObfuscationSni(a, v)) return;
-            close3();
-            obfRefreshModel(before);   // 继承来的表达式跟着刷新，本地覆写不动
-            renderSubs(el);
-            obfSync();
-          } })));
-      focusTextInput(inp, { reveal: true });
-    };
+      if (!patchObfuscationSni(a, v)) { obfSync(); return; }
+      obfRefreshModel(before);   // 继承来的表达式跟着刷新，本地覆写不动
+      renderSubs(el);
+      obfSync();
+    }
     // 定义块改完后刷新表单：只替换「原本与旧定义同值」的键（这些值来自继承），
     // 用户自己改过的本地覆写保持不动。
     const obfRefreshModel = (before) => {
@@ -1649,7 +1638,8 @@ function renderSubsCore(el) {
       if (touched) refreshProviderForm({});
     };
     obfHost.append(h('div', { class: 'f-row obf-row', style: 'margin-top:10px' },
-      h('div', { class: 'f-label' }, '混淆覆写'),
+      h('div', { class: 'f-label' }, '混淆覆写',
+        h('div', { class: 'f-desc', text: '免流混淆域名，不用写引号；.sni 与各类 headers.Host 都跟着它走' })),
       h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)));
     obfSync();
 
