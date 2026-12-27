@@ -800,8 +800,8 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   // 6b. 判读与快捷按钮共用同一份定义：标记 → 预设表达式文本，改预设不会让徽章判定漂移
   ok(pf.includes('const DINGTALK_DIRECT_MARKS = [')
     && pf.includes('const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS')
-    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]]')
-    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]]')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[0]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path)')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[1]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path)')
     && !/exprs: \['\.path = "@gw\.alicdn\.com"'\]/.test(pf),
     '钉钉直连预设表达式须由标记定义生成，与徽章判读同源');
   // 6b2. 判读范围收在两种预设写法：不做「先纯域名再 select 拼 @」这类等价推断（用户明确要求）

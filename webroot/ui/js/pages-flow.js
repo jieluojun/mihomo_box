@@ -1447,17 +1447,26 @@ function renderSubsCore(el) {
         drop: ['.del_host = true', 'del(.headers.Host)', 'del(.headers["X-T5-Auth"])'] },
       // 两种写法互斥：点击其一时移除另一种的表达式（drop）。表达式文本取自 DINGTALK_DIRECT_EXPRS，
       // 与订阅列表「钉钉直连」徽章的判读同一份定义
-      { label: '钉钉直连写法一', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]] },
-      { label: '钉钉直连写法二', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]] },
+      // 两种写法按「字段路径」互斥：点哪个，就替换掉两种写法所赋值的任一字段路径上的已有表达式
+      //（不论改过的值是什么、有没有 select 条件），再填入该写法；不会误删其它字段的表达式。
+      { label: '钉钉直连写法一', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[0]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path) },
+      { label: '钉钉直连写法二', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[1]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path) },
     ];
     const presetBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0' });
     const renderPresets = () => {
       const isBaidu = (nameInput.value || '').trim() === '百度直连';
       presetBox.innerHTML = '';
       presetBox.append(h('div', { class: 'f-desc', style: 'width:100%', text: '常用表达式（点击填入，可继续编辑/删除）：' }));
-      EXPR_PRESETS.filter(p => p.scope === 'common' || (p.scope === 'baidu') === isBaidu).forEach(({ label, exprs, drop = [] }) => {
+      EXPR_PRESETS.filter(p => p.scope === 'common' || (p.scope === 'baidu') === isBaidu).forEach(({ label, exprs, drop = [], replacePaths = null }) => {
         presetBox.append(h('button', { class: 'btn sm', text: label, onclick: () => {
-          const a = exprItems().filter(e => !drop.includes(e));
+          // replacePaths：按字段路径替换（路径归一化后比对，忽略 select 条件与具体值）
+          const hitsPath = (e) => {
+            if (!replacePaths) return false;
+            const p = exprVizParse(e);
+            return !!p && (p.kind === 'set' || p.kind === 'del')
+              && replacePaths.some(rp => exprPathCanon(p.path) === exprPathCanon(rp));
+          };
+          const a = exprItems().filter(e => !drop.includes(e) && !hitsPath(e));
           const removed = exprItems().length - a.length;
           // 去重不只看整条字符串：同一字段路径 + 同一条件（或都无条件）下改了值再点预设，
           // 如已把前缀改成别的名字再点「前缀改名」，整串不同会又添一条同路径表达式
@@ -1475,7 +1484,7 @@ function renderSubsCore(el) {
           const msg = [];
           if (added) msg.push(`已填入 ${added} 条表达式`);
           if (skipped && added) msg.push('其余已在列表中');
-          if (removed) msg.push(`已移除另一种写法`);
+          if (removed) msg.push(replacePaths ? `已替换同字段路径的 ${removed} 条表达式` : `已移除另一种写法`);
           ntoast(msg.length ? msg.join('，') : '这些表达式已在列表中');
         } }));
       });

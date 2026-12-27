@@ -1013,6 +1013,51 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
   }
 }
 
+// ---------- 10. 钉钉直连两种写法按字段路径互斥（改过值的写法也能被替换） ----------
+{
+  const core = window.MB.core, flow = window.MB.flow;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  try {
+    box.id = 'p10-box';
+    document.body.append(box);
+    seedCfg(core, [
+      'mixed-port: 7890',
+      'proxy-providers:',
+      '  百度直连:',
+      '    type: http',
+      '    url: "https://example.com/a"',
+      '    override: { override-expr: [\'.path = "@测试"\', \'.name = .name + "x"\'] }',
+      'rules:',
+      '  - MATCH,DIRECT',
+      '',
+    ].join('\n'));
+    flow.renderSubs(box);
+    [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '百度直连')
+      .querySelector('.ep-acts .mini-btn').click();
+    const exprList = () => [...document.querySelectorAll('#sheetContent .rule-item code')].map(c => c.textContent.trim());
+    const presetBtn = (t) => [...document.querySelectorAll('#sheetContent button.btn.sm')].find(b => (b.textContent || '').trim() === t);
+    ok(exprList().includes('.path = "@测试"'), '前提：写法一的值已被改成 @测试');
+    presetBtn('钉钉直连写法二').click();
+    let l = exprList();
+    ok(!l.some(e => /^\.path\b/.test(e)), `点写法二：同字段路径 .path 的旧表达式（含改过的值）被替换掉（实际 ${JSON.stringify(l)}）`);
+    ok(l.includes('.headers["With-At"] = "gw.alicdn.com"'), '点写法二：写法二表达式已填入');
+    ok(l.includes('.name = .name + "x"'), '点写法二：其它字段的表达式原样保留');
+    presetBtn('钉钉直连写法一').click();
+    l = exprList();
+    ok(l.includes('.path = "@gw.alicdn.com"'), `点写法一：写法一表达式已填入（实际 ${JSON.stringify(l)}）`);
+    ok(!l.some(e => /With-At/.test(e)), '点写法一：写法二的表达式被替换掉');
+    ok(l.includes('.name = .name + "x"'), '点写法一：其它字段的表达式仍保留');
+  } catch (e) {
+    ok(false, '钉钉直连互斥回归执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    Object.assign(core.state, prev);
+    core.closeSheet();
+    box.remove();
+  }
+}
+
 // ---------- 汇总 ----------
 console.error = realError;
 clearTimeout(watchdog);
