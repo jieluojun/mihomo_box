@@ -1490,9 +1490,11 @@ function renderSubsCore(el) {
           });
           commitExpr(a); renderExpr();
           const msg = [];
-          if (added) msg.push(`已填入 ${added} 条表达式`);
+          // 切换写法（替换了同字段路径的旧表达式）：提示里带上被替换掉的原内容
+          if (added && removed) msg.push(`已替换为新写法，原内容：${removedItems.join('；')}`);
+          else if (added) msg.push(`已填入 ${added} 条表达式`);
           if (skipped && added) msg.push('其余已在列表中');
-          if (removed) msg.push(`已移除另一种写法`);
+          if (removed && !added) msg.push(`已移除：${removedItems.join('；')}`);
           ntoast(msg.length ? msg.join('，') : '这些表达式已在列表中');
         } }));
       });

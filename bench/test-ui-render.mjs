@@ -1035,6 +1035,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(exprList().includes('.path = "@测试"'), '前提：写法一的值已被改成 @测试');
     presetBtn('钉钉直连写法二').click();
     let l = exprList();
+    ok(/原内容：\.path = \"@测试\"/.test(document.getElementById('toast')?.textContent || ''), `切到写法二：提示显示被替换的原内容（实际 ${document.getElementById('toast')?.textContent}）`);
     ok(!l.some(e => /^\.path\b/.test(e)), `点写法二：同字段路径 .path 的旧表达式（含改过的值）被替换掉（实际 ${JSON.stringify(l)}）`);
     ok(l.includes('.headers["With-At"] = "gw.alicdn.com"'), '点写法二：写法二表达式已填入');
     ok(l.includes('.name = .name + "x"'), '点写法二：其它字段的表达式原样保留');
