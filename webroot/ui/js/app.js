@@ -365,6 +365,22 @@ tabbarEl.addEventListener('pointermove', (e) => {
   const next = barIndexAt(x);
   if (next !== g.pressedIdx) { g.pressedIdx = next; setPressedTab(next); }
 });
+// 诊断快照：底栏/主题按钮失灵时记下可能卡住的状态（只在异常时调用，不影响行为）
+function uiStateSnap(extra = {}) {
+  const sheet = document.getElementById('sheetMask');
+  const bar = tabbarEl && tabbarEl.getBoundingClientRect();
+  const top = bar ? document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2) : null;
+  const desc = (el) => !el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + String(el.className.baseVal ?? el.className).split(' ')[0]);
+  return Object.assign({
+    current, navPending, lastNavAgoMs: Date.now() - lastNavTs,
+    pembed: !!pembedState, panelFg: panelForeground,
+    htmlCls: document.documentElement.className,
+    sheetMaskVisible: !!(sheet && !sheet.hidden),
+    activeTab: (tabEls.find(t => t.classList.contains('active')) || {}).dataset?.page || '',
+    barDown: !!barDown, barDragging: !!(barDown && barDown.dragging),
+    tabbarHit: desc(top), vis: document.visibilityState,
+  }, extra);
+}
 function barEnd(e, cancelled) {
   const g = barDown;
   if (!g || e.pointerId !== g.id) return;
@@ -372,12 +388,19 @@ function barEnd(e, cancelled) {
   tabbarEl.classList.remove('pressing', 'dock-press');
   if (tabInd) tabInd.classList.remove('dragging');
   setPressedTab(-1);
-  if (cancelled) { barAnimateTo(indIdx); return; }
+  if (cancelled) { barAnimateTo(indIdx); uiLog('warn', '底栏手势被系统取消', JSON.stringify(uiStateSnap())); return; }
   const x = e.clientX - tabbarEl.getBoundingClientRect().left;
   const sel = barIndexAt(x);
   barAnimateTo(sel);
   const t = tabEls[sel];
-  if (t && !t.classList.contains('active')) navTo(t.dataset.page);
+  if (t && !t.classList.contains('active')) {
+    navTo(t.dataset.page);
+    // 点了却没切过去：一帧后检查，记下当时的状态
+    const want = t.dataset.page;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (current !== want) uiLog('warn', '底栏点击未切页', JSON.stringify(uiStateSnap({ want })));
+    }));
+  }
 }
 tabbarEl.addEventListener('pointerup', (e) => barEnd(e, false));
 tabbarEl.addEventListener('pointercancel', (e) => barEnd(e, true));
@@ -7412,6 +7435,7 @@ let themePop = null;
 let themePopListening = false;
 let themeLongFired = false;
 let themePressTimer = 0;
+let themePressAt = 0;
 
 function onThemePopDown(ev) {
   if (!themePop || themePop.hidden) return;
@@ -7539,6 +7563,7 @@ function closeThemePop() {
 // 长按判定：按下后 480ms 仍未抬起就视为长按；抬起、移出或取消则作废
 themeBtn.addEventListener('pointerdown', () => {
   themeLongFired = false;
+  themePressAt = Date.now();
   clearTimeout(themePressTimer);
   themePressTimer = setTimeout(() => {
     themeLongFired = true;
@@ -7548,5 +7573,12 @@ themeBtn.addEventListener('pointerdown', () => {
   }, 480);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(t =>
-  themeBtn.addEventListener(t, () => clearTimeout(themePressTimer)));
+  themeBtn.addEventListener(t, (ev) => {
+    // 按住已超过长按时长却没触发（被取消/移出）：记录，便于定位
+    if (themePressAt && !themeLongFired && Date.now() - themePressAt >= 480 && ev.type !== 'pointerleave') {
+      uiLog('warn', '主题按钮长按未触发', JSON.stringify(uiStateSnap({ evt: ev.type, pressMs: Date.now() - themePressAt, popOpen: !!(themePop && !themePop.hidden) })));
+    }
+    themePressAt = 0;
+    clearTimeout(themePressTimer);
+  }));
 themeBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
