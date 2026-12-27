@@ -3248,8 +3248,12 @@ async function runProxyConnectivityTest() {
   void checkAll();
 }
 
+// 节点纯净度：出口 IP 仍由 api.ip.sb 取得；纯净度数据来自 ip.net.coffee（/ip/<IP> 评分页的同源接口），
+// 按出口 IP 逐个查询，结果与发起请求的一方无关。该站没有为第三方网页开放 CORS，
+// 统一经本机 CGI fetch-url 发起固定只读请求（与其他查询走同一条通道）。
+const PURITY_SITE = 'https://ip.net.coffee';
 async function runProxyPurityCheck() {
-  const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
+  const body = h('div', { class: 'note', text: '正在查询出口 IP 与纯净度…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   try {
@@ -3257,35 +3261,44 @@ async function runProxyPurityCheck() {
     if (!response.ok) throw new Error(`出口 IP 查询 HTTP ${response.status}`);
     const info = await response.json();
     if (!info?.ip) throw new Error('未取得出口 IP');
+    const ip = String(info.ip);
 
-    // IPPure 没有为第三方网页开放浏览器 CORS；通过本机 CGI 执行固定只读请求，
-    // 避免把查询交给公共 CORS 代理。接口只返回发起请求的出口 IP，必须比对后再合并。
-    let pure = null;
+    // 纯净度数据：查询的就是出口 IP 本身，返回里的 ip 必须与之一致才采用。失败时仍展示基础出口信息。
+    let data = null;
     try {
-      const result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
-      pure = parseJsonLoose(result?.stdout || '');
-      if (!pure?.ip) pure = null;
-    } catch (_) { /* IPPure 数据不可用时仍展示基础出口信息 */ }
-    const pureMatches = !!pure?.ip && String(pure.ip) === String(info.ip);
-    const fields = pureMatches ? pure : null;
-    const asn = fields?.asn ? `AS${fields.asn}${fields.asOrganization ? ` · ${fields.asOrganization}` : ''}`
+      const result = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/api/ip/lookup/${encodeURIComponent(ip)}`)}`, { timeout: 20000 });
+      const parsed = parseJsonLoose(result?.stdout || '');
+      if (parsed && String(parsed.ip) === ip) data = parsed;
+    } catch (_) { /* 纯净度不可用时仍展示基础出口信息 */ }
+
+    const asn = data?.asn ? `AS${data.asn}${data.asOrganization ? ` · ${data.asOrganization}` : ''}`
       : (info.asn ? (/^AS/i.test(String(info.asn)) ? info.asn : `AS${info.asn}`) : '暂无数据');
-    const location = [fields?.country || info.country, fields?.region || info.region, fields?.city || info.city].filter(Boolean).join(' ') || '未知';
-    const source = fields?.isBroadcast === true ? '广播 IP' : fields?.isBroadcast === false ? '原生 IP' : '暂无数据';
-    const ipType = fields?.isResidential === true ? '住宅 IP'
-      : fields?.isDataCenter === true ? '机房 IP'
-        : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
-    const riskScore = fields?.fraudScore;
-    const riskScoreText = riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore))
-      ? `${Number(riskScore)}%（${Number(riskScore) <= 25 ? '纯净' : '有风险'}）` : '暂无数据';
-    // 与 IPPure 首页信息顺序一致；缺失字段保留“暂无数据”，不根据 ASN/IP 类型推测分数。
+    const location = [data?.country || info.country, data?.region || info.region, data?.city || info.city]
+      .filter(Boolean).join(' ') || '未知';
+    // 广播 IP：注册国家与归属国家不一致（与站点「广播 IP（注册于 X）」判断一致）
+    const regCode = String(data?.registered_country_code || '').toLowerCase();
+    const geoCode = String(data?.countryCode || '').toLowerCase();
+    const origin = !data ? '暂无数据'
+      : (regCode && geoCode && regCode !== geoCode)
+        ? `广播 IP（注册于 ${data.registered_country || regCode.toUpperCase()}）` : '原生 IP';
+    const ipType = !data ? '暂无数据'
+      : data.isResidential === true ? '住宅 IP'
+        : data.is_datacenter === true ? '机房 IP' : '非住宅 IP';
+    const score = data ? Number(data.trust_score) : NaN;
+    const purity = Number.isFinite(score) ? `${score} / 100` : '暂无数据';
+    const risks = data ? [data.is_vpn && 'VPN', data.is_proxy && '代理', data.is_tor && 'Tor'].filter(Boolean) : [];
+    const riskText = !data ? '暂无数据' : risks.length ? risks.join(' · ') : '未检测到';
+    const abuseText = !data ? '暂无数据' : data.is_abuser ? '有滥用记录' : '未发现';
+    // 与站点评分页顺序一致：先身份，再属性，再纯净度与风险
     const reportRows = [
-      ['IP', info.ip],
+      ['IP', ip],
       ['ASN', asn],
       ['位置', location],
-      ['IP来源', source],
+      ['IP来源', origin],
       ['IP属性', ipType],
-      ['IPPure系数', riskScoreText],
+      ['纯净度', purity],
+      ['代理/VPN/Tor', riskText],
+      ['滥用记录', abuseText],
     ];
     const openExternal = (url, title) => {
       close();
@@ -3296,8 +3309,8 @@ async function runProxyPurityCheck() {
         h('div', { class: 'proxy-purity-row' },
           h('span', { class: 'proxy-purity-label', text: label }),
           h('span', { class: 'proxy-purity-value', text: value })))),
-      h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () =>
-        openExternal(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, 'IPPure 详细报告') }),
+      h('button', { class: 'btn sm', text: '打开 IP 详细报告', style: 'margin-top:10px', onclick: () =>
+        openExternal(`${PURITY_SITE}/ip/${encodeURIComponent(ip)}`, 'IP 详细报告') }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }
