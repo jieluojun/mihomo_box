@@ -1175,11 +1175,11 @@ button.xp:active, button.card:active { transform: scale(.985); }
   display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none;
 }
 /* 混淆覆写行：标题与控件始终同一行（手机端也不折行）；右侧直接是输入框，
-   最宽为整行一半，域名过长时输入框内横向滚动（input 原生滚动，不折行） */
+   最宽为整行六成，域名过长时输入框内横向滚动（input 原生滚动，不折行） */
 .f-row.obf-row { flex-direction: row !important; flex-wrap: nowrap; align-items: center; }
 .f-row.obf-row > .f-label { flex: 1 1 auto; min-width: 0; }
 .obf-desc { margin: -2px 0 10px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
-.f-row.obf-row > .f-ctl.obf-ctl { flex: 0 1 auto; width: auto !important; max-width: 50% !important; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+.f-row.obf-row > .f-ctl.obf-ctl { flex: 0 1 auto; width: auto !important; max-width: 60% !important; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
 .f-row.obf-row > .f-ctl.obf-ctl > .switch { flex: none; }
 .f-row.obf-row > .f-ctl.obf-ctl input.obf-chip { width: 180px !important; max-width: 100%; min-width: 0; flex: 0 1 auto; box-sizing: border-box; text-align: right; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border: none; border-radius: 999px; background: var(--fill); color: var(--text); }
 .f-row.obf-row > .f-ctl.obf-ctl input.obf-chip:focus { background: var(--fill-2); outline: none; }
