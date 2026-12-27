@@ -1466,8 +1466,16 @@ function renderSubsCore(el) {
             return !!p && (p.kind === 'set' || p.kind === 'del')
               && replacePaths.some(rp => exprPathCanon(p.path) === exprPathCanon(rp));
           };
-          const a = exprItems().filter(e => !drop.includes(e) && !hitsPath(e));
-          const removed = exprItems().length - a.length;
+          const before = exprItems();
+          const a = before.filter(e => !drop.includes(e) && !hitsPath(e));
+          const removedItems = before.filter(e => !a.includes(e));
+          const removed = removedItems.length;
+          // 预设表达式已原样在列表里、且这次只会移除/替换同一批内容（如连续点两次「写法二」）：
+          // 视为无变化，不改列表，直接提示已在列表中
+          if (exprs.every(e => before.includes(e)) && removedItems.every(e => exprs.includes(e))) {
+            ntoast('这些表达式已在列表中');
+            return;
+          }
           // 去重不只看整条字符串：同一字段路径 + 同一条件（或都无条件）下改了值再点预设，
           // 如已把前缀改成别的名字再点「前缀改名」，整串不同会又添一条同路径表达式
           //（顺序执行时前一条成死代码）。按 exprKey（条件 + 路径 + 操作）判重，值不同也不
@@ -1484,7 +1492,7 @@ function renderSubsCore(el) {
           const msg = [];
           if (added) msg.push(`已填入 ${added} 条表达式`);
           if (skipped && added) msg.push('其余已在列表中');
-          if (removed) msg.push(replacePaths ? `已替换同字段路径的 ${removed} 条表达式` : `已移除另一种写法`);
+          if (removed) msg.push(`已移除另一种写法`);
           ntoast(msg.length ? msg.join('，') : '这些表达式已在列表中');
         } }));
       });

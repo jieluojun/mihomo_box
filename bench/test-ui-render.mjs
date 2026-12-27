@@ -1049,6 +1049,9 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(l.includes('.path = "@gw.alicdn.com"'), `点写法一：写法一表达式已填入（实际 ${JSON.stringify(l)}）`);
     ok(!l.some(e => /With-At/.test(e)), '点写法一：写法二的表达式被替换掉');
     ok(l.includes('.name = .name + "x"'), '点写法一：其它字段的表达式仍保留');
+    presetBtn('钉钉直连写法一').click();
+    ok(JSON.stringify(exprList()) === JSON.stringify(l), '重复点同一写法：列表不变');
+    ok(/这些表达式已在列表中/.test(document.body.textContent || ''), '重复点同一写法：提示「这些表达式已在列表中」');
   } catch (e) {
     ok(false, '钉钉直连互斥回归执行异常：' + (e && e.message ? e.message : String(e)));
   } finally {
