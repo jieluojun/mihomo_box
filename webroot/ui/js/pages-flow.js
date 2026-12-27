@@ -1553,6 +1553,12 @@ function renderSubsCore(el) {
     // 值直接是输入框：失焦 / 回车即写回顶层定义块（不再弹层）
     const obfValEl = h('input', { type: 'text', class: 'obf-chip', placeholder: '未设置', hidden: true, title: '混淆域名，改后失焦或回车生效（改定义块，所有继承者一起生效）' });
     obfValEl.addEventListener('change', () => obfCommitSni());
+    // 输入框宽度随内容自适应：按字符数设 size（短文本收窄，长文本由 CSS max-width 限制后框内滚动）
+    const sizeObfInput = () => {
+      const n = String(obfValEl.value || obfValEl.placeholder || '').length;
+      obfValEl.size = Math.max(6, Math.min(n + 2, 40));
+    };
+    obfValEl.addEventListener('input', sizeObfInput);
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();
@@ -1565,6 +1571,7 @@ function renderSubsCore(el) {
       // 正在输入时不回写，避免把用户刚敲的字覆盖掉
       if (on && document.activeElement !== obfValEl) {
         obfValEl.value = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '';
+        sizeObfInput();
       }
       // 开关行不放说明小字（手机端把下方表达式列表挤得太远）；语义写在代码注释里，
       // 生效细节由值徽章 + 「二级锚点」chips 自证：开 = override 继承 <<: *&host。

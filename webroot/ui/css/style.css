@@ -1181,7 +1181,7 @@ button.xp:active, button.card:active { transform: scale(.985); }
 .obf-desc { margin: -2px 0 10px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
 .f-row.obf-row > .f-ctl.obf-ctl { flex: 0 1 auto; width: auto !important; max-width: 60% !important; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
 .f-row.obf-row > .f-ctl.obf-ctl > .switch { flex: none; }
-.f-row.obf-row > .f-ctl.obf-ctl input.obf-chip { width: 180px !important; max-width: 100%; min-width: 0; flex: 0 1 auto; box-sizing: border-box; text-align: right; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border: none; border-radius: 999px; background: var(--fill); color: var(--text); }
+.f-row.obf-row > .f-ctl.obf-ctl input.obf-chip { width: auto !important; field-sizing: content; max-width: 100%; min-width: 0; flex: 0 1 auto; box-sizing: border-box; text-align: right; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border: none; border-radius: 999px; background: var(--fill); color: var(--text); }
 .f-row.obf-row > .f-ctl.obf-ctl input.obf-chip:focus { background: var(--fill-2); outline: none; }
 /* 订阅列表「混淆覆写」徽章：域名很长时在标题行内截断（省略号），不撑破行宽；完整值见 title */
 .ep-title .badge.obf-badge { min-width: 0; max-width: 55%; flex: 0 1 auto; }
