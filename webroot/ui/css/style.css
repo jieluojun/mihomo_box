@@ -1174,6 +1174,20 @@ button.xp:active, button.card:active { transform: scale(.985); }
   background: var(--fill-2); color: var(--text-2);
   display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none;
 }
+/* 混淆覆写行：标题与控件始终同一行（手机端也不折行）；右侧直接是输入框，
+   最宽为整行六成，域名过长时输入框内横向滚动（input 原生滚动，不折行） */
+.f-row.obf-row { flex-direction: row !important; flex-wrap: nowrap; align-items: center; border-bottom: none; }
+.f-row.obf-row > .f-label { flex: 1 1 auto; min-width: 0; }
+/* 免流混淆覆写分组隐藏时（如百度直连），前一行（二级锚点）不再留下边框 */
+.f-row:has(+ .obf-host[hidden]) { border-bottom: none; }
+.obf-desc { margin: -2px 0 10px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.f-row.obf-row > .f-ctl.obf-ctl { flex: 0 1 auto; width: auto !important; max-width: 60% !important; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+.f-row.obf-row > .f-ctl.obf-ctl > .switch { flex: none; }
+.f-row.obf-row > .f-ctl.obf-ctl input.obf-chip { width: auto !important; field-sizing: content; max-width: 100%; min-width: 0; flex: 0 1 auto; box-sizing: border-box; text-align: right; font-size: 13.5px; font-weight: 600; padding: 6px 12px; border: none; border-radius: 999px; background: var(--fill); color: var(--text); }
+.f-row.obf-row > .f-ctl.obf-ctl input.obf-chip:focus { background: var(--fill-2); outline: none; }
+/* 订阅列表「混淆覆写」徽章：域名很长时在标题行内截断（省略号），不撑破行宽；完整值见 title */
+.ep-title .badge.obf-badge { min-width: 0; max-width: 55%; flex: 0 1 auto; }
+.ep-title .obf-badge-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addline { display: flex; gap: 8px; margin-top: 8px; }
 .addline input { flex: 1; }
 .addline select { flex: none; }
@@ -1297,6 +1311,9 @@ button.xp:active, button.card:active { transform: scale(.985); }
 /* Child sheets reuse the same fixed panel; only swap content and keep the parent box still.
    Replaying the whole-sheet entrance animation here causes a visible mid-transition hitch. */
 .sheet.sheet-child-view { animation: none !important; }
+/* 子层按内容自适应高度（core.js openChildSheet({fit:true}) → animateSheetHeight）：
+   只在高度动画期间挂这个类，平时不给 height 写过渡，否则键盘顶起、抓条跟手都会拖出二段动画。 */
+.sheet.sheet-resizing { transition: height .24s cubic-bezier(.32,.72,.35,1); }
 /* 抓条拖动进行时：#sheet / #selPop 的入场动画必须让位，否则动画中的 transform 会盖掉
    内联位移（CSS 动画优先级高于内联样式），表现为「按住了但不动」。
    .grab-intro-off 是它的持久版：手势收尾后仍留着，直到下一次打开才摘 —— 只摘 .grab-drag
@@ -1941,6 +1958,8 @@ pre.logbox { max-width: 100%; overflow-x: auto; }
 }
 .selctl:active { background: var(--fill-2); }
 .selctl .sv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logic-type-sel { height: auto; min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+.logic-type-sel .sv { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-all; line-height: 1.3; text-align: left; }
 .selctl .sel-chev { width: 14px; height: 14px; color: var(--text-3); flex: none; display: inline-flex; }
 .selctl .sel-chev svg { width: 100%; height: 100%; }
 .selctl[disabled] { opacity: .4; }

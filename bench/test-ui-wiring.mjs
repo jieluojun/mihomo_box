@@ -489,7 +489,10 @@ const strip = (src) => {
   ok(pf.includes('export function quickAddRuleSheet(') && pf.includes("set(state.cfg, 'rules', rules)") && !/quickAddRuleSheet[\s\S]{0,1200}saveConfig|quickAddRuleSheet[\s\S]{0,1200}cmdline\(/.test(pf), '快捷加规则须只暂存到 state.cfg.rules，不直接写盘');
   ok(pf.includes('该规则已在路由规则中') && pf.includes('rules.some(r => String(r).trim() === line)'), '快捷加规则须去重');
   ok(app.includes("oncontextmenu: e => {") && app.includes('quickAddRuleSheet({ host: m.host, ip: m.destinationIP })') && app.includes('e.preventDefault(); e.stopPropagation();'), '连接卡片地址长按须打开快捷加规则弹层');
-  ok(app.includes('quickAddRuleSheet } from') && app.includes('if (addRuleLongPressed) { addRuleLongPressed = false; return; }'), '长按后的点按须被吞掉，不触发复制');
+  ok(app.includes('quickAddRuleSheet, quickAddProcessRuleSheet } from') && app.includes('if (addRuleLongPressed) { addRuleLongPressed = false; return; }'), '长按后的点按须被吞掉，不触发复制');
+  // 活动页长按进程 → 复用路由规则弹窗暂存 PROCESS-NAME；无进程（strict）时不挂长按，保持原行为
+  ok(app.includes('quickAddProcessRuleSheet({ process: m.process, processPath: m.processPath })') && app.includes('if (m.process || m.processPath) {') , '长按进程须快捷加路由规则，且仅在显示进程时启用');
+  ok(pf.includes('export function quickAddProcessRuleSheet(') && pf.includes('function openAddRuleSheet(') && pf.includes("confirmText: '暂存'") && !pf.includes('function addRuleSheet('), '暂存弹窗须复用路由规则的可视化编辑器');
   // 手势滑动切页：只在底栏主页面间切换，且不抢输入/横向滚动/边缘返回/弹层
   ok(app.includes("document.addEventListener('touchend', (e) => {") && app.includes('navTo(ids[next]);') && app.includes('const next = ids.indexOf(current) + (dx < 0 ? 1 : -1);'), '手势滑动须在 touchend 按方向切到相邻主页面');
   ok(app.includes('if (t.clientX < SWIPE_EDGE || t.clientX > window.innerWidth - SWIPE_EDGE) return;') && app.includes('swipeInHorizontalScroller(target)') && app.includes('if (navPending || pembedState) return true;'), '滑动切页须避让系统边缘返回、横向滚动区、切页中与外部面板');
@@ -736,6 +739,195 @@ const strip = (src) => {
 // Desktop sidebar navigation should start at the upper-left, not center vertically.
 ok(css.includes('flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;'),
   '桌面端侧栏导航从左上方开始排列，不应在视口垂直居中');
+
+// ---------- 表达式编辑器 / 活动连接长按暂存（本轮 5 项修复） ----------
+{
+  const pf = sources.get('pages-flow.js');
+  const app = sources.get('app.js');
+  const coreSource = sources.get('core.js') || '';
+  const uiCss = css;
+  // 1. 表达式「加入待保存」重建父层表单后恢复滚动（与取消一致），不跳回顶部
+  ok(pf.includes('const keepTop = scroller ? scroller.scrollTop : 0;')
+    && pf.includes('if (keepTop) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollTop = keepTop; });'),
+    '表达式加入待保存后须恢复父层滚动位置');
+  // 2. 预设表达式按「条件 + 字段路径 + 操作」判重：改过值再点预设不重复添加同路径
+  ok(pf.includes('const exprKey = (line) => {') && pf.includes("p.kind === 'del' ? 'del' : (p.op || '=')")
+    && pf.includes('const seen = new Set(a.map(exprKey).filter(Boolean));')
+    && pf.includes("if (a.includes(e) || (k && seen.has(k))) { skipped++; return; }")
+    && pf.includes("'这些表达式已在列表中'"),
+    '预设表达式须按字段路径与条件判重，重复时提示已在列表中');
+  // 2b. 新建/编辑表达式保存时同样判重（编辑排除自身），重复留在编辑器不加入
+  ok(pf.includes('const others = exprItems().filter((e, i) => i !== idx);')
+    && pf.includes('if (others.includes(v3) || (dupKey && others.map(exprKey).includes(dupKey))) {')
+    && pf.includes("ntoast('该表达式已在列表中'); return;"),
+    '新建/编辑表达式保存时须按字段路径与条件判重，重复时提示已在列表中');
+  // 3. 活动连接打开即拉首屏，不等 WS 首包或 2 秒轮询 tick（dirty 时只能走执行桥，更不能等）
+  const connStart = app.indexOf('async function openDashboardConnections()');
+  const connEnd = app.indexOf('// 取一次网速读数', connStart);
+  const connFn = app.slice(connStart, connEnd);
+  ok(connFn.includes('timer = setInterval') && connFn.trimEnd().endsWith('void refresh();\n}'),
+    '活动连接打开时须立即刷新首屏');
+  // 4. 暂存路由规则弹窗叠在活动连接弹窗上层（子弹层），关闭回到列表而非整层替换
+  ok(pf.includes('const close2 = openChildSheet(title, { fit: true }, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,')
+    && !pf.includes('const close2 = openSheet(title,') && !pf.includes('openChildSheet(title, typeRow'),
+    '暂存路由规则弹窗须用子弹层叠在活动连接上层');
+  // 4b. 子弹层须能按内容自适应高度：活动连接被 CSS 钉成近全屏，短表单照搬父层高度会留空白
+  ok(coreSource.includes('export function openChildSheet(title, opts, ...children)')
+    && coreSource.includes("!opts.nodeType && !Array.isArray(opts)")
+    && coreSource.includes('const fit = !!(parent && opts && opts.fit);')
+    && coreSource.includes("if (fit) animateSheetHeight(sheet, parent.height, '');")
+    && coreSource.includes(`if (fit) animateSheetHeight(sheet, fromH, parent.heightStyle || ''`)
+    && coreSource.includes('function animateSheetHeight(sheet, fromH, toStyle)')
+    && coreSource.includes("if (seq !== sheetFitSeq) return;")
+    && coreSource.includes('sheet.addEventListener(\'transitionend\', finish);')
+    && coreSource.includes('const timer = setTimeout(finish, 520);'),
+    '子弹层须支持 fit 自适应高度并在关闭时长回父层高度，动画可被打断作废');
+  ok(coreSource.includes('cancelSheetResize(sheet);')
+    && coreSource.includes('function cancelSheetResize(sheet) { sheetFitSeq++; sheet.classList.remove(\'sheet-resizing\'); }'),
+    '新开/关闭弹层须作废在跑的高度动画，避免滞后回调写乱新层高度');
+  ok(uiCss.includes('.sheet.sheet-resizing { transition: height .24s cubic-bezier(.32,.72,.35,1); }'),
+    '高度过渡只在动画期间生效，平时不给 height 写过渡');
+  // 6. 代理集合列表：套用「钉钉直连」写法的订阅在类型徽章左侧标注同款胶囊徽章
+  ok(pf.includes("const ddBadge = ddValue ? badge(ddValue, 'b') : null;")
+    && pf.includes('dingtalkDirectWriteValue(cfg)')
+    && pf.includes("h('span', { class: 'ep-name', text: name }), obfBadge, ddBadge, badge(stype, 'b')"),
+    '订阅行须在类型徽章左侧插入钉钉直连徽章，内容为当前写法的值（去引号）');
+  // 6a2. 继承了「混淆覆写」锚点的订阅：同款胶囊徽章，内容为生效的 .servername 值
+  ok(pf.includes("const obfSni = inheritsObf ? (localSni || obfAnchorSni || '混淆') : localSni;")
+    && pf.includes("subInheritsAnchor('proxy-providers', name, 'override', obfAnchor)")
+    && pf.includes("h('span', { class: 'badge b obf-badge', title: obfSni }"),
+    '混淆覆写徽章须以 .servername 值作内容（继承与非继承订阅都显示），长值截断');
+  // 6b. 判读与快捷按钮共用同一份定义：标记 → 预设表达式文本，改预设不会让徽章判定漂移
+  ok(pf.includes('const DINGTALK_DIRECT_MARKS = [')
+    && pf.includes('const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[0]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path)')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[1]], replacePaths: DINGTALK_DIRECT_MARKS.map(m => m.path)')
+    && !/exprs: \['\.path = "@gw\.alicdn\.com"'\]/.test(pf),
+    '钉钉直连预设表达式须由标记定义生成，与徽章判读同源');
+  // 6b2. 判读范围收在两种预设写法：不做「先纯域名再 select 拼 @」这类等价推断（用户明确要求）
+  ok(!/DINGTALK_CONCAT_MARK/.test(pf)
+    && pf.includes('const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));'),
+    '钉钉直连判读只能命中 DINGTALK_DIRECT_MARKS，不得再加等价推断分支');
+  // 6c. override-expr 读取与表达式解析提到模块级，列表与编辑器共用一份宽容读取
+  ok(pf.includes('const exprItems = () => providerExprs(target);')
+    && pf.includes('function providerExprs(cfg) {')
+    && pf.indexOf('const exprVizParse = (line) => {') < pf.indexOf('export function renderSubs(el)'),
+    '订阅表达式读取/解析须为模块级共用（列表在编辑器之前即可用）');
+  // 7. 订阅编辑器的「混淆覆写」开关：走 anchorSection 字段级规则，定义块缺失才新建
+  ok(pf.includes("const OBFUSCATION_KEY = '混淆覆写';")
+    && pf.includes("const OBFUSCATION_ANCHOR = 'host';")
+    && pf.includes('function obfuscationExprs(sni) {')
+    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });")
+    && !pf.includes("{ label: '混淆覆写',") && !pf.includes("obfuscationExprs('填免流混淆')"),
+    '混淆覆写表达式只在 obfuscationExprs 一处定义（顶层定义块用它）；常用表达式里不再有该快捷按钮');
+  // 7a. 新建的顶部定义块写成「一条链式表达式」单条目；读值/改值都要穿得过链
+  ok(pf.includes("const obfuscationChain = sni => obfuscationExprs(sni).join(' | ');")
+    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });")
+    && pf.includes('function exprChainParts(line) {')
+    && pf.includes('if (isChainedExpr(s2)) return null;')
+    && pf.includes('exprChainParts(line).forEach(seg => {')
+    && pf.includes("return hit ? next.join(' | ') : line;")
+    && pf.includes("ch === '|' && s[i + 1] !== '|' && s[i - 1] !== '|' && s[i + 1] !== '='")
+    && pf.includes("if (ch === '(' || ch === '[' || ch === '{') depth++"),
+    '混淆覆写定义块须合并为单条目链式表达式，且链式不能被 exprVizParse 当成单条赋值');
+  // 7a2. 新建定义块强制单行：op.flow 跳过 160 字符上限，flow 体内侧补空格与手写配置同款
+  ok(coreSource.includes("if (!flow.includes('\\n') && (flow.length <= 160 || o.flow === true)) {")
+    && coreSource.includes('function flowBodySpaced(body) {')
+    && coreSource.includes("return inner ? '{ ' + inner + ' }' : '{}';")
+    && coreSource.includes("block = [m0[1] + ': &' + anchor + ' ' + flowBodySpaced(flow.slice(m0[0].length))];")
+    && coreSource.includes("return [pad + m0[1] + ': &' + name + ' ' + flowBodySpaced(flow.slice(m0[0].length))];"),
+    'newtop 定义块要支持 op.flow 强制单行，并把 {k: v} 补成 { k: v } 与手写风格一致');
+  // 7b. 表达式列表单行截断打点（合并成一条链后表达式很长，折行会把列表撑爆）
+  const exprCodeLine = (pf.match(/const code = h\('code', \{[^}]*\}\);/) || [''])[0].replace(/\s+/g, '');
+  ok(/white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(exprCodeLine)
+    && !/pre-wrap|break-all/.test(exprCodeLine)
+    && pf.includes('code.title = ex + hint;')
+    && pf.includes('const hint = isInh ? '),
+    'override-expr 行须单行显示 + 省略号（该行折行样式已去掉），title 保留完整表达式并附继承来源提示');
+  ok(pf.includes("anch.setFieldRule('override', 'merge', a)")
+    && pf.includes("anch.setFieldRule('override', 'merge', '')")
+    && pf.includes('const setFieldRule = (fk, mode, value) => {')
+    && pf.includes('const getFieldRule = (fk) => {')
+    && pf.includes('return {\n    nodes,\n    setFieldRule,\n    getFieldRule,')
+    && pf.includes('onFieldRules() { if (obfHooks.sync) obfHooks.sync(); if (obfHooks.rows) obfHooks.rows(); }'),
+    '混淆覆写开关须复用二级锚点的字段级规则（同一份 rules，chips 与开关联动）');
+  ok(coreSource.includes('const emptyTrivia = !entries.length && flow')
+    && coreSource.includes("? ' ' : text.slice(s + 1, close)"),
+    '往被掏空的 {  } 里补内容时内侧空格归一（不留 `{  override-expr:` 双空格）');
+  ok(pf.includes("{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value, flow: true }")
+    && pf.includes('const anchor = freeAnchorName(OBFUSCATION_ANCHOR);')
+    && pf.includes('if (exist) {') && pf.includes('return exist;'),
+    '已有带锚点定义块要直接复用，没有才新建并挂锚点（锚点名被占用时顺延）');
+  // 定义块被历史版本掏空成 `混淆覆写: &host {  }` 时：重新开启开关即把表达式补回 {  } 里
+  ok(pf.includes("const d = anchorDefValue(text, exist);")
+    && pf.includes("!Object.keys(d).length")
+    && pf.includes("patchObfuscationSni(exist, sni || OBFUSCATION_DEFAULT_SNI);"),
+    '空定义块（{  }）在重新开启混淆覆写时补齐表达式，且只在明确是空映射时动手');
+  // 【掏空锚点回归】js-yaml 把 <<: *a 与锚点定义指向同一对象：模型原地增删会串改定义块
+  ok(coreSource.includes('function unshareTree(v) {')
+    && coreSource.includes('return { obj: unshareTree(obj) };')
+    && coreSource.includes('orig = unshareTree(o)'),
+    '解析配置文本/保留排版 dump 都要先断开别名引用共享（unshareTree）');
+  // 【掏空锚点回归】删除继承内容不得折算成「清空锚点定义」
+  ok(coreSource.includes('const noEmpty = (nv) => {') && coreSource.includes('return noEmpty(out);')
+    && coreSource.includes('return noEmpty(cloneDeepSafe(uNew));'),
+    'viaHostVal 折算锚点新值时带掏空保护（算出空映射就放弃回写）');
+  ok(coreSource.includes('const detachMergeHere = (r, op) => {')
+    && coreSource.includes('if (detachMergeHere(r, op)) return true;')
+    && coreSource.includes('rewriteFlowLine(lines[un.line], { dropMerge: true }, jsyaml)')
+    && coreSource.includes('const gutAnchorCheck = (host, newVal) => {')
+    && coreSource.includes('if (gutAnchorCheck(host, hostVal)) return true;'),
+    '删除继承来的键时只摘使用者的 << 段，锚点定义块不动（兜底：掏空则本次删除不落文本）');
+  ok(coreSource.includes('function preserveAnchorDefs(origText, draftText')
+    && coreSource.includes('const kept = preserveAnchorDefs(state.raw, text);'),
+    '草稿提交前还有一道锚点定义保护：被掏空就整块贴回并提示');
+  // 继承来的表达式行只读（不给出 ✎/×，否则一键就把共享定义掏空）
+  ok(pf.includes('const inheritedExprs = () => {')
+    && pf.includes("row.append(badge('继承', 'p'));")
+    && pf.includes('ovRuleOf = () => anch.getFieldRule(\'override\');')
+    && pf.includes('obfHooks.rows = () => renderExpr();')
+    && pf.includes('if (obfHooks.rows) obfHooks.rows();'),
+    '继承来的表达式行标「继承」并只读，规则变化时随行区一起重绘');
+  // 7b. 关闭只摘本订阅继承：删掉与定义块同值的继承键、保留本地覆写；取消且无人引用则回退新建块
+  ok(pf.includes('const obfPruneInherited = () => {')
+    && pf.includes('if (Object.keys(rest).length) target.override = rest; else delete target.override;')
+    && pf.includes("close.onClose = () => {")
+    && pf.includes('(scanYamlAnchors(state.raw).refs.get(a) || 0) > 0')
+    && pf.includes("applyConfigDraft(obfBeforeText, { quiet: true })"),
+    '关闭继承要保留本地覆写，取消后无人引用时整体回退新建的定义块');
+  // 7c. 点值改混淆：保结构改写顶层定义块（patchAnchorDefBlock + 草稿提交），不改订阅行
+  ok(pf.includes('function patchObfuscationSni(anchor, sni) {')
+    && pf.includes('patched = patchAnchorDefBlock(text, OBFUSCATION_KEY, next)')
+    && pf.includes('if (!applyConfigDraft(patched)) return false;')
+    && pf.includes("function obfCommitSni() {")
+    && uiCss.includes('.f-row:has(+ .obf-host[hidden]) { border-bottom: none; }')
+    && pf.includes("obfValEl.addEventListener('change', () => obfCommitSni());")
+    && pf.includes("document.addEventListener('kb:h', onObfKeyboardChange);")
+    && pf.includes("window.addEventListener('resize', onObfKeyboardChange);")
+    && pf.includes('obfRefreshModel(before)'),
+    '混淆域名在右侧输入框内直接改顶层定义块（失焦/回车提交），且刷新表单里继承来的表达式');
+  // 7d. 字段被模型整体删除时不再发摘除操作（否则「找不到本地行」拒收整笔提交）
+  ok(pf.includes('if (fv === undefined) continue;')
+    && (pf.match(/if \(fv === undefined\) continue;/g) || []).length >= 2,
+    'merge/alias 摘除操作在字段已删时跳过，避免整笔提交被拒');
+  ok(coreSource.includes('lines.splice(fl, 1);')
+    && coreSource.includes('if (snapshot === undefined) {')
+    && coreSource.includes('} else if (!f.merge) {'),
+    '解除继承/引用后空字段连键行一起删掉，不留 override: {} 空键');
+  // 7e. chips 标签不再叠成「继承 <<: **host」
+  ok(pf.includes("const MODE_LAB = { def: '定义', merge: '继承 <<:', alias: '引用' };")
+    && pf.includes("r.mode === 'def' ? ' &' + r.value : ' *' + r.value"),
+    '二级锚点 chips 的锚点前缀只能出现一次');
+  ok(uiCss.includes('input.obf-chip') && !uiCss.includes('button.chip.obf-chip'),
+    '混淆覆写右侧是直接可编辑的输入框（无弹层按钮样式）');
+  // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
+  ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
+    && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),
+    '表达式弹窗分段控件程序化切换须跳过滑块元素并同步滑块');
+  ok(app.includes("[...seg.querySelectorAll(':scope > button')].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));")
+    && app.includes('segSync(seg);'),
+    '锚点定义块可视化/文本切换回退选中态须跳过滑块元素并同步滑块');
+}
 
 // ---------- 汇总 ----------
 if (fails.length) {

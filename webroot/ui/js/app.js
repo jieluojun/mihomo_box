@@ -9,7 +9,7 @@ import { showUpdateAllProviders } from './subscription-actions.js';
 import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave, marqueeText, observeMarqueeText } from './core.js';
 import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnEscape } from './core.js';
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
-import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules, quickAddRuleSheet } from './pages-flow.js';
+import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules, quickAddRuleSheet, quickAddProcessRuleSheet } from './pages-flow.js';
 import { renderCore } from './pages-core.js';
 import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, renderConnectionProxyGroupCards, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
 import { qrSvg } from './qr.js';
@@ -365,6 +365,22 @@ tabbarEl.addEventListener('pointermove', (e) => {
   const next = barIndexAt(x);
   if (next !== g.pressedIdx) { g.pressedIdx = next; setPressedTab(next); }
 });
+// 诊断快照：底栏/主题按钮失灵时记下可能卡住的状态（只在异常时调用，不影响行为）
+function uiStateSnap(extra = {}) {
+  const sheet = document.getElementById('sheetMask');
+  const bar = tabbarEl && tabbarEl.getBoundingClientRect();
+  const top = bar ? document.elementFromPoint(bar.left + bar.width / 2, bar.top + bar.height / 2) : null;
+  const desc = (el) => !el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + String(el.className.baseVal ?? el.className).split(' ')[0]);
+  return Object.assign({
+    current, navPending, lastNavAgoMs: Date.now() - lastNavTs,
+    pembed: !!pembedState, panelFg: panelForeground,
+    htmlCls: document.documentElement.className,
+    sheetMaskVisible: !!(sheet && !sheet.hidden),
+    activeTab: (tabEls.find(t => t.classList.contains('active')) || {}).dataset?.page || '',
+    barDown: !!barDown, barDragging: !!(barDown && barDown.dragging),
+    tabbarHit: desc(top), vis: document.visibilityState,
+  }, extra);
+}
 function barEnd(e, cancelled) {
   const g = barDown;
   if (!g || e.pointerId !== g.id) return;
@@ -372,12 +388,19 @@ function barEnd(e, cancelled) {
   tabbarEl.classList.remove('pressing', 'dock-press');
   if (tabInd) tabInd.classList.remove('dragging');
   setPressedTab(-1);
-  if (cancelled) { barAnimateTo(indIdx); return; }
+  if (cancelled) { barAnimateTo(indIdx); uiLog('warn', '底栏手势被系统取消', JSON.stringify(uiStateSnap())); return; }
   const x = e.clientX - tabbarEl.getBoundingClientRect().left;
   const sel = barIndexAt(x);
   barAnimateTo(sel);
   const t = tabEls[sel];
-  if (t && !t.classList.contains('active')) navTo(t.dataset.page);
+  if (t && !t.classList.contains('active')) {
+    navTo(t.dataset.page);
+    // 点了却没切过去：一帧后检查，记下当时的状态
+    const want = t.dataset.page;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (current !== want) uiLog('warn', '底栏点击未切页', JSON.stringify(uiStateSnap({ want })));
+    }));
+  }
 }
 tabbarEl.addEventListener('pointerup', (e) => barEnd(e, false));
 tabbarEl.addEventListener('pointercancel', (e) => barEnd(e, true));
@@ -1550,6 +1573,21 @@ async function openDashboardConnections() {
       let addRuleLongPressed = false;
       // 长按结束后很快清掉标记：若长按未产生随后的 click，也不会把下一次点按吞掉
       const clearAddRuleLongPress = () => { if (addRuleLongPressed) setTimeout(() => { addRuleLongPressed = false; }, 300); };
+      // 进程行：有进程（find-process-mode 非 strict 时才会有）才支持长按加入路由规则；没有则保持原行为
+      const procLine = h('div', { class: 'zconn-card-meta', text: proc });
+      if (m.process || m.processPath) {
+        let procLongPressed = false;
+        const clearProcLongPress = () => { if (procLongPressed) setTimeout(() => { procLongPressed = false; }, 300); };
+        procLine.title = '长按加入路由规则';
+        procLine.onpointerup = clearProcLongPress;
+        procLine.onpointercancel = clearProcLongPress;
+        procLine.onclick = e => { if (procLongPressed) { procLongPressed = false; e.stopPropagation(); } };
+        procLine.oncontextmenu = e => {
+          e.preventDefault(); e.stopPropagation();
+          procLongPressed = true;
+          quickAddProcessRuleSheet({ process: m.process, processPath: m.processPath });
+        };
+      }
       const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
         h('div', { class: 'zconn-card-head' }, h('strong', { class: 'zconn-copyable', text: destination, title: '点按复制，长按加入路由规则', onclick: e => {
             e.stopPropagation();
@@ -1564,7 +1602,7 @@ async function openDashboardConnections() {
         h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
         routeLine,
         h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
-        h('div', { class: 'zconn-card-meta', text: proc }));
+        procLine);
       row.title = `${from} · ${m.type || '连接'}`;
       row.onclick = () => {
         let detailMode = 'overview';
@@ -1784,6 +1822,10 @@ async function openDashboardConnections() {
       void refresh(); // fallback only while the /connections stream is unavailable/stale
     }
   }, 2000);
+  // 首屏立即拉一次：此前只等 WS 首包 / 2 秒后的轮询。暂存路由规则后配置处于未保存
+  //（dirty）状态，控制器直连被安全门挡住、WS 建不起来，只能走执行桥慢查——等 2 秒
+  // 轮询才出首屏会显得比之前慢很多；立即拉一次至少首屏不等这个 tick。
+  void refresh();
 }
 
 
@@ -2652,6 +2694,7 @@ function startStatusLoop() {
 // 回到前台时刷新一次状态（无守护进程，不做自动拉起）
 // 面板在前台时跳过：从后台切回来不该顺手在面板背后跑一次桥 + 整页重绘
 document.addEventListener('visibilitychange', () => {
+  uiLog('info', '前后台切换', JSON.stringify(uiStateSnap({ to: document.visibilityState })));
   if (document.hidden) return;
   if (!panelForeground) { refreshStatus(false, true); refreshDashboardConnectionMode(); }
 });
@@ -2958,6 +3001,7 @@ function externalPanelUrl(st) {
 function teardownExternalPanel() {
   if (!pembedState) return null;
   const s = pembedState; pembedState = null;
+  uiLog('info', '外部面板收起', JSON.stringify({ pushedHist: s.pushedHist, refreshing: s.refreshing, panelSeen: s.panelSeen }));
   clearTimeout(s.timer);
   clearTimeout(s.refreshTimer);
   clearTimeout(s.hideT);   // 进场动画后「背景页停绘制」的补挂：层都拆了就别再挂
@@ -3164,6 +3208,7 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
   if (prev && prev.pushedHist) self.pushedHist = true;
   else if (HIST_OK) { try { history.pushState({ mb: current, mbPanel: 1 }, ''); self.pushedHist = true; } catch (e) { } }
   pembedState = self;
+  uiLog('info', '外部面板打开', JSON.stringify(uiStateSnap({ reopenOver: !!prev, layerMode: prev ? 'replace' : 'new' })));
   // 面板进前台：WebUI 侧全部让路（周期工作当场停、背景页绘制等进场动画结束再停）
   suspendPanelWork();
   markPanelOpenClass(self);
@@ -5543,7 +5588,9 @@ function renderTools(el) {
           mode = v; vWrap.hidden = v !== 'visual'; tBox.hidden = v !== 'text';
         } catch (e) {
           ntoast(e.message, 4200);
-          [...seg.children].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
+          // segCtl 首个子元素是滑块 <i>：只对按钮切换选中态并同步滑块，否则选中态错位一位
+          [...seg.querySelectorAll(':scope > button')].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
+          segSync(seg);
         }
       }) : null;
       if (seg) seg.classList.add('anchor-mode-seg');
@@ -7391,6 +7438,7 @@ let themePop = null;
 let themePopListening = false;
 let themeLongFired = false;
 let themePressTimer = 0;
+let themePressAt = 0;
 
 function onThemePopDown(ev) {
   if (!themePop || themePop.hidden) return;
@@ -7515,9 +7563,37 @@ function closeThemePop() {
   }
 }
 
+// 诊断（只记录，不改行为）：底栏 / 主题按钮被按下后，它自己的按下处理器是否真的收到了这次按下。
+// 收不到 = 事件被别的层拦走，或者根本没派发到页面；日志里带上此刻坐标的 elementFromPoint，就能看出是谁挡住的。
+let probeBarSeen = 0, probeThemeSeen = 0;
+tabbarEl.addEventListener('pointerdown', () => { probeBarSeen = Date.now(); }, { passive: true });
+themeBtn.addEventListener('pointerdown', () => { probeThemeSeen = Date.now(); }, { passive: true });
+document.addEventListener('pointerdown', (e) => {
+  const t0 = Date.now();
+  const r = (el) => el.getBoundingClientRect();
+  const b = r(tabbarEl), th = r(themeBtn);
+  const inBar = e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+  const inTheme = e.clientX >= th.left && e.clientX <= th.right && e.clientY >= th.top && e.clientY <= th.bottom;
+  if (!inBar && !inTheme) return;
+  const kind = inBar ? 'bar' : 'theme';
+  const x = Math.round(e.clientX), y = Math.round(e.clientY);
+  setTimeout(() => {
+    if ((kind === 'bar' ? probeBarSeen : probeThemeSeen) >= t0) return;
+    const hit = document.elementFromPoint(x, y);
+    const desc = (el) => !el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + String(el.className.baseVal ?? el.className).split(' ')[0]);
+    const mask = document.getElementById('sheetMask');
+    uiLog('warn', kind === 'bar' ? '底栏按下未到达按压处理' : '主题按钮按下未到达按压处理', JSON.stringify(uiStateSnap({
+      x, y, hit: desc(hit), pointerType: e.pointerType, isPrimary: e.isPrimary,
+      maskOpacity: mask ? (mask.style.opacity || '') : '-', maskHidden: mask ? mask.hidden : '-',
+      barPointerCaptured: !!(tabbarEl.hasPointerCapture && barDown && tabbarEl.hasPointerCapture(barDown.id)),
+      swipeBlocked: swipeBlocked(),
+    })));
+  }, 60);
+}, { capture: true, passive: true });
 // 长按判定：按下后 480ms 仍未抬起就视为长按；抬起、移出或取消则作废
 themeBtn.addEventListener('pointerdown', () => {
   themeLongFired = false;
+  themePressAt = Date.now();
   clearTimeout(themePressTimer);
   themePressTimer = setTimeout(() => {
     themeLongFired = true;
@@ -7527,5 +7603,12 @@ themeBtn.addEventListener('pointerdown', () => {
   }, 480);
 });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(t =>
-  themeBtn.addEventListener(t, () => clearTimeout(themePressTimer)));
+  themeBtn.addEventListener(t, (ev) => {
+    // 按住已超过长按时长却没触发（被取消/移出）：记录，便于定位
+    if (themePressAt && !themeLongFired && Date.now() - themePressAt >= 480 && ev.type !== 'pointerleave') {
+      uiLog('warn', '主题按钮长按未触发', JSON.stringify(uiStateSnap({ evt: ev.type, pressMs: Date.now() - themePressAt, popOpen: !!(themePop && !themePop.hidden) })));
+    }
+    themePressAt = 0;
+    clearTimeout(themePressTimer);
+  }));
 themeBtn.addEventListener('contextmenu', (ev) => ev.preventDefault());
