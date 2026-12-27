@@ -2008,53 +2008,126 @@ export function quickAddRuleSheet({ host = '', ip = '' } = {}) {
   const hostVal = String(host || '').trim();
   const ipVal = String(ip || '').trim();
   const byDomain = !!hostVal && !isIpLiteral(hostVal);
-  const initType = byDomain ? 'DOMAIN' : (ipVal.includes(':') ? 'IP-CIDR6' : 'IP-CIDR');
-  const initValue = byDomain ? hostVal : (ipVal || hostVal);
-  const typeSel = selectCtl(QUICK_RULE_TYPES.map(v => [v, v]), initType, { title: '规则类型' });
-  const valInput = h('input', { type: 'text', value: initValue, placeholder: '域名 / IP / 网段', style: 'width:100%' });
-  const pols = policyNames();
-  const policySel = selectCtl(pols.map(v => [v, v]), pols.includes('DIRECT') ? 'DIRECT' : (pols[0] || 'DIRECT'), { title: '目标策略' });
-  const nrCb = h('input', { type: 'checkbox' });
-  const nrRow = h('div', { class: 'f-row' },
-    h('div', { class: 'f-label' }, 'no-resolve', h('div', { class: 'f-desc', text: '仅 IP 类规则有效，跳过 DNS 解析' })),
-    h('div', { class: 'f-ctl' }, h('label', { class: 'switch' }, nrCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))));
-  const preview = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
-  const isIpType = () => typeSel.value === 'IP-CIDR' || typeSel.value === 'IP-CIDR6';
-  // IP 类规则若只填了单个地址，自动补 /32（IPv4）或 /128（IPv6）
-  const normalizedValue = () => {
-    const v = valInput.value.trim();
-    if (!isIpType() || !v || v.includes('/')) return v;
-    return isIpLiteral(v) ? v + (v.includes(':') ? '/128' : '/32') : v;
-  };
-  const buildLine = () => [typeSel.value, normalizedValue(), policySel.value, (isIpType() && nrCb.checked) ? 'no-resolve' : ''].filter(Boolean).join(',');
-  const updatePreview = () => {
-    nrRow.style.display = isIpType() ? '' : 'none';
-    preview.textContent = '预览：' + (valInput.value.trim() ? buildLine() : '<请填写匹配值>');
-  };
-  typeSel.addEventListener('change', updatePreview);
-  policySel.addEventListener('change', updatePreview);
-  nrCb.addEventListener('change', updatePreview);
-  valInput.addEventListener('input', updatePreview);
-  updatePreview();
-  const close = openChildSheet('添加路由规则（暂存）',
-    h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '规则类型'), h('div', { class: 'f-ctl' }, typeSel)),
-    h('div', { class: 'f-row', style: 'align-items:flex-start' }, h('div', { class: 'f-label' }, '匹配值'), h('div', { class: 'f-ctl', style: 'max-width:60%' }, valInput)),
-    h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '目标策略', h('div', { class: 'f-desc', text: 'DIRECT / REJECT / 代理组' })), h('div', { class: 'f-ctl' }, policySel)),
-    nrRow, preview);
-  setSheetFooter(
-    h('button', { type: 'button', class: 'btn block', text: '取消', onclick: () => close() }),
-    h('button', { type: 'button', class: 'btn block pri', text: '暂存', onclick: () => {
-      if (!valInput.value.trim()) { ntoast('请填写匹配值'); return; }
-      const line = buildLine();
+  const type = byDomain ? 'DOMAIN' : (ipVal.includes(':') ? 'IP-CIDR6' : 'IP-CIDR');
+  let value = byDomain ? hostVal : (ipVal || hostVal);
+  // IP 只填了单个地址时自动补 /32 或 /128
+  if ((type === 'IP-CIDR' || type === 'IP-CIDR6') && value && !value.includes('/') && isIpLiteral(value)) value += value.includes(':') ? '/128' : '/32';
+  stageRuleSheet({ type, value });
+}
+// 长按进程：有进程名用 PROCESS-NAME，否则用进程路径 PROCESS-PATH（调用方保证至少有一个）
+export function quickAddProcessRuleSheet({ process = '', processPath = '' } = {}) {
+  const name = String(process || '').trim();
+  const p = String(processPath || '').trim();
+  if (name) stageRuleSheet({ type: 'PROCESS-NAME', value: name });
+  else if (p) stageRuleSheet({ type: 'PROCESS-PATH', value: p });
+}
+// 活动页面的暂存：复用路由规则编辑弹窗，保存时插到 DST-PORT,53 下面（没有则最上方）
+function stageRuleSheet(prefill) {
+  openAddRuleSheet({
+    prefill, title: '添加路由规则（暂存）', confirmText: '暂存',
+    onSave: line => {
       const rules = Array.isArray(state.cfg.rules) ? [...state.cfg.rules] : [];
-      if (rules.some(r => String(r).trim() === line)) { uiToast('该规则已在路由规则中'); return; }
+      if (rules.some(r => String(r).trim() === line)) { uiToast('该规则已在路由规则中'); return false; }
       insertStagedRule(rules, line);
-      if (set(state.cfg, 'rules', rules) === false) return;
+      if (set(state.cfg, 'rules', rules) === false) return false;
       uiToast(`已暂存：${line}，请到配置页保存`, 3000);
-      close();
       const page = document.getElementById('page-f-rules');
       if (page && !page.hidden) renderRulesPage(page);
-    } }));
+    },
+  });
+}
+
+// 路由规则编辑弹窗（可视化）：路由规则页与活动页面的暂存共用
+function openAddRuleSheet({ prefill = null, title = '添加路由规则 — 可视化', confirmText = '添加', onSave = null } = {}) {
+  // 复用可视化编辑器，新建一条空规则（类型默认选中列表第一项，与选择器初始高亮一致）
+  const cur = { type: (prefill && prefill.type) || RULE_TYPES[0], value: (prefill && prefill.value) || '', policy: (policyNames()[0] || 'DIRECT'), noResolve: false };
+  const typeSel = selectCtl(RULE_TYPES.map(v => [v, v]), cur.type, { title: '规则类型' });
+  const valInput = makeRuleValueEl(ruleValueKind(cur.type, cur.value), cur.value, '匹配值，如 example.com / 1.1.1.0/24 / cn', cur.type);
+  const valCtlHolder = h('div', { style: 'width:100%' }, valInput);
+  const policySel = selectCtl(policyNames().map(v => [v, v]), cur.policy || 'DIRECT', { title: '目标策略' });
+  const pols = policyNames(); if (cur.policy && !pols.includes(cur.policy)) pols.unshift(cur.policy);
+  policySel.setOptions(pols.map(v => [v, v])); policySel.value = cur.policy || pols[0] || 'DIRECT';
+  const nrCb = h('input', { type: 'checkbox', checked: false });
+  const nrRow = h('div', { class: 'f-row', style: '' },
+    h('div', { class: 'f-label' }, 'no-resolve', h('div', { class: 'f-desc', text: '仅 IP 类规则有效，跳过 DNS 解析' })),
+    h('div', { class: 'f-ctl' }, h('label', { class: 'switch' }, nrCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))));
+  const valRow = h('div', { class: 'f-row', style: 'align-items:flex-start' },
+    h('div', { class: 'f-label' }, '匹配值', h('div', { class: 'f-desc', text: 'MATCH 类型无需填写；AND/OR/NOT 支持多参数组合' })),
+    h('div', { class: 'f-ctl', style: 'max-width:60%' }, valCtlHolder));
+  const typeRow = h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '规则类型'), h('div', { class: 'f-ctl' }, typeSel));
+  const policyRow = h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '目标策略', h('div', { class: 'f-desc', text: 'DIRECT / REJECT / 代理组' })), h('div', { class: 'f-ctl' }, policySel));
+  const hintFor2 = (tp) => ({'DOMAIN':'完整域名，如 www.google.com','DOMAIN-SUFFIX':'域名后缀，如 google.com','DOMAIN-KEYWORD':'域名关键词','DOMAIN-REGEX':'正则','DOMAIN-WILDCARD':'通配','GEOSITE':'geosite 类别','GEOIP':'国家码','IP-CIDR':'IPv4 段','IP-CIDR6':'IPv6 段','IP-SUFFIX':'IP 后缀','IP-ASN':'ASN','SRC-GEOIP':'源 GeoIP','SRC-IP-ASN':'源 ASN','SRC-IP-CIDR':'源 IP 段','SRC-IP-SUFFIX':'源 IP 后缀','DST-PORT':'目标端口','SRC-PORT':'源端口','IN-PORT':'入站端口','IN-TYPE':'入站类型','IN-USER':'入站用户','IN-NAME':'入站名称','REMATCH-NAME':'Rematch','PROCESS-NAME':'进程名','PROCESS-NAME-REGEX':'进程名正则','PROCESS-NAME-WILDCARD':'进程名通配','PROCESS-PATH':'进程路径','PROCESS-PATH-REGEX':'路径正则','PROCESS-PATH-WILDCARD':'路径通配','UID':'用户 ID','NETWORK':'TCP / UDP','DSCP':'DSCP','RULE-SET':'规则集名称','SUB-RULE':'子规则','AND':'逻辑与','OR':'逻辑或','NOT':'逻辑非','MATCH':'兜底规则'}[tp]||'匹配值');
+  const syncVis2 = () => {
+    const tp=typeSel.value; const isMatch=tp==='MATCH'; valRow.style.display=isMatch?'none':''; 
+    const curIn = valCtlHolder.firstChild;
+    if (curIn) curIn.placeholder=hintFor2(tp);
+    nrRow.style.display=isMatch?'none':''; if(isMatch && curIn) curIn.value='';
+    swapRuleValueEl(valCtlHolder, tp, hintFor2(tp), () => updatePreview2());
+  };
+  typeSel.addEventListener('change', syncVis2); syncVis2();
+  const preview2 = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
+  const updatePreview2 = () => { const tp=typeSel.value; const curIn = valCtlHolder.firstChild; const v=curIn ? curIn.value.trim() : ''; const p=policySel.value; let line=tp; if(tp!=='MATCH') line+=','+(v||'<值>'); line+=','+(p||'<策略>'); if(nrCb.checked && tp!=='MATCH') line+=',no-resolve'; preview2.textContent='预览：'+line; };
+  valCtlHolder.firstChild.addEventListener('input', updatePreview2); policySel.addEventListener('change', updatePreview2); nrCb.addEventListener('change', updatePreview2); typeSel.addEventListener('change', updatePreview2); updatePreview2();
+  const rawInput2 = h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px;display:none;margin-top:12px;background:var(--fill);border:none;border-radius:12px;padding:12px', spellcheck: false });
+  rawInput2.value = 'DOMAIN,example.com,DIRECT';
+  const buildLine2 = () => { const tp = typeSel.value; const el2 = valCtlHolder.firstChild; const v = el2 ? el2.value.trim() : ''; const p = policySel.value; let line = tp; if (tp !== 'MATCH') line += ',' + v; if (p) line += ',' + p; if (nrCb.checked && tp !== 'MATCH') line += ',no-resolve'; return line; };
+  let isRaw2=false;
+  const toggleBtn2 = h('button', { class: 'btn sm', style: 'margin-top:12px', text: '切换为文本编辑', onclick: () => { isRaw2=!isRaw2;
+    if (isRaw2) rawInput2.value = buildLine2(); else syncVisFromText(rawInput2.value, typeSel, valCtlHolder, policySel, nrCb, syncVis2, updatePreview2);
+    rawInput2.style.display=isRaw2?'':'none'; [typeRow,valRow,policyRow,nrRow,preview2].forEach(el=> el.style.display=isRaw2?'none':(el===valRow && typeSel.value==='MATCH'?'none':(el===nrRow && typeSel.value==='MATCH'?'none':''))); toggleBtn2.textContent=isRaw2?'切换为可视化编辑':'切换为文本编辑'; }});
+  const close2 = openSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
+    h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
+      h('button', { class: 'btn block', text: '取消', onclick: () => close2() }),
+      h('button', { class: 'btn block pri', text: confirmText, onclick: () => {
+        let line; if(isRaw2){ line=rawInput2.value.trim(); if(!line){ ntoast('规则不能为空'); return; } } else { const tp=typeSel.value; const curIn2 = valCtlHolder.firstChild; const v=curIn2 ? curIn2.value.trim() : ''; const p=policySel.value; if(tp!=='MATCH' && !v){ ntoast('请填写匹配值'); return; } if(!p){ ntoast('请选择目标策略'); return; } line=tp; if(tp!=='MATCH') line+=','+v; line+=','+p; if(nrCb.checked && tp!=='MATCH') line+=',no-resolve'; }
+        if (onSave && onSave(line) === false) return;   // 回调返回 false 表示保存失败，弹窗保持打开
+        close2();
+      } })));
+}
+
+function syncVisFromText(rawText, typeSel, valCtlHolder, policySel, nrCb, syncFn, updateFn) {
+  const txt = String(rawText || '').trim();
+  if (!txt) { syncFn(); if (updateFn) updateFn(); return; }
+  const c2 = parseRule(txt);
+  if (RULE_TYPES.includes(c2.type)) typeSel.value = c2.type;
+  const curIn = valCtlHolder.firstChild;
+  if (curIn && c2.type !== 'MATCH') curIn.value = c2.value || '';
+  if (c2.policy) {
+    const pl = policyNames();
+    if (!pl.includes(c2.policy)) pl.unshift(c2.policy);
+    policySel.setOptions(pl.map(v => [v, v]));
+    policySel.value = c2.policy;
+  }
+  nrCb.checked = !!c2.noResolve;
+  syncFn(); // 单行/多行输入框形态、placeholder、MATCH 隐藏逻辑随新类型刷新（值由 curIn 已写入并随替换携带）
+  if (updateFn) updateFn();
+}
+function parseRule(str) {
+  const raw = String(str).trim();
+  let s = raw;
+  let noResolve = false;
+  if (/,\s*no-resolve\s*$/i.test(s)) {
+    noResolve = true;
+    s = s.replace(/,\s*no-resolve\s*$/i, '');
+  }
+  const firstComma = s.indexOf(',');
+  if (firstComma === -1) {
+    const rt = s.trim().toUpperCase();
+    return { type: RULE_TYPES.includes(rt) ? rt : s.trim() || 'DOMAIN-SUFFIX', value: '', policy: '', noResolve };
+  }
+  const rawType = s.slice(0, firstComma).trim().toUpperCase();
+  const type = RULE_TYPES.includes(rawType) ? rawType : s.slice(0, firstComma).trim();
+  const rest = s.slice(firstComma + 1);
+  if (type === 'MATCH') {
+    return { type: 'MATCH', value: '', policy: rest.trim(), noResolve: false };
+  }
+  const lastComma = rest.lastIndexOf(',');
+  if (lastComma === -1) {
+    return { type: type || 'DOMAIN-SUFFIX', value: rest.trim(), policy: '', noResolve };
+  }
+  const value = rest.slice(0, lastComma).trim();
+  const policy = rest.slice(lastComma + 1).trim();
+  return { type: type || 'DOMAIN-SUFFIX', value, policy, noResolve };
 }
 
 export function renderRules(el) { renderRulesPage(el); }
@@ -2066,7 +2139,10 @@ function renderRulesPageCore(el) {
   // ------- 规则列表（统一为规则集合单卡样式） -------
   const rules = Array.isArray(state.cfg.rules) && state.cfg.rules ? state.cfg.rules : [];
   const c = card();
-  const addBtn = h('button', { class: 'btn sm pri', text: '＋ 添加规则', onclick: () => addRuleSheet() });
+  const addBtn = h('button', { class: 'btn sm pri', text: '＋ 添加规则', onclick: () => openAddRuleSheet({ onSave: line => {
+    const arr = Array.isArray(state.cfg.rules) ? [...state.cfg.rules] : [];
+    arr.push(line); setRules(arr); renderRulesPage(el);
+  } }) });
   c.append(h('div', { class: 'card-head' }, h('h3', { text: `${rules.length} 个路由规则` }), addBtn));
   if (!rules.length) { c.append(h('div', { class: 'empty', text: '暂无规则，点击右上角添加' })); }
   else {
@@ -2087,101 +2163,11 @@ function renderRulesPageCore(el) {
     });
   }
   el.append(c);
-  function addRuleSheet() {
-    // 复用可视化编辑器，新建一条空规则（类型默认选中列表第一项，与选择器初始高亮一致）
-    const cur = { type: RULE_TYPES[0], value: '', policy: (policyNames()[0] || 'DIRECT'), noResolve: false };
-    const typeSel = selectCtl(RULE_TYPES.map(v => [v, v]), cur.type, { title: '规则类型' });
-    const valInput = makeRuleValueEl(ruleValueKind(cur.type, ''), '', '匹配值，如 example.com / 1.1.1.0/24 / cn', cur.type);
-    const valCtlHolder = h('div', { style: 'width:100%' }, valInput);
-    const policySel = selectCtl(policyNames().map(v => [v, v]), cur.policy || 'DIRECT', { title: '目标策略' });
-    const pols = policyNames(); if (cur.policy && !pols.includes(cur.policy)) pols.unshift(cur.policy);
-    policySel.setOptions(pols.map(v => [v, v])); policySel.value = cur.policy || pols[0] || 'DIRECT';
-    const nrCb = h('input', { type: 'checkbox', checked: false });
-    const nrRow = h('div', { class: 'f-row', style: '' },
-      h('div', { class: 'f-label' }, 'no-resolve', h('div', { class: 'f-desc', text: '仅 IP 类规则有效，跳过 DNS 解析' })),
-      h('div', { class: 'f-ctl' }, h('label', { class: 'switch' }, nrCb, h('span', { class: 'tr' }), h('span', { class: 'th' }))));
-    const valRow = h('div', { class: 'f-row', style: 'align-items:flex-start' },
-      h('div', { class: 'f-label' }, '匹配值', h('div', { class: 'f-desc', text: 'MATCH 类型无需填写；AND/OR/NOT 支持多参数组合' })),
-      h('div', { class: 'f-ctl', style: 'max-width:60%' }, valCtlHolder));
-    const typeRow = h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '规则类型'), h('div', { class: 'f-ctl' }, typeSel));
-    const policyRow = h('div', { class: 'f-row' }, h('div', { class: 'f-label' }, '目标策略', h('div', { class: 'f-desc', text: 'DIRECT / REJECT / 代理组' })), h('div', { class: 'f-ctl' }, policySel));
-    const hintFor2 = (tp) => ({'DOMAIN':'完整域名，如 www.google.com','DOMAIN-SUFFIX':'域名后缀，如 google.com','DOMAIN-KEYWORD':'域名关键词','DOMAIN-REGEX':'正则','DOMAIN-WILDCARD':'通配','GEOSITE':'geosite 类别','GEOIP':'国家码','IP-CIDR':'IPv4 段','IP-CIDR6':'IPv6 段','IP-SUFFIX':'IP 后缀','IP-ASN':'ASN','SRC-GEOIP':'源 GeoIP','SRC-IP-ASN':'源 ASN','SRC-IP-CIDR':'源 IP 段','SRC-IP-SUFFIX':'源 IP 后缀','DST-PORT':'目标端口','SRC-PORT':'源端口','IN-PORT':'入站端口','IN-TYPE':'入站类型','IN-USER':'入站用户','IN-NAME':'入站名称','REMATCH-NAME':'Rematch','PROCESS-NAME':'进程名','PROCESS-NAME-REGEX':'进程名正则','PROCESS-NAME-WILDCARD':'进程名通配','PROCESS-PATH':'进程路径','PROCESS-PATH-REGEX':'路径正则','PROCESS-PATH-WILDCARD':'路径通配','UID':'用户 ID','NETWORK':'TCP / UDP','DSCP':'DSCP','RULE-SET':'规则集名称','SUB-RULE':'子规则','AND':'逻辑与','OR':'逻辑或','NOT':'逻辑非','MATCH':'兜底规则'}[tp]||'匹配值');
-    const syncVis2 = () => {
-      const tp=typeSel.value; const isMatch=tp==='MATCH'; valRow.style.display=isMatch?'none':''; 
-      const curIn = valCtlHolder.firstChild;
-      if (curIn) curIn.placeholder=hintFor2(tp);
-      nrRow.style.display=isMatch?'none':''; if(isMatch && curIn) curIn.value='';
-      swapRuleValueEl(valCtlHolder, tp, hintFor2(tp), () => updatePreview2());
-    };
-    typeSel.addEventListener('change', syncVis2); syncVis2();
-    const preview2 = h('div', { class: 'note', style: 'margin-top:12px;word-break:break-all' });
-    const updatePreview2 = () => { const tp=typeSel.value; const curIn = valCtlHolder.firstChild; const v=curIn ? curIn.value.trim() : ''; const p=policySel.value; let line=tp; if(tp!=='MATCH') line+=','+(v||'<值>'); line+=','+(p||'<策略>'); if(nrCb.checked && tp!=='MATCH') line+=',no-resolve'; preview2.textContent='预览：'+line; };
-    valCtlHolder.firstChild.addEventListener('input', updatePreview2); policySel.addEventListener('change', updatePreview2); nrCb.addEventListener('change', updatePreview2); typeSel.addEventListener('change', updatePreview2); updatePreview2();
-    const rawInput2 = h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px;display:none;margin-top:12px;background:var(--fill);border:none;border-radius:12px;padding:12px', spellcheck: false });
-    rawInput2.value = 'DOMAIN,example.com,DIRECT';
-    const buildLine2 = () => { const tp = typeSel.value; const el2 = valCtlHolder.firstChild; const v = el2 ? el2.value.trim() : ''; const p = policySel.value; let line = tp; if (tp !== 'MATCH') line += ',' + v; if (p) line += ',' + p; if (nrCb.checked && tp !== 'MATCH') line += ',no-resolve'; return line; };
-    let isRaw2=false;
-    const toggleBtn2 = h('button', { class: 'btn sm', style: 'margin-top:12px', text: '切换为文本编辑', onclick: () => { isRaw2=!isRaw2;
-      if (isRaw2) rawInput2.value = buildLine2(); else syncVisFromText(rawInput2.value, typeSel, valCtlHolder, policySel, nrCb, syncVis2, updatePreview2);
-      rawInput2.style.display=isRaw2?'':'none'; [typeRow,valRow,policyRow,nrRow,preview2].forEach(el=> el.style.display=isRaw2?'none':(el===valRow && typeSel.value==='MATCH'?'none':(el===nrRow && typeSel.value==='MATCH'?'none':''))); toggleBtn2.textContent=isRaw2?'切换为可视化编辑':'切换为文本编辑'; }});
-    const close2 = openSheet('添加规则 — 可视化', typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
-      h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
-        h('button', { class: 'btn block', text: '取消', onclick: () => close2() }),
-        h('button', { class: 'btn block pri', text: '添加', onclick: () => {
-          let line; if(isRaw2){ line=rawInput2.value.trim(); if(!line){ ntoast('规则不能为空'); return; } } else { const tp=typeSel.value; const curIn2 = valCtlHolder.firstChild; const v=curIn2 ? curIn2.value.trim() : ''; const p=policySel.value; if(tp!=='MATCH' && !v){ ntoast('请填写匹配值'); return; } if(!p){ ntoast('请选择目标策略'); return; } line=tp; if(tp!=='MATCH') line+=','+v; line+=','+p; if(nrCb.checked && tp!=='MATCH') line+=',no-resolve'; }
-          rules.push(line); setRules(rules); close2(); renderRulesPage(el);
-        } })));
-  }
-
   function setRules(arr) {
     if (!arr.length && state.cfg.rules) unset(state.cfg, 'rules');
     else set(state.cfg, 'rules', arr);
   }
   // 文本态 → 可视化回填：解析规则行，写回类型/匹配值/策略/no-resolve，并刷新行内控件形态
-  function syncVisFromText(rawText, typeSel, valCtlHolder, policySel, nrCb, syncFn, updateFn) {
-    const txt = String(rawText || '').trim();
-    if (!txt) { syncFn(); if (updateFn) updateFn(); return; }
-    const c2 = parseRule(txt);
-    if (RULE_TYPES.includes(c2.type)) typeSel.value = c2.type;
-    const curIn = valCtlHolder.firstChild;
-    if (curIn && c2.type !== 'MATCH') curIn.value = c2.value || '';
-    if (c2.policy) {
-      const pl = policyNames();
-      if (!pl.includes(c2.policy)) pl.unshift(c2.policy);
-      policySel.setOptions(pl.map(v => [v, v]));
-      policySel.value = c2.policy;
-    }
-    nrCb.checked = !!c2.noResolve;
-    syncFn(); // 单行/多行输入框形态、placeholder、MATCH 隐藏逻辑随新类型刷新（值由 curIn 已写入并随替换携带）
-    if (updateFn) updateFn();
-  }
-  function parseRule(str) {
-    const raw = String(str).trim();
-    let s = raw;
-    let noResolve = false;
-    if (/,\s*no-resolve\s*$/i.test(s)) {
-      noResolve = true;
-      s = s.replace(/,\s*no-resolve\s*$/i, '');
-    }
-    const firstComma = s.indexOf(',');
-    if (firstComma === -1) {
-      const rt = s.trim().toUpperCase();
-      return { type: RULE_TYPES.includes(rt) ? rt : s.trim() || 'DOMAIN-SUFFIX', value: '', policy: '', noResolve };
-    }
-    const rawType = s.slice(0, firstComma).trim().toUpperCase();
-    const type = RULE_TYPES.includes(rawType) ? rawType : s.slice(0, firstComma).trim();
-    const rest = s.slice(firstComma + 1);
-    if (type === 'MATCH') {
-      return { type: 'MATCH', value: '', policy: rest.trim(), noResolve: false };
-    }
-    const lastComma = rest.lastIndexOf(',');
-    if (lastComma === -1) {
-      return { type: type || 'DOMAIN-SUFFIX', value: rest.trim(), policy: '', noResolve };
-    }
-    const value = rest.slice(0, lastComma).trim();
-    const policy = rest.slice(lastComma + 1).trim();
-    return { type: type || 'DOMAIN-SUFFIX', value, policy, noResolve };
-  }
   function isIpRule(type) { return type.startsWith('IP-') || type.startsWith('SRC-IP-') || ['GEOIP','SRC-GEOIP','IP-ASN','SRC-IP-ASN','RULE-SET'].includes(type); }
   function editRuleSheet(i, r) {
     const cur = parseRule(r);

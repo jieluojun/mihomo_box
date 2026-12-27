@@ -9,7 +9,7 @@ import { showUpdateAllProviders } from './subscription-actions.js';
 import { h, state, DEMO, REMOTE, shell, cmdline, loadConfig, saveConfig, ntoast, selectCtl, segCtl, segSync, scanAnchorGraph, entryFieldAnchors, uiToast, confirmSheet, openSheet, openChildSheet, closeSheet, setSheetFooter, badge, note, groupTitle, card, chev, switchCtl, clearEl, readText, writeText, pickFileWithFeedback, copyText, hasSelectionIn, CONFIG_PATH, WORKDIR, MODDIR, RUNDIR, set, unset, get, subsSheet, shq, parseJsonLoose, lastJsonRepair, execBrief, uiLog, uiLogBuffer, uiLogDiskFailed, flushUiLogNow, clearUiLog, isInteracting, setBackgroundWorkPaused, bumpUiRev, uiRev, deepClone, anchorDefBlock, patchAnchorDefBlock, applyConfigDraft, commitConfigEdit, editConfigSource, flushConfigSource, parseConfigText, tidyMihomoConfig, onConfigDraftChange, onCoreConfigApplied, emitCoreConfigApplied, renderKeepScroll, setSaveBarSuppressed, b64ToUtf8, applyConfigText, captureServiceConfigToken, applyServiceConfigSnapshot, requestTransparentModeOnSave, marqueeText, observeMarqueeText } from './core.js';
 import { mountSaveBar, focusTextInput, installTextInputHandling, installCloseOnEscape } from './core.js';
 import { renderConfigHub, renderGeneral, renderDns, renderInbound, renderSniff, renderNtp, renderTunnels, renderExperimental, policyNames, setEbpfEnabled, setTunListenerEnabled, ebpfRoles } from './pages-config.js';
-import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules, quickAddRuleSheet } from './pages-flow.js';
+import { renderProxies, renderSubs, renderGroups, renderRules, renderRuleProviders, renderSubRules, quickAddRuleSheet, quickAddProcessRuleSheet } from './pages-flow.js';
 import { renderCore } from './pages-core.js';
 import { renderProxyPage, invalidateProxyData, refreshProxyDataSoft, renderConnectionProxyGroupCards, markCoreStarting, closeProxyMenu, closeProxyModal } from './page-proxies.js';
 import { qrSvg } from './qr.js';
@@ -1550,6 +1550,21 @@ async function openDashboardConnections() {
       let addRuleLongPressed = false;
       // 长按结束后很快清掉标记：若长按未产生随后的 click，也不会把下一次点按吞掉
       const clearAddRuleLongPress = () => { if (addRuleLongPressed) setTimeout(() => { addRuleLongPressed = false; }, 300); };
+      // 进程行：有进程（find-process-mode 非 strict 时才会有）才支持长按加入路由规则；没有则保持原行为
+      const procLine = h('div', { class: 'zconn-card-meta', text: proc });
+      if (m.process || m.processPath) {
+        let procLongPressed = false;
+        const clearProcLongPress = () => { if (procLongPressed) setTimeout(() => { procLongPressed = false; }, 300); };
+        procLine.title = '长按加入路由规则';
+        procLine.onpointerup = clearProcLongPress;
+        procLine.onpointercancel = clearProcLongPress;
+        procLine.onclick = e => { if (procLongPressed) { procLongPressed = false; e.stopPropagation(); } };
+        procLine.oncontextmenu = e => {
+          e.preventDefault(); e.stopPropagation();
+          procLongPressed = true;
+          quickAddProcessRuleSheet({ process: m.process, processPath: m.processPath });
+        };
+      }
       const row = h('article', { class: `zconn-card${conn._zClosed ? ' is-closed' : ''}`, hidden },
         h('div', { class: 'zconn-card-head' }, h('strong', { class: 'zconn-copyable', text: destination, title: '点按复制，长按加入路由规则', onclick: e => {
             e.stopPropagation();
@@ -1564,7 +1579,7 @@ async function openDashboardConnections() {
         h('div', { class: 'zconn-card-sub' }, h('span', { text: `${incoming} | ${String(m.network || 'tcp').toLowerCase()}` }), bytes),
         routeLine,
         h('div', { class: 'zconn-card-meta', text: `RuleSet: ${rule === '—' ? '—' : rule.replace(/^RuleSet: /, '')}` }),
-        h('div', { class: 'zconn-card-meta', text: proc }));
+        procLine);
       row.title = `${from} · ${m.type || '连接'}`;
       row.onclick = () => {
         let detailMode = 'overview';
