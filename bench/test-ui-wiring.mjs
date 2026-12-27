@@ -900,7 +900,6 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes('patched = patchAnchorDefBlock(text, OBFUSCATION_KEY, next)')
     && pf.includes('if (!applyConfigDraft(patched)) return false;')
     && pf.includes("function obfCommitSni() {")
-    && pf.includes("obfValEl.addEventListener('focus', () => { setTimeout(revealObfInput, 120)")
     && uiCss.includes('.f-row:has(+ .obf-host[hidden]) { border-bottom: none; }')
     && pf.includes("obfValEl.addEventListener('change', () => obfCommitSni());")
     && pf.includes('obfRefreshModel(before)'),

@@ -1559,9 +1559,6 @@ function renderSubsCore(el) {
       obfValEl.size = Math.max(6, Math.min(n + 2, 40));
     };
     obfValEl.addEventListener('input', sizeObfInput);
-    // 聚焦后输入法会顶起/遮住底部区域：键盘弹出动画前后各把输入框滚到可视区中央（全局点按聚焦不滚动）
-    const revealObfInput = () => { if (document.activeElement === obfValEl) obfValEl.scrollIntoView({ block: 'center' }); };
-    obfValEl.addEventListener('focus', () => { setTimeout(revealObfInput, 120); setTimeout(revealObfInput, 360); });
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();
