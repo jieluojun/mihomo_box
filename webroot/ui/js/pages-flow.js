@@ -1640,7 +1640,7 @@ function renderSubsCore(el) {
       });
       if (touched) refreshProviderForm({});
     };
-    obfHost.append(h('div', { class: 'f-row', style: 'margin-top:10px' },
+    obfHost.append(h('div', { class: 'f-row obf-row', style: 'margin-top:10px' },
       h('div', { class: 'f-label' }, '混淆覆写'),
       h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)));
     obfSync();
