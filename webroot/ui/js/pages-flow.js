@@ -1645,6 +1645,10 @@ function renderSubsCore(el) {
       if (touched) refreshProviderForm({});
     };
     // 标题与右侧控件同一行水平对齐；说明小字单独占一行放在标题下方（不挤进标题列）
+    // 百度直连订阅不显示「免流混淆覆写」（随订阅别名实时切换显隐，不改数据）
+    const syncObfVisibility = () => { obfHost.hidden = (nameInput.value || '').trim() === '百度直连'; };
+    nameInput.addEventListener('input', syncObfVisibility);
+    syncObfVisibility();
     obfHost.append(h('div', { class: 'f-row obf-row', style: 'margin-top:10px' },
       h('div', { class: 'f-label' }, '免流混淆覆写'),
       h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)),

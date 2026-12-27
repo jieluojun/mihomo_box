@@ -1046,6 +1046,17 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     presetBtn('钉钉直连写法一').click();
     ok(JSON.stringify(exprList()) === JSON.stringify(l), '重复点同一写法：列表不变');
     ok(/这些表达式已在列表中/.test(document.body.textContent || ''), '重复点同一写法：提示「这些表达式已在列表中」');
+    // 百度直连订阅不显示「免流混淆覆写」；改别名后即时显示
+    const obfRowOf = () => [...document.querySelectorAll('#sheetContent .f-row')]
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
+    const nameIn = document.querySelector('#sheetContent input[placeholder^="订阅别名"]');
+    okEq(nameIn && nameIn.value, '百度直连', '前提：别名为百度直连');
+    ok(!!obfRowOf() && obfRowOf().parentElement.hidden === true, '百度直连订阅不显示「免流混淆覆写」');
+    nameIn.value = '其它订阅';
+    nameIn.dispatchEvent(new window.Event('input'));
+    ok(obfRowOf().parentElement.hidden === false, '改别名为非百度直连后「免流混淆覆写」立即显示');
+    nameIn.value = '百度直连';
+    nameIn.dispatchEvent(new window.Event('input'));
   } catch (e) {
     ok(false, '钉钉直连互斥回归执行异常：' + (e && e.message ? e.message : String(e)));
   } finally {
