@@ -1945,7 +1945,6 @@ function makeRuleValueEl(kind, text, placeholder, tp) {
   if (kind === 'select') {
     const sel = selectCtl(NETWORK_VALUES, normNetwork(text), { title: '网络类型' });
     sel.dataset.kind = 'select';
-    sel.style.width = '100%';
     // 选择器只派发 change；转成 input 事件，让预览/提交的监听照常工作
     sel.addEventListener('change', () => sel.dispatchEvent(new Event('input', { bubbles: true })));
     return sel;
