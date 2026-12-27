@@ -1157,21 +1157,26 @@ function renderSubsCore(el) {
         '(select(.network == "xhttp") | .["xhttp-opts"].headers.Host) = .servername',
         '(select(.type == "cns") | .headers.Host) = .servername',
       ] },
-      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: ['.path = "@gw.alicdn.com"'] },
-      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: ['.headers["With-At"] = "gw.alicdn.com"'] },
+      // 两种写法互斥：点击其一时移除另一种的表达式（drop）
+      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: ['.path = "@gw.alicdn.com"'], drop: ['.headers["With-At"] = "gw.alicdn.com"'] },
+      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: ['.headers["With-At"] = "gw.alicdn.com"'], drop: ['.path = "@gw.alicdn.com"'] },
     ];
     const presetBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0' });
     const renderPresets = () => {
       const isBaidu = (nameInput.value || '').trim() === '百度直连';
       presetBox.innerHTML = '';
       presetBox.append(h('div', { class: 'f-desc', style: 'width:100%', text: '常用表达式（点击填入，可继续编辑/删除）：' }));
-      EXPR_PRESETS.filter(p => p.scope === 'common' || (p.scope === 'baidu') === isBaidu).forEach(({ label, exprs }) => {
+      EXPR_PRESETS.filter(p => p.scope === 'common' || (p.scope === 'baidu') === isBaidu).forEach(({ label, exprs, drop = [] }) => {
         presetBox.append(h('button', { class: 'btn sm', text: label, onclick: () => {
-          const a = exprItems().slice();
+          const a = exprItems().filter(e => !drop.includes(e));
+          const removed = exprItems().length - a.length;
           let added = 0;
           exprs.forEach(e => { if (!a.includes(e)) { a.push(e); added++; } });
           commitExpr(a); renderExpr();
-          ntoast(added ? `已填入 ${added} 条表达式` : '这些表达式已在列表中');
+          const msg = [];
+          if (added) msg.push(`已填入 ${added} 条表达式`);
+          if (removed) msg.push(`已移除另一种写法`);
+          ntoast(msg.length ? msg.join('，') : '这些表达式已在列表中');
         } }));
       });
     };
