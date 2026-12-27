@@ -3300,9 +3300,11 @@ async function runProxyPurityCheck() {
       ['代理/VPN/Tor', riskText],
       ['滥用记录', abuseText],
     ];
-    const openExternal = (url, title) => {
+    // ip.net.coffee 禁止被 iframe 嵌入（WebView 报 ERR_BLOCKED_BY_RESPONSE），
+    // 因此报告不走应用内面板，改为新窗口打开，与面板里的「新窗口打开」按钮一致。
+    const openExternal = (url) => {
       close();
-      window.dispatchEvent(new CustomEvent('mihomo-open-external-url', { detail: { url, title } }));
+      window.open(url, '_blank');
     };
     body.replaceChildren(
       h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
@@ -3310,7 +3312,7 @@ async function runProxyPurityCheck() {
           h('span', { class: 'proxy-purity-label', text: label }),
           h('span', { class: 'proxy-purity-value', text: value })))),
       h('button', { class: 'btn sm', text: '打开 IP 详细报告', style: 'margin-top:10px', onclick: () =>
-        openExternal(`${PURITY_SITE}/ip/${encodeURIComponent(ip)}`, 'IP 详细报告') }),
+        openExternal(`${PURITY_SITE}/ip/${encodeURIComponent(ip)}`) }),
     );
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }
