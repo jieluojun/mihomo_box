@@ -1899,6 +1899,7 @@ function makeLogicEditor(initial, logicType) {
         if (node.type === 'NETWORK') {
           node.value = normNetwork(node.value);
           const sel = selectCtl(NETWORK_VALUES, node.value, { title: '网络类型' });
+          sel.style.width = '100%';   // 撑满所在格子，与同行输入框对齐，删除按钮靠右
           sel.addEventListener('change', () => { node.value = sel.value; notify(); });
           head.append(h('div', { style: 'flex:2 1 140px;min-width:0' }, sel));
         } else {
@@ -1944,6 +1945,7 @@ function makeRuleValueEl(kind, text, placeholder, tp) {
   if (kind === 'select') {
     const sel = selectCtl(NETWORK_VALUES, normNetwork(text), { title: '网络类型' });
     sel.dataset.kind = 'select';
+    sel.style.width = '100%';
     // 选择器只派发 change；转成 input 事件，让预览/提交的监听照常工作
     sel.addEventListener('change', () => sel.dispatchEvent(new Event('input', { bubbles: true })));
     return sel;
