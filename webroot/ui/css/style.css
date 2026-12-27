@@ -1183,6 +1183,12 @@ button.chip.obf-chip {
   transition: transform .14s ease, background-color .14s ease;
 }
 button.chip.obf-chip::after { content: '✎'; font-size: 11px; opacity: .5; margin-left: 1px; }
+/* 混淆覆写右侧区：固定宽度不换行，域名过长时在值框内横向滚动（不撑宽、不折行） */
+.f-ctl.obf-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+.f-ctl.obf-ctl > .switch { flex: none; }
+button.chip.obf-chip { width: 170px; max-width: 100%; flex: none; box-sizing: border-box; min-width: 0; }
+button.chip.obf-chip > span { flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; overflow-x: auto; overflow-y: hidden; overflow-wrap: normal; word-break: normal; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+button.chip.obf-chip > span::-webkit-scrollbar { display: none; }
 /* 订阅列表「混淆覆写」徽章：域名很长时在标题行内截断（省略号），不撑破行宽；完整值见 title */
 .ep-title .badge.obf-badge { min-width: 0; max-width: 55%; flex: 0 1 auto; }
 .ep-title .obf-badge-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

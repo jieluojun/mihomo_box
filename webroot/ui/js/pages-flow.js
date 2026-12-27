@@ -1515,7 +1515,9 @@ function renderSubsCore(el) {
       // chips 增删改后同步「混淆覆写」开关态（开关与 chips 是同一份字段级规则的两个入口）
       onFieldRules() { if (obfHooks.sync) obfHooks.sync(); if (obfHooks.rows) obfHooks.rows(); },
     });
-    sec('YAML 锚点', ...anch.nodes);
+    // 「混淆覆写」开关行挂在本分区末尾（二级锚点下方），见下方 obfHost.append
+    const obfHost = h('div', {});
+    sec('YAML 锚点', ...anch.nodes, obfHost);
     // 回填字段级规则来源并再刷一次表达式列表：anch 建好后才认得出哪些行继承 *锚点（只读展示）
     ovRuleOf = () => anch.getFieldRule('override');
     obfHooks.rows = () => renderExpr();
@@ -1629,9 +1631,9 @@ function renderSubsCore(el) {
       });
       if (touched) refreshProviderForm({});
     };
-    exprBox.prepend(h('div', { class: 'f-row', style: 'margin-bottom:6px' },
+    obfHost.append(h('div', { class: 'f-row', style: 'margin-top:10px' },
       h('div', { class: 'f-label' }, '混淆覆写'),
-      h('div', { class: 'f-ctl', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end' }, obfValEl, obfSw)));
+      h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)));
     obfSync();
 
     function commitSubEditor(candidate = target) {
