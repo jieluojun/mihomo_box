@@ -1855,8 +1855,12 @@ function ruleValueKind(tp, text) {
     const t = String(text || '').trim();
     return (!t || parseChildren(t) !== null) ? 'logic' : 'textarea';
   }
+  if (tp === 'NETWORK') return 'select';
   return tp === 'SUB-RULE' ? 'textarea' : 'input';
 }
+// NETWORK 只支持 TCP / UDP
+const NETWORK_VALUES = [['TCP', 'TCP'], ['UDP', 'UDP']];
+const normNetwork = v => (['TCP', 'UDP'].includes(String(v || '').trim().toUpperCase()) ? String(v).trim().toUpperCase() : 'TCP');
 // AND/OR/NOT 的条件列表编辑器。外部读写 .value（文本），变化时派发 input 事件
 function makeLogicEditor(initial, logicType) {
   let type = LOGIC_TYPES.includes(logicType) ? logicType : 'AND';
@@ -1892,9 +1896,16 @@ function makeLogicEditor(initial, logicType) {
         item.append(h('div', { style: 'display:flex;flex-direction:column;gap:8px;padding-left:10px;border-left:3px solid #d0d7de' }, subList, subAdd));
         renderList(subList, node.children, node.type);
       } else {
-        const valIn = h('input', { type: 'text', value: node.value || '', placeholder: '匹配值，如 example.com / 443 / UDP', style: 'width:100%' });
-        valIn.addEventListener('input', () => { node.value = valIn.value; notify(); });
-        head.append(h('div', { style: 'flex:2 1 140px;min-width:0' }, valIn));
+        if (node.type === 'NETWORK') {
+          node.value = normNetwork(node.value);
+          const sel = selectCtl(NETWORK_VALUES, node.value, { title: '网络类型' });
+          sel.addEventListener('change', () => { node.value = sel.value; notify(); });
+          head.append(h('div', { style: 'flex:2 1 140px;min-width:0' }, sel));
+        } else {
+          const valIn = h('input', { type: 'text', value: node.value || '', placeholder: '匹配值，如 example.com / 443 / UDP', style: 'width:100%' });
+          valIn.addEventListener('input', () => { node.value = valIn.value; notify(); });
+          head.append(h('div', { style: 'flex:2 1 140px;min-width:0' }, valIn));
+        }
       }
       head.append(del);
       container.append(item);
@@ -1930,6 +1941,13 @@ function makeLogicEditor(initial, logicType) {
 }
 function makeRuleValueEl(kind, text, placeholder, tp) {
   if (kind === 'logic') return makeLogicEditor(text, tp);
+  if (kind === 'select') {
+    const sel = selectCtl(NETWORK_VALUES, normNetwork(text), { title: '网络类型' });
+    sel.dataset.kind = 'select';
+    // 选择器只派发 change；转成 input 事件，让预览/提交的监听照常工作
+    sel.addEventListener('change', () => sel.dispatchEvent(new Event('input', { bubbles: true })));
+    return sel;
+  }
   if (kind === 'textarea') {
     const ta = h('textarea', { style: 'width:100%;font-family:ui-monospace,monospace;font-size:12px', spellcheck: false, placeholder });
     ta.value = text;
@@ -1943,7 +1961,7 @@ function swapRuleValueEl(holder, tp, placeholder, onInput) {
   const curKind = cur ? (cur.dataset && cur.dataset.kind) || (cur.tagName === 'TEXTAREA' ? 'textarea' : 'input') : null;
   const srcText = cur ? cur.value : '';
   // 条件列表的内容只在组合类型之间带过去；其他类型的文本不带进条件列表
-  const text = LOGIC_TYPES.includes(tp) ? (curKind === 'logic' ? srcText : '') : (curKind === 'logic' ? '' : srcText);
+  const text = LOGIC_TYPES.includes(tp) ? (curKind === 'logic' ? srcText : '') : ((curKind === 'logic' || curKind === 'select') ? '' : srcText);
   const kind = ruleValueKind(tp, text);
   if (cur && kind === curKind) {
     if (kind === 'logic' && cur.setLogicType) cur.setLogicType(tp);
