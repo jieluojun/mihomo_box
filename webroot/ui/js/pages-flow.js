@@ -1611,12 +1611,14 @@ function renderSubsCore(el) {
           if (!had && obfCreatedHere === a) { applyConfigDraft(obfBeforeText, { quiet: true }); obfCreatedHere = ''; }
           obfSync(); return;
         }
-        // 开启继承后表达式只由锚点提供（开关提示「表达式只维护一份」）：删掉本订阅残留的
-        // override-expr 本地副本，否则它会遮住锚点表达式、与继承并存。其它本地键（如 additional-prefix）保留。
-        // override 即使变空也保留为 {}：删掉整个字段会让字段级合并被跳过，继承不生效。
-        if (target.override && typeof target.override === 'object' && !Array.isArray(target.override)) {
-          delete target.override['override-expr'];
-        }
+        // 开启继承后表达式只由锚点提供（开关提示「表达式只维护一份」）：本订阅残留的 override-expr
+        // 本地副本换成锚点当前的表达式（与刚继承时的展示一致，列表里即为只读的继承行）。
+        // 与锚点同值的键保存时会被收敛掉，文本里仍只剩 <<: *锚点。其它本地键（如 additional-prefix）保留。
+        if (!target.override || typeof target.override !== 'object' || Array.isArray(target.override)) target.override = {};
+        const inheritedExprs = obfDefExprs(a);
+        if (inheritedExprs.length) target.override['override-expr'] = inheritedExprs.slice();
+        else delete target.override['override-expr'];
+        refreshProviderForm({});
       } else {
         anch.setFieldRule('override', 'merge', '');
         obfPruneInherited();                  // 全靠继承的键随之删除，本地覆写保留

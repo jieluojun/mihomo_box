@@ -1171,6 +1171,9 @@ fs.rmSync(tmp, { recursive: true, force: true });
     const sw = document.querySelector('#sheetContent .obf-ctl input[type="checkbox"]');
     ok(!!sw && !sw.checked, '前提：CNS订阅未继承免流混淆覆写');
     if (sw) { sw.click(); await tick(150); }
+    const shown = [...document.querySelectorAll('#sheetContent .rule-item code')].map(c => c.textContent.trim());
+    ok(shown.some(t => /vip\.iqiyi\.com/.test(t)) && !shown.some(t => /测试/.test(t)),
+      `开启后表达式列表立即变为锚点的继承表达式（实际 ${JSON.stringify(shown)}）`);
     const bt = [...document.querySelectorAll('button')].filter(x => (x.textContent || '').trim() === '加入待保存');
     bt[bt.length - 1].click();
     await tick(400);
