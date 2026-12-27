@@ -7563,6 +7563,33 @@ function closeThemePop() {
   }
 }
 
+// 诊断（只记录，不改行为）：底栏 / 主题按钮被按下后，它自己的按下处理器是否真的收到了这次按下。
+// 收不到 = 事件被别的层拦走，或者根本没派发到页面；日志里带上此刻坐标的 elementFromPoint，就能看出是谁挡住的。
+let probeBarSeen = 0, probeThemeSeen = 0;
+tabbarEl.addEventListener('pointerdown', () => { probeBarSeen = Date.now(); }, { passive: true });
+themeBtn.addEventListener('pointerdown', () => { probeThemeSeen = Date.now(); }, { passive: true });
+document.addEventListener('pointerdown', (e) => {
+  const t0 = Date.now();
+  const r = (el) => el.getBoundingClientRect();
+  const b = r(tabbarEl), th = r(themeBtn);
+  const inBar = e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+  const inTheme = e.clientX >= th.left && e.clientX <= th.right && e.clientY >= th.top && e.clientY <= th.bottom;
+  if (!inBar && !inTheme) return;
+  const kind = inBar ? 'bar' : 'theme';
+  const x = Math.round(e.clientX), y = Math.round(e.clientY);
+  setTimeout(() => {
+    if ((kind === 'bar' ? probeBarSeen : probeThemeSeen) >= t0) return;
+    const hit = document.elementFromPoint(x, y);
+    const desc = (el) => !el ? 'null' : (el.id ? '#' + el.id : el.tagName + '.' + String(el.className.baseVal ?? el.className).split(' ')[0]);
+    const mask = document.getElementById('sheetMask');
+    uiLog('warn', kind === 'bar' ? '底栏按下未到达按压处理' : '主题按钮按下未到达按压处理', JSON.stringify(uiStateSnap({
+      x, y, hit: desc(hit), pointerType: e.pointerType, isPrimary: e.isPrimary,
+      maskOpacity: mask ? (mask.style.opacity || '') : '-', maskHidden: mask ? mask.hidden : '-',
+      barPointerCaptured: !!(tabbarEl.hasPointerCapture && barDown && tabbarEl.hasPointerCapture(barDown.id)),
+      swipeBlocked: swipeBlocked(),
+    })));
+  }, 60);
+}, { capture: true, passive: true });
 // 长按判定：按下后 480ms 仍未抬起就视为长按；抬起、移出或取消则作废
 themeBtn.addEventListener('pointerdown', () => {
   themeLongFired = false;
