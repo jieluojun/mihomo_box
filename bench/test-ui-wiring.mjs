@@ -815,9 +815,25 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(pf.includes("const OBFUSCATION_KEY = '混淆覆写';")
     && pf.includes("const OBFUSCATION_ANCHOR = 'host';")
     && pf.includes('function obfuscationExprs(sni) {')
-    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': obfuscationExprs(sni) });")
+    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });")
     && !pf.includes("{ label: '混淆覆写',") && !pf.includes("obfuscationExprs('填免流混淆')"),
     '混淆覆写表达式只在 obfuscationExprs 一处定义（顶层定义块用它）；常用表达式里不再有该快捷按钮');
+  // 7a. 新建的顶部定义块写成「一条链式表达式」单条目；读值/改值都要穿得过链
+  ok(pf.includes("const obfuscationChain = sni => obfuscationExprs(sni).join(' | ');")
+    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });")
+    && pf.includes('function exprChainParts(line) {')
+    && pf.includes('if (isChainedExpr(s2)) return null;')
+    && pf.includes('exprChainParts(line).forEach(seg => {')
+    && pf.includes("return hit ? next.join(' | ') : line;")
+    && pf.includes("ch === '|' && s[i + 1] !== '|' && s[i - 1] !== '|' && s[i + 1] !== '='")
+    && pf.includes("if (ch === '(' || ch === '[' || ch === '{') depth++"),
+    '混淆覆写定义块须合并为单条目链式表达式，且链式不能被 exprVizParse 当成单条赋值');
+  // 7b. 表达式列表单行截断打点（合并成一条链后表达式很长，折行会把列表撑爆）
+  const exprCodeLine = (pf.match(/const code = h\('code', \{[^}]*\}\);/) || [''])[0].replace(/\s+/g, '');
+  ok(/white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(exprCodeLine)
+    && !/pre-wrap|break-all/.test(exprCodeLine)
+    && pf.includes('code.title = ex;'),
+    'override-expr 行须单行显示 + 省略号（该行折行样式已去掉），并用 title 保留完整表达式');
   ok(pf.includes("anch.setFieldRule('override', 'merge', a)")
     && pf.includes("anch.setFieldRule('override', 'merge', '')")
     && pf.includes('const setFieldRule = (fk, mode, value) => {')

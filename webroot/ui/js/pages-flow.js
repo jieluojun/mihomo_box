@@ -744,10 +744,34 @@ const safeFileStem = (name, fallback) => (String(name || '').trim() || fallback)
 // ---- override-expr 表达式解析/生成（订阅编辑器的可视化弹层与列表标注共用）----
 // 只认两种形态：[（select(条件) | ]路径 操作符 值 / del(路径)，其余（链式 // 等高级语法）
 // 返回 null，由调用方降级纯文本编辑或退回整串比对。
+// 顶层链式分隔：括号/方括号/引号以外的 `|` 才算链（`(select(…) | .x) = y` 里的竖线在括号内，
+// `.a = (1 | 2)` 按文档必须加括号，所以裸竖线出现在顶层就是链式赋值）。
+function exprChainParts(line) {
+  const s = String(line == null ? '' : line);
+  const out = []; let depth = 0, q = '', cur = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) { cur += ch; if (ch === q && s[i - 1] !== '\\') q = ''; continue; }
+    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') depth--;
+    // 竖线是链分隔要同时满足：在顶层、不是 || 的一部分、也不是 |= 赋值运算符的开头
+    if (depth <= 0 && ch === '|' && s[i + 1] !== '|' && s[i - 1] !== '|' && s[i + 1] !== '=') {
+      out.push(cur); cur = ''; continue;
+    }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(x => x.trim()).filter(x => x !== '');
+}
+const isChainedExpr = line => exprChainParts(line).length > 1;
 const exprVizParse = (line) => {
   const s2 = String(line || '').trim();
   const dm = s2.match(/^del\(\s*(\.[\s\S]*?)\s*\)$/);
   if (dm) return { kind: 'del', path: dm[1].trim() };
+  // 链式（一条里串了多个赋值）不当作单条赋值：否则下面 ([\s\S]+) 会把「= 之后的全部」
+  // 当成值，判重键与 .servername 取值都会跟着错。链式由 exprChainParts 拆开逐段处理。
+  if (isChainedExpr(s2)) return null;
   const am = s2.match(/^(\(select\(([\s\S]*)\) \| )?([^\s=(]+)\s*(\|=|=)\s*([\s\S]+)$/);
   if (am && am[3]) {
     // 路径字符集允许 ')'：select 形态下会把包裹括号的右括号吃进来，剥掉它
@@ -831,7 +855,20 @@ function obfuscationExprs(sni) {
     '(select(.type == "cns") | .headers.Host) = .servername',
   ];
 }
-const obfuscationDef = sni => ({ 'override-expr': obfuscationExprs(sni) });
+// 新建定义块写「一条链式表达式」：7 段赋值用管道 | 串成 override-expr 的唯一条目，顶部不摊 7 行。
+// 依据 = 官方文档（wiki.metacubex.one/config/proxy-providers/#overrideoverride-expr）+
+// 内核实现与自带用例（MetaCubeX/mihomo adapter/provider/override_expr.go / _test.go）：
+//   · 文档：override-expr 是 yq v4 风格子集，支持管道 | 与 select；「每一项最终必须恰好产生一个
+//     mapping」；「赋值右侧使用管道或 and/or 时必须加括号」；不支持 if/then，「条件分支可改用
+//     select 后串联多个赋值」。
+//   · 用例（TestOverrideExprSelectAndPipelines，score=3 时）：
+//     `(select(.score > 5) | .tier) = "fast" | (select(.score <= 5) | .tier) = "slow"`
+//     断言得到 "slow" —— 前一段 select 不命中只是空操作，节点原样流向下一段，整条链恰好一个
+//     mapping。所以 select 必须待在赋值左侧的路径里（(select(…) | .x) = v，本文 7 段全是这个
+//     形态或无条件赋值）；写成 select 打头的链（select(…) | .x = v）条件不命中就没有输出。
+// 配置文件里已经存在的多条写法不做合并，只在「配置里没有该定义块」新建时用单条目形态。
+const obfuscationChain = sni => obfuscationExprs(sni).join(' | ');
+const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });
 // 顶层键自带的锚点名（`混淆覆写: &host {…}` → 'host'）；没有锚点/没有该键 → ''
 function topKeyAnchor(text, key) {
   const esc = String(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -849,31 +886,43 @@ function freeAnchorName(base) {
   for (let i = 2; i < 60; i++) if (!defs.has(base + i)) return base + i;
   return base + '-' + Date.now();
 }
+// 「无条件 .servername = 字面量」单段判定（链式条目拆开后的每一段都走这里）；不是返回 null
+function obfSniSegment(seg) {
+  const p = exprVizParse(seg);
+  if (!p || p.kind !== 'set' || (p.op || '=') !== '=' || normExpr(p.select || '') !== '') return null;
+  if (exprPathCanon(p.path) !== '.servername') return null;
+  const raw = String(p.value || '').trim();
+  return /^["'].*["']$/.test(raw) ? raw : null;
+}
 // 生效的混淆域名：yq 逐条顺序执行，取最后一条「无条件 .servername = 字面量」的赋值，
-// 显示时去掉两侧引号；没有这种赋值返回 ''（值引用其它字段/高级形态都不算）
+// 显示时去掉两侧引号；没有这种赋值返回 ''（值引用其它字段/高级形态都不算）。
+// 一个条目里串了多个赋值（链式）时按顶层 | 拆开逐段看，仍取最后命中的那段——
+// 新建的顶层定义块就是「一条链式表达式」，读值必须穿得过去，否则徽章会显示「未设置」。
 function obfServername(exprs) {
   let sni = '';
   providerExprs({ override: { 'override-expr': exprs } }).forEach(line => {
-    const p = exprVizParse(line);
-    if (!p || p.kind !== 'set' || (p.op || '=') !== '=' || normExpr(p.select || '') !== '') return;
-    if (exprPathCanon(p.path) !== '.servername') return;
-    const raw = String(p.value || '').trim();
-    if (!/^["'].*["']$/.test(raw)) return;
-    sni = raw.slice(1, -1);
+    exprChainParts(line).forEach(seg => {
+      const raw = obfSniSegment(seg);
+      if (raw) sni = raw.slice(1, -1);
+    });
   });
   return sni;
 }
 const obfHasServername = exprs => !!obfServername(exprs);
 // 改写所有「无条件 .servername = 字面量」为同一值：新配置经判重只有一条，存量可能留了多条
-//（前几条是死代码），一并改掉避免显示值与实际生效值不一致
+//（前几条是死代码），一并改掉避免显示值与实际生效值不一致。
+// 链式条目原地替换命中的那一段，其余段与串接符号原样保留，不会把一条链拆成多条。
 function obfWithServername(exprs, sni) {
+  const val = JSON.stringify(sni);
   return providerExprs({ override: { 'override-expr': exprs } }).map(line => {
-    const p = exprVizParse(line);
-    if (!p || p.kind !== 'set' || (p.op || '=') !== '=' || normExpr(p.select || '') !== '') return line;
-    if (exprPathCanon(p.path) !== '.servername') return line;
-    const raw = String(p.value || '').trim();
-    if (!/^["'].*["']$/.test(raw)) return line;
-    return exprVizBuild({ kind: 'set', select: p.select, path: p.path, op: '=', value: JSON.stringify(sni) });
+    const parts = exprChainParts(line);
+    let hit = false;
+    const next = parts.map(seg => {
+      if (!obfSniSegment(seg)) return seg;
+      hit = true;
+      return exprVizBuild({ kind: 'set', select: '', path: '.servername', op: '=', value: val });
+    });
+    return hit ? next.join(' | ') : line;
   });
 }
 // 订阅是否继承了某锚点：字段级 `override: { …, <<: *name }` / 块式 `<<: *name` / 整体 `override: *name`
@@ -896,7 +945,7 @@ function ensureObfuscationDef(sni) {
     const cur = state.cfg && state.cfg[OBFUSCATION_KEY];
     value = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? deepClone(cur) : obfuscationDef(sni);
     let exprs = providerExprs({ override: value });
-    if (!exprs.length) exprs = obfuscationExprs(sni);
+    if (!exprs.length) exprs = [obfuscationChain(sni)];   // 表达式由我们补写 → 用单条目链式形态
     else if (!obfHasServername(exprs)) exprs = [`.servername = ${JSON.stringify(sni)}`, ...exprs];
     value['override-expr'] = exprs;
   } else {
@@ -914,7 +963,7 @@ function patchObfuscationSni(anchor, sni) {
   const def = anchorDefValue(text, anchor);
   if (!def || typeof def !== 'object' || Array.isArray(def)) { uiToast('「混淆覆写」定义块形态异常，请到工具页改源码'); return false; }
   let exprs = providerExprs({ override: def });
-  if (!exprs.length) exprs = obfuscationExprs(sni);
+  if (!exprs.length) exprs = [obfuscationChain(sni)];   // 表达式由我们补写 → 用单条目链式形态
   else if (!obfHasServername(exprs)) exprs = [`.servername = ${JSON.stringify(sni)}`, ...exprs];
   else exprs = obfWithServername(exprs, sni);
   const next = { ...deepClone(def), 'override-expr': exprs };
@@ -1315,8 +1364,10 @@ function renderSubsCore(el) {
       const arr = exprItems();
       const miniBtn = (t, fn, disabled = false) => { const b = h('button', { class: 'mini-btn', text: t, onclick: fn }); if (disabled) b.style.opacity = .35; return b; };
       arr.forEach((ex, i) => {
-        const code = h('code', { text: ex, style: 'font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all;user-select:text;cursor:pointer' });
-        code.title = '点击可视化编辑';
+        // 过长的表达式单行显示、超出打点（顶层定义块合成一条链式表达式后特别长），
+        // 不再折行把列表撑高一倍；完整内容看 title，✎ 打开的文本模式原文可见可改。
+        const code = h('code', { text: ex, style: 'font-size:11.5px;line-height:1.5;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text;cursor:pointer' });
+        code.title = ex;
         code.onclick = () => exprSheet(i);
         exprWrap.append(h('div', { class: 'rule-item' },
           h('div', { style: 'flex:1;min-width:0' }, code),
@@ -1431,7 +1482,9 @@ function renderSubsCore(el) {
       const on = !!a && r.value === a;
       if (obfSw.firstChild) obfSw.firstChild.checked = on;
       obfValEl.hidden = !on;
-      if (on) obfValEl.textContent = obfServername(obfDefExprs(a)) || obfServername(providerExprs(target)) || '未设置';
+      // 显示生效值优先看本订阅自己的 override：YAML 合并时显式键覆盖锚点同名键，
+      // 本地也写了 .servername 的话生效的是本地值；没有本地覆写才回落到定义块。
+      if (on) obfValEl.textContent = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '未设置';
       // 开关行不放说明小字（手机端把下方表达式列表挤得太远）；语义写在代码注释里，
       // 生效细节由值徽章 + 「二级锚点」chips 自证：开 = override 继承 <<: *&host。
       obfSw.title = on

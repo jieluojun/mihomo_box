@@ -545,6 +545,15 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(lineNo(core.state.raw, /^mixed-port:/) > lineNo(core.state.raw, /^混淆覆写:/) || lineNo(core.state.raw, /^混淆覆写:/) === 0,
       '定义块移到文件头部区，不追加在文件尾');
     ok(swInput.checked === true, '开启后开关保持选中');
+    // 新建的顶部定义块：7 段赋值串成「一条链式表达式」，不再摊成 7 行
+    const defNew = blockOf(core.state.raw, /^混淆覆写:/, /^mixed-port:/);
+    okEq((defNew.match(/^[ ]*- /gm) || []).length, 1,
+      `override-expr 只有一个条目（实际 ${JSON.stringify(defNew).slice(0, 160)}…）`);
+    ok(defNew.includes('.servername = "v.qq.com" | .sni = .servername'), '条目里 7 段用管道 | 串接');
+    okEq((defNew.match(/\(select\(/g) || []).length, 5, '5 个条件段一个都没丢');
+    ok(defNew.includes('.["http-opts"].headers.Host) = [.servername]')
+      && defNew.includes('(select(.type == "cns") | .headers.Host) = .servername'), '网络条件段原样在链上');
+    ok(!/(^|\|\s*)select\(/.test(defNew.replace(/\(select\(/g, '')), '没有把 select 写成链首（条件不命中会让整条链没有输出）');
     const chip = row.querySelector('button.obf-chip');
     okEq(chip.hidden, false, '开启后显示混淆域名值徽章（hidden 标记）');
     okEq(chip.textContent, 'v.qq.com', '值徽章显示定义块里生效的 .servername，且不带引号');
@@ -782,6 +791,75 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     });
   } catch (e) {
     ok(false, '真实配置混淆徽章测试执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    Object.assign(core.state, prev);
+    core.closeSheet();
+    box.remove();
+  }
+}
+
+// ---------- 12. 链式（单条目）定义块：读值 / 改值 / 表达式单行省略号 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow, Y = window.jsyaml;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  // 一个条目里串 4 段赋值；含 |= 运算符（不能被当成链分隔）与括号内的 select 竖线
+  const CHAIN = '.servername = "x.com" | .sni = .servername | .tags |= (unique | sort)'
+    + ' | (select(.network == "ws") | .["ws-opts"].headers.Host) = .servername';
+  try {
+    const raw = [
+      `混淆覆写: &host { override-expr: ['${CHAIN}'] }`,
+      'mixed-port: 7890',
+      'proxy-providers:',
+      '  免流订阅:',
+      '    type: http',
+      '    url: "https://example.com/a"',
+      '    override: { additional-prefix: "ML/", <<: *host }',
+      'rules:',
+      '  - MATCH,DIRECT',
+      '',
+    ].join('\n');
+    core.state.raw = raw; core.state.cfg = Y.load(raw); core.state.cfgError = null; core.state.dirty = false;
+    flow.renderSubs(box);
+    const row = [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '免流订阅');
+    const tags = [...row.querySelectorAll('.ep-title .badge')].map(b => b.textContent);
+    okEq(tags.join(','), 'x.com,http', '链式条目里的 .servername 照样读得出（|= 与括号内竖线没被误当链分隔）');
+
+    row.querySelector('.ep-acts .mini-btn').click();   // ✎ 打开编辑
+    const obfRow = [...document.querySelectorAll('#sheetContent .f-row')]
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+    okEq(obfRow.querySelector('button.obf-chip').textContent, 'x.com', '开关旁的值徽章读链式定义块');
+    const code = [...document.querySelectorAll('#sheetContent .rule-item code')]
+      .find(c => /\.servername/.test(c.textContent || ''));
+    const cs = (code.getAttribute('style') || '').replace(/\s+/g, '');
+    ok(/white-space:nowrap/.test(cs) && /text-overflow:ellipsis/.test(cs) && /overflow:hidden/.test(cs),
+      `表达式过长单行截断打点，不再折行（实际 ${cs}）`);
+    ok(!/pre-wrap|break-all/.test(cs), '折行相关样式已移除');
+    okEq(code.title, CHAIN, 'title 保留完整表达式，悬停可看全文');
+    okEq((Y.load(raw)['混淆覆写']['override-expr'] || []).length, 1, '定义块写成一条链式表达式（单条目）');
+
+    // 点值改混淆域名：链内原地替换命中的那一段，其余段与串接原样保留
+    obfRow.querySelector('button.obf-chip').click();
+    const inp = document.querySelector('#sheetContent input[type=text]');
+    okEq(inp.value, 'x.com', '改值弹层预填链式条目里生效的 .servername');
+    inp.value = 'mq.com';
+    [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
+      .find(b => /加入待保存/.test(b.textContent)).click();   // 子层按钮被挂到 sheetFooter
+    const defLine = (core.state.raw.match(/^混淆覆写:.*$/m) || [''])[0];
+    ok(defLine.includes('.servername = "mq.com" | .sni = .servername'),
+      `链内改值不拆条、不叠条（实际 ${defLine.slice(0, 120)}…）`);
+    ok(defLine.includes('.tags |= (unique | sort)') && defLine.includes('(select(.network == "ws")'),
+      '链的其余段原样保留');
+    okEq((defLine.match(/\.servername *= *"/g) || []).length, 1, '整条链里只剩一条 .servername 赋值');
+    core.state.cfg = Y.load(core.state.raw);
+    flow.renderSubs(box);
+    const row2 = [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '免流订阅');
+    okEq([...row2.querySelectorAll('.ep-title .badge')].map(b => b.textContent).join(','), 'mq.com,http',
+      '链式定义块改值后徽章同步');
+  } catch (e) {
+    ok(false, '链式定义块测试执行异常：' + (e && e.stack ? String(e.stack).split('\n').slice(0, 3).join(' | ') : String(e)));
   } finally {
     Object.assign(core.state, prev);
     core.closeSheet();
