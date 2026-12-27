@@ -1637,10 +1637,11 @@ function renderSubsCore(el) {
       });
       if (touched) refreshProviderForm({});
     };
+    // 标题与右侧控件同一行水平对齐；说明小字单独占一行放在标题下方（不挤进标题列）
     obfHost.append(h('div', { class: 'f-row obf-row', style: 'margin-top:10px' },
-      h('div', { class: 'f-label' }, '混淆覆写',
-        h('div', { class: 'f-desc', text: '免流混淆域名，不用写引号；.sni 与各类 headers.Host 都跟着它走' })),
-      h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)));
+      h('div', { class: 'f-label' }, '混淆覆写'),
+      h('div', { class: 'f-ctl obf-ctl' }, obfValEl, obfSw)),
+      h('div', { class: 'f-desc obf-desc', text: '免流混淆域名，不用写引号；.sni 与各类 headers.Host 都跟着它走' }));
     obfSync();
 
     function commitSubEditor(candidate = target) {

@@ -570,8 +570,9 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const chip = row.querySelector('input.obf-chip');
     okEq(chip.hidden, false, '开启后显示混淆域名输入框（hidden 标记）');
     okEq(chip.value, 'v.qq.com', '输入框显示定义块里生效的 .servername，且不带引号');
-    ok(/免流混淆域名，不用写引号/.test((row.querySelector('.f-label') || {}).textContent || ''),
-      '说明小字放在「混淆覆写」标题下方');
+    ok(!!row.nextElementSibling && row.nextElementSibling.classList.contains('obf-desc')
+      && /免流混淆域名，不用写引号/.test(row.nextElementSibling.textContent || ''),
+      '说明小字单独一行放在「混淆覆写」整行下方');
     ok(/&host/.test(obfRow().querySelector('.switch').title || ''),
       '继承的锚点名放在开关 title 里，不在行内占高度');
     ok([...document.querySelectorAll('#sheetContent .chip:not(.obf-chip) span')]
