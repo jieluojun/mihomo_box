@@ -587,6 +587,36 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(/^混淆覆写: &host\b/m.test(core.state.raw), '开启开关即新建顶层定义块（未保存也可见，便于直接改值）');
     findBtn('取消').click();
     ok(!/混淆覆写:/.test(core.state.raw), '取消后无人继承的新建定义块整体退回，不留孤儿键');
+    // 添加订阅（全新条目）同样可用：开关建定义块 + 新条目写成继承形式
+    setCfg(RAW0);
+    flow.renderSubs(box);
+    [...box.querySelectorAll('button')].find(b => /添加订阅/.test(b.textContent)).click();
+    const nameEl = document.querySelector('#sheetContent input');
+    nameEl.value = '新订阅';
+    nameEl.dispatchEvent(new window.Event('input'));
+    // 字段控件在 change/blur 时才写回模型，所以派发 change；按 .f-label 精确定位订阅链接行。
+    const urlRow = [...document.querySelectorAll('#sheetContent .f-row')]
+      .find(r => /^订阅链接/.test(((r.querySelector('.f-label') || {}).textContent || '').trim()));
+    const urlEl = urlRow && urlRow.querySelector('input');
+    if (!urlEl) throw new Error('未找到订阅链接输入框');
+    urlEl.value = 'https://example.com/new';
+    urlEl.dispatchEvent(new window.Event('change'));
+    urlEl.dispatchEvent(new window.Event('blur'));
+    const rNew = obfRow();
+    okEq(rNew.querySelector('.switch input').checked, false, '新建订阅默认未开启混淆覆写');
+    rNew.querySelector('.switch input').checked = true;
+    rNew.querySelector('.switch input').dispatchEvent(new window.Event('change'));
+    ok(/^混淆覆写: &host\b/m.test(core.state.raw), '新建订阅开启开关时也自动建定义块');
+    findBtn('加入待保存').click();
+    const newBlock = blockOf(core.state.raw, /^  新订阅:/, /^rules:/);
+    ok(/override: \{ ?<<: \*host ?\}/.test(newBlock),
+      `新订阅保存为继承定义块（实际 ${JSON.stringify((newBlock.match(/override:.*/) || ['无'])[0])}）`);
+    core.state.cfg = Y.load(core.state.raw);
+    flow.renderSubs(box);
+    const newTags = [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '新订阅')
+      .querySelectorAll('.ep-title .badge');
+    okEq([...newTags].map(b => b.textContent).join(','), 'v.qq.com,http', '新建订阅保存后即带混淆域名徽章');
   } catch (e) {
     ok(false, '混淆覆写开关流程执行异常：' + (e && e.message ? e.message : String(e)));
   } finally {
