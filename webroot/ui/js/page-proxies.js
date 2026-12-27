@@ -3258,8 +3258,37 @@ const purityYesNo = (v) => (v === true ? '是' : v === false ? '否' : '—');
 const purityDate = (ts) => (ts ? new Date(Number(ts) * 1000).toLocaleDateString('zh-CN') : '—');
 const purityPlace = (...parts) => parts.filter(Boolean).join(' ') || '—';
 
+// DNSBL 黑名单（/api/ip/dnsbl/<ip>）：status=nxdomain 为未列入，rcode2 等为该检测源未能应答
+function buildDnsblSection(dn) {
+  if (!dn || !Array.isArray(dn.results)) return { title: 'DNSBL 黑名单', rows: [['—', '暂无数据']] };
+  const listed = Number(dn.listed || 0);
+  const checked = Number(dn.checked || dn.results.length);
+  const rows = [['检测结果', `${checked} 家检测源，${listed} 家列入黑名单`]];
+  for (const r of dn.results) {
+    const value = r.listed
+      ? `已列入（${purityText(r.category)}${r.codes?.length ? ` · ${r.codes.join(',')}` : ''}）`
+      : r.status === 'nxdomain' ? '纯净' : `未能查询（${purityText(r.status)}）`;
+    rows.push([`${purityText(r.engine)} · ${purityText(r.category)}`, `${value}${r.ms != null ? ` · ${r.ms} ms` : ''}`]);
+  }
+  return { title: 'DNSBL 黑名单', rows };
+}
+// BGP 路由拓扑（/api/ip/bgp/<ip>）：直接上游 + 二级上游（按占比取前 6）
+function buildBgpSection(bg) {
+  if (!bg || !bg.prefix) return { title: 'BGP 路由拓扑', rows: [['—', '暂无数据']] };
+  const pct = (v) => (v != null ? `${v}%` : '—');
+  const rows = [
+    ['所属前缀', purityText(bg.prefix)],
+    ['观测路径', purityText(bg.paths)],
+    ...(Array.isArray(bg.origins) ? bg.origins : []).map((o) => ['源 AS', `AS${purityText(o.asn)} ${purityText(o.name)}`]),
+    ...(Array.isArray(bg.upstreams) ? bg.upstreams : []).map((u) =>
+      [`直接上游 AS${purityText(u.asn)}`, `${purityText(u.name)} · ${pct(u.share)}${u.tier1 ? ' · Tier 1' : ''}`]),
+    ...(Array.isArray(bg.second) ? bg.second : []).slice(0, 6).map((u) =>
+      [`二级上游 AS${purityText(u.asn)}`, `${purityText(u.name)} · 经 AS${purityText(u.via)} · ${pct(u.share)}`]),
+  ];
+  return { title: 'BGP 路由拓扑', rows };
+}
 // 把接口 JSON 按评分页的分组整理成 [{ title, rows: [[标签, 值]] }]
-function buildPurityReportSections(d) {
+function buildPurityReportSections(d, extra = {}) {
   const regCode = String(d.registered_country_code || '').toLowerCase();
   const geoCode = String(d.countryCode || '').toLowerCase();
   const origin = regCode && geoCode && regCode !== geoCode
@@ -3324,6 +3353,8 @@ function buildPurityReportSections(d) {
       ...locHist.map((x) => [`位置历史 ${purityDate(x.seen_at)}`, purityPlace(x.country, x.region, x.city)]),
     ] },
   ];
+  const geoAt = sections.findIndex((x) => x.title === '地理位置（多源）');
+  sections.splice(geoAt, 0, buildDnsblSection(extra.dnsbl), buildBgpSection(extra.bgp));
   if (neighbors.length) {
     sections.push({ title: '同机房邻居', rows: neighbors.map((x) => [
       purityText(x.ip),
@@ -3392,13 +3423,19 @@ async function runProxyPurityCheck() {
     async function openReport(targetIp, known) {
       body.replaceChildren(backBtn(), h('div', { class: 'note', text: '正在加载报告…' }));
       try {
-        let d = known;
-        if (!d) {
-          const r = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/api/ip/lookup/${encodeURIComponent(targetIp)}`)}`, { timeout: 30000 });
-          d = parseJsonLoose(r?.stdout || '');
-        }
+        const fetchApi = async (kind) => {
+          try {
+            const r = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/api/ip/${kind}/${encodeURIComponent(targetIp)}`)}`, { timeout: 30000 });
+            return parseJsonLoose(r?.stdout || '') || null;
+          } catch (_) { return null; }
+        };
+        const [d, dnsbl, bgp] = await Promise.all([
+          known ? Promise.resolve(known) : fetchApi('lookup'),
+          fetchApi('dnsbl'),
+          fetchApi('bgp'),
+        ]);
         if (!d || String(d.ip) !== String(targetIp)) throw new Error('未取得报告数据');
-        body.replaceChildren(backBtn(), ...buildPurityReportSections(d).map((sec) =>
+        body.replaceChildren(backBtn(), ...buildPurityReportSections(d, { dnsbl, bgp }).map((sec) =>
           h('div', { class: 'note proxy-purity-report' },
             h('div', { class: 'proxy-purity-section', text: sec.title }),
             ...rowsEl(sec.rows))));
