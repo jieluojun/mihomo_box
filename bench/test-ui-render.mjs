@@ -529,6 +529,13 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const swInput = row && row.querySelector('.switch input');
     ok(!!swInput && swInput.checked === false, '未继承时开关默认关闭');
     ok(row && row.querySelector('button.obf-chip').hidden === true, '关闭时不显示混淆域名值徽章');
+    // 常用表达式快捷按钮不再放「混淆覆写」：那会往订阅里塞一份本地表达式，与顶层定义块成两套来源
+    const presetLabels = [...document.querySelectorAll('#sheetContent button.btn.sm')]
+      .map(b => (b.textContent || '').trim()).filter(t => t && t !== '×' && t !== '✎');
+    ok(presetLabels.includes('前缀改名') && presetLabels.includes('后缀改名')
+      && presetLabels.some(t => /钉钉直连写法/.test(t)),
+      `常用表达式快捷按钮本身还在（实际 ${presetLabels.join('/')}）`);
+    ok(!presetLabels.includes('混淆覆写'), '常用表达式里已移除「混淆覆写」快捷按钮');
     // 打开开关：新建顶层定义块 + 绑定字段级继承
     swInput.checked = true;
     swInput.dispatchEvent(new window.Event('change'));

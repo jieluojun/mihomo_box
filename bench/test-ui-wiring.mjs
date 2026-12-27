@@ -815,8 +815,9 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   ok(pf.includes("const OBFUSCATION_KEY = '混淆覆写';")
     && pf.includes("const OBFUSCATION_ANCHOR = 'host';")
     && pf.includes('function obfuscationExprs(sni) {')
-    && pf.includes("exprs: obfuscationExprs('填免流混淆')"),
-    '混淆覆写定义块内容须与「混淆覆写」快捷按钮同源');
+    && pf.includes("const obfuscationDef = sni => ({ 'override-expr': obfuscationExprs(sni) });")
+    && !pf.includes("{ label: '混淆覆写',") && !pf.includes("obfuscationExprs('填免流混淆')"),
+    '混淆覆写表达式只在 obfuscationExprs 一处定义（顶层定义块用它）；常用表达式里不再有该快捷按钮');
   ok(pf.includes("anch.setFieldRule('override', 'merge', a)")
     && pf.includes("anch.setFieldRule('override', 'merge', '')")
     && pf.includes('const setFieldRule = (fk, mode, value) => {')

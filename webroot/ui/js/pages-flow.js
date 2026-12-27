@@ -818,7 +818,8 @@ const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS
 const OBFUSCATION_KEY = '混淆覆写';
 const OBFUSCATION_ANCHOR = 'host';          // 首选锚点名，被占用时顺延 host2 / host3…
 const OBFUSCATION_DEFAULT_SNI = 'v.qq.com'; // 新建定义块时的默认混淆域名
-// 定义块内容 = 「混淆覆写」快捷按钮同一份表达式（首条 .servername 赋值即混淆域名）
+// 定义块内容 = 免流混淆的 7 条表达式（首条 .servername 赋值即混淆域名）。这是混淆覆写表达式的
+// 唯一来源：顶层定义块（obfuscationDef）与订阅编辑器都从这里取，不再另设快捷按钮。
 function obfuscationExprs(sni) {
   return [
     `.servername = ${JSON.stringify(sni)}`,
@@ -1333,8 +1334,9 @@ function renderSubsCore(el) {
       { label: '开启 UDP', scope: 'normal', exprs: ['.udp = true'] },
       { label: '删除跳过证书校验', scope: 'normal', exprs: ['del(.skip-cert-verify)'] },
       { label: '仅保留 TLS', scope: 'normal', exprs: ['(select(.port == 443) | .tls) = true'] },
-      // 与顶层「混淆覆写」定义块同一份表达式（obfuscationExprs），按钮填的是占位值待用户改
-      { label: '混淆覆写', scope: 'normal', exprs: obfuscationExprs('填免流混淆') },
+      // 这里不放「混淆覆写」快捷按钮：混淆覆写由 override-expr 分区首行的开关统一维护
+      //（开 = 建/继承顶层 &host 定义块，关 = 只摘本订阅继承）。快捷按钮会把同一批表达式
+      // 当本地值塞进订阅，与顶层定义块形成两份来源，点值改混淆就不再全局生效。
       // 移除请求头验证：del_host 仅在 headers 无自定义 Host 时生效，所以先删掉 Host 与 X-T5-Auth
       { label: '移除请求头验证', scope: 'baidu',
         exprs: ['.del_host = true | del(.headers.Host) | del(.headers["X-T5-Auth"])'],
@@ -1354,7 +1356,7 @@ function renderSubsCore(el) {
           const a = exprItems().filter(e => !drop.includes(e));
           const removed = exprItems().length - a.length;
           // 去重不只看整条字符串：同一字段路径 + 同一条件（或都无条件）下改了值再点预设，
-          // 如已把 .servername 改成别的值再点「混淆覆写」，整串不同会又添一条同路径表达式
+          // 如已把前缀改成别的名字再点「前缀改名」，整串不同会又添一条同路径表达式
           //（顺序执行时前一条成死代码）。按 exprKey（条件 + 路径 + 操作）判重，值不同也不
           // 重复添加；条件不同（如带 select 与不带）仍可并存。
           const seen = new Set(a.map(exprKey).filter(Boolean));
