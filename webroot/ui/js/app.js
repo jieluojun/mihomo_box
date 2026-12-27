@@ -1799,6 +1799,10 @@ async function openDashboardConnections() {
       void refresh(); // fallback only while the /connections stream is unavailable/stale
     }
   }, 2000);
+  // 首屏立即拉一次：此前只等 WS 首包 / 2 秒后的轮询。暂存路由规则后配置处于未保存
+  //（dirty）状态，控制器直连被安全门挡住、WS 建不起来，只能走执行桥慢查——等 2 秒
+  // 轮询才出首屏会显得比之前慢很多；立即拉一次至少首屏不等这个 tick。
+  void refresh();
 }
 
 
@@ -5558,7 +5562,9 @@ function renderTools(el) {
           mode = v; vWrap.hidden = v !== 'visual'; tBox.hidden = v !== 'text';
         } catch (e) {
           ntoast(e.message, 4200);
-          [...seg.children].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
+          // segCtl 首个子元素是滑块 <i>：只对按钮切换选中态并同步滑块，否则选中态错位一位
+          [...seg.querySelectorAll(':scope > button')].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));
+          segSync(seg);
         }
       }) : null;
       if (seg) seg.classList.add('anchor-mode-seg');

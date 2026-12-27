@@ -740,6 +740,39 @@ const strip = (src) => {
 ok(css.includes('flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 4px;'),
   '桌面端侧栏导航从左上方开始排列，不应在视口垂直居中');
 
+// ---------- 表达式编辑器 / 活动连接长按暂存（本轮 5 项修复） ----------
+{
+  const pf = sources.get('pages-flow.js');
+  const app = sources.get('app.js');
+  // 1. 表达式「加入待保存」重建父层表单后恢复滚动（与取消一致），不跳回顶部
+  ok(pf.includes('const keepTop = scroller ? scroller.scrollTop : 0;')
+    && pf.includes('if (keepTop) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollTop = keepTop; });'),
+    '表达式加入待保存后须恢复父层滚动位置');
+  // 2. 预设表达式按「条件 + 字段路径 + 操作」判重：改过值再点预设不重复添加同路径
+  ok(pf.includes('const exprKey = (line) => {') && pf.includes("p.kind === 'del' ? 'del' : (p.op || '=')")
+    && pf.includes('const seen = new Set(a.map(exprKey).filter(Boolean));')
+    && pf.includes("if (a.includes(e) || (k && seen.has(k))) { skipped++; return; }")
+    && pf.includes("'这些表达式已在列表中'"),
+    '预设表达式须按字段路径与条件判重，重复时提示已在列表中');
+  // 3. 活动连接打开即拉首屏，不等 WS 首包或 2 秒轮询 tick（dirty 时只能走执行桥，更不能等）
+  const connStart = app.indexOf('async function openDashboardConnections()');
+  const connEnd = app.indexOf('// 取一次网速读数', connStart);
+  const connFn = app.slice(connStart, connEnd);
+  ok(connFn.includes('timer = setInterval') && connFn.trimEnd().endsWith('void refresh();\n}'),
+    '活动连接打开时须立即刷新首屏');
+  // 4. 暂存路由规则弹窗叠在活动连接弹窗上层（子弹层），关闭回到列表而非整层替换
+  ok(pf.includes('const close2 = openChildSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,')
+    && !pf.includes('const close2 = openSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,'),
+    '暂存路由规则弹窗须用子弹层叠在活动连接上层');
+  // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
+  ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
+    && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),
+    '表达式弹窗分段控件程序化切换须跳过滑块元素并同步滑块');
+  ok(app.includes("[...seg.querySelectorAll(':scope > button')].forEach((b, i) => b.classList.toggle('on', i === (mode === 'visual' ? 0 : 1)));")
+    && app.includes('segSync(seg);'),
+    '锚点定义块可视化/文本切换回退选中态须跳过滑块元素并同步滑块');
+}
+
 // ---------- 汇总 ----------
 if (fails.length) {
   console.error('ui-wiring regression: FAIL');

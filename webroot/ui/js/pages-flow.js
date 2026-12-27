@@ -1,7 +1,7 @@
 // ============================================================
 // 出站/集合/组/规则子页：出站代理 / 代理集合 / 代理组 / 路由规则 / 规则集合 / 子规则（入口已并入配置页）
 // ============================================================
-import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, uiToast, confirmSheet, openSheet, openChildSheet, setSheetFooter, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, shq, subsSheet, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue } from './core.js';
+import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, uiToast, confirmSheet, openSheet, openChildSheet, setSheetFooter, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, segSync, shq, subsSheet, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue } from './core.js';
 import { fieldRow, listEditor, boolAsPick } from './fields.js';
 import { openProxyUriImport, PROXY_INPUT_PLACEHOLDER } from './proxy-uri-sheet.js';
 import { ensureProxiesRoot } from './proxy-uri.js';
@@ -1083,7 +1083,12 @@ function renderSubsCore(el) {
       applyKind();
       const tBox = h('div', { style: 'margin-top:12px' }, h('div', { class: 'f-desc', style: 'margin:0 0 4px' }, '表达式原文（高级形态直接改这里）：'), ta);
       let mode = 'visual';
-      const setSegment = (ctl, index) => Array.from(ctl.children).forEach((b, i) => b.classList.toggle('on', i === index));
+      // segCtl 的首个子元素是滑块 <i>，按钮从第 2 个子元素起：按 children 下标会整体错位一位，
+      // 必须只对按钮切换选中态，并 segSync 把滑块移过去（否则「操作类型」选中态错位）
+      const setSegment = (ctl, index) => {
+        Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));
+        segSync(ctl);
+      };
       const seg = pv ? segCtl([['visual', '可视化'], ['text', '文本']], 'visual', (v) => {
         if (v === mode) return;
         if (v === 'text') {
@@ -1122,7 +1127,14 @@ function renderSubsCore(el) {
             // 与外层共用完整校验/提交；名字/URL/内联 YAML 无效时留在编辑器，不偷偷提交半成品。
             const n = commitSubEditor(candidate);
             if (!n) return;
-            close(); editSubSheet(n, state.cfg['proxy-providers'][n]);
+            close();
+            // editSubSheet 会重建父层表单并把滚动归零；与点「取消」一样，恢复到打开
+            // 表达式编辑器前的位置（close() 已把父层滚动恢复到 parent.top，这里现取）
+            const scroller = document.getElementById('sheetContent');
+            const keepTop = scroller ? scroller.scrollTop : 0;
+            editSubSheet(n, state.cfg['proxy-providers'][n]);
+            // openSheet 内部的 rAF 归零先注册、这里后注册：同一帧内恢复，首帧即在原位
+            if (keepTop) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollTop = keepTop; });
           } })));
     };
     const renderExpr = () => {
@@ -1175,11 +1187,28 @@ function renderSubsCore(el) {
         presetBox.append(h('button', { class: 'btn sm', text: label, onclick: () => {
           const a = exprItems().filter(e => !drop.includes(e));
           const removed = exprItems().length - a.length;
-          let added = 0;
-          exprs.forEach(e => { if (!a.includes(e)) { a.push(e); added++; } });
+          // 去重不只看整条字符串：同一字段路径 + 同一条件（或都无条件）下改了值再点预设，
+          // 如已把 .servername 改成别的值再点「混淆覆写」，整串不同会又添一条同路径表达式
+          //（顺序执行时前一条成死代码）。按「条件 + 路径 + 操作」判重，值不同也不重复添加；
+          // 条件不同（如带 select 与不带）仍可并存。解析不了的高级形态退回整串比对。
+          const normExpr = s => String(s || '').replace(/\s+/g, '').replace(/'/g, '"');
+          const exprKey = (line) => {
+            const p = exprVizParse(line);
+            if (!p) return null;
+            return [normExpr(p.select), normExpr(p.path), p.kind === 'del' ? 'del' : (p.op || '=')].join('\u0000');
+          };
+          const seen = new Set(a.map(exprKey).filter(Boolean));
+          let added = 0, skipped = 0;
+          exprs.forEach(e => {
+            const k = exprKey(e);
+            if (a.includes(e) || (k && seen.has(k))) { skipped++; return; }
+            a.push(e); added++;
+            if (k) seen.add(k);
+          });
           commitExpr(a); renderExpr();
           const msg = [];
           if (added) msg.push(`已填入 ${added} 条表达式`);
+          if (skipped && added) msg.push('其余已在列表中');
           if (removed) msg.push(`已移除另一种写法`);
           ntoast(msg.length ? msg.join('，') : '这些表达式已在列表中');
         } }));
@@ -2075,7 +2104,10 @@ function openAddRuleSheet({ prefill = null, title = '添加路由规则 — 可�
   const toggleBtn2 = h('button', { class: 'btn sm', style: 'margin-top:12px', text: '切换为文本编辑', onclick: () => { isRaw2=!isRaw2;
     if (isRaw2) rawInput2.value = buildLine2(); else syncVisFromText(rawInput2.value, typeSel, valCtlHolder, policySel, nrCb, syncVis2, updatePreview2);
     rawInput2.style.display=isRaw2?'':'none'; [typeRow,valRow,policyRow,nrRow,preview2].forEach(el=> el.style.display=isRaw2?'none':(el===valRow && typeSel.value==='MATCH'?'none':(el===nrRow && typeSel.value==='MATCH'?'none':''))); toggleBtn2.textContent=isRaw2?'切换为可视化编辑':'切换为文本编辑'; }});
-  const close2 = openSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
+  // 用 openChildSheet：从活动连接长按进来时叠在活动连接弹窗上层，关闭后回到列表
+  //（列表的 WS 数据流与滚动都保留）；从路由规则页打开时无父层，行为与 openSheet 一致。
+  // 旧实现用 openSheet 会把活动连接弹窗整层替换掉，数据流也被判定为脱离而停掉。
+  const close2 = openChildSheet(title, typeRow, valRow, policyRow, nrRow, preview2, toggleBtn2, rawInput2,
     h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
       h('button', { class: 'btn block', text: '取消', onclick: () => close2() }),
       h('button', { class: 'btn block pri', text: confirmText, onclick: () => {
