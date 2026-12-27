@@ -1047,6 +1047,21 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     presetBtn('钉钉直连写法一').click();
     ok(JSON.stringify(exprList()) === JSON.stringify(l), '重复点同一写法：列表不变');
     ok(/这些表达式已在列表中/.test(document.body.textContent || ''), '重复点同一写法：提示「这些表达式已在列表中」');
+    // 改过值的写法一（.path = "@测试"）再点写法一：同一写法，提示已在列表中，列表不变
+    core.closeSheet();
+    seedCfg(core, [
+      'mixed-port: 7890', 'proxy-providers:', '  百度直连:', '    type: http', '    url: "https://example.com/a"',
+      '    override: { override-expr: [\'.path = "@测试"\', \'.name = .name + "x"\'] }', 'rules:', '  - MATCH,DIRECT', '',
+    ].join('\n'));
+    flow.renderSubs(box);
+    [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '百度直连')
+      .querySelector('.ep-acts .mini-btn').click();
+    await tick(350);
+    const before2 = JSON.stringify(exprList());
+    presetBtn('钉钉直连写法一').click();
+    ok(JSON.stringify(exprList()) === before2, `改过值的写法一再点写法一：列表不变（实际 ${JSON.stringify(exprList())}）`);
+    ok(/这些表达式已在列表中/.test(document.body.textContent || ''), '改过值的写法一再点写法一：提示「这些表达式已在列表中」');
     // 百度直连订阅不显示「免流混淆覆写」；改别名后即时显示
     const obfRowOf = () => [...document.querySelectorAll('#sheetContent .f-row')]
       .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
@@ -1071,6 +1086,68 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
 console.error = realError;
 clearTimeout(watchdog);
 fs.rmSync(tmp, { recursive: true, force: true });
+
+// ---------- 11. 取消继承后改表达式：不得串到其它继承同一锚点的订阅 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  try {
+    box.id = 'p11-box';
+    document.body.append(box);
+    seedCfg(core, [
+      '混淆覆写: &host', '  override-expr:', '    - \'.servername = "a.com"\'', '    - \'.sni = .servername\'',
+      'proxy-providers:', '  A:', '    type: http', '    url: "https://example.com/a"', '    override:', '      <<: *host',
+      '  B:', '    type: http', '    url: "https://example.com/b"', '    override:', '      <<: *host',
+      'rules:', '  - MATCH,DIRECT', '',
+    ].join('\n'));
+    flow.renderSubs(box);
+    const sheet = () => document.getElementById('sheetContent');
+    const openSub = async (name) => {
+      [...box.querySelectorAll('.rule-item.ep-row')].find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
+        .querySelector('.ep-acts .mini-btn').click();
+      await tick(350);
+    };
+    const submit = async () => {
+      const b = [...document.querySelectorAll('button')].filter(x => (x.textContent || '').trim() === '加入待保存');
+      b[b.length - 1].click(); await tick(400);
+    };
+    const blockOf = (name) => {
+      const L = core.state.raw.split('\n');
+      const i = L.findIndex(l => l === '  ' + name + ':');
+      const j = L.findIndex((l, k) => k > i && /^\S|^  \S/.test(l));
+      return L.slice(i, j < 0 ? L.length : j).join('\n');
+    };
+    // 同一次编辑：先 × 取消继承（不先保存），再改表达式，再提交
+    await openSub('A');
+    [...sheet().querySelectorAll('.chip')].find(c => /override · 继承/.test(c.textContent)).querySelector('button.x').click();
+    await tick(100);
+    const row = [...sheet().querySelectorAll('.rule-item')].filter(r => r.querySelector('code'))
+      .find(r => /servername/.test(r.querySelector('code').textContent));
+    row.querySelector('code').click();
+    await tick(400);
+    const vIn = [...document.querySelectorAll('input')].find(e => /^true \/ /.test(e.placeholder || ''));
+    ok(!!vIn, '前提：打开表达式编辑器');
+    if (vIn) {
+      vIn.value = '"b.com"';
+      vIn.dispatchEvent(new window.Event('input', { bubbles: true }));
+      vIn.dispatchEvent(new window.Event('change', { bubbles: true }));
+    }
+    await tick(150);
+    await submit();
+    await submit();
+    ok(core.anchorDefValue(core.state.raw, 'host') && core.anchorDefValue(core.state.raw, 'host')['override-expr'][0] === '.servername = "a.com"',
+      `取消继承后改 A 的表达式：锚点定义不得被改（实际 ${JSON.stringify(core.anchorDefValue(core.state.raw, 'host'))}）`);
+    ok(/<<: \*host/.test(blockOf('B')) && !/b\.com/.test(blockOf('B')), `B 仍继承锚点且不含改动（实际 ${blockOf('B')}）`);
+    ok(/b\.com/.test(blockOf('A')) && !/<<: \*host/.test(blockOf('A')), `A 取消继承并保留新表达式（实际 ${blockOf('A')}）`);
+  } catch (e) {
+    fails.push('第 11 节异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    try { core.closeSheet(); } catch (e) { /* ignore */ }
+    box.remove();
+    core.state.raw = prev.raw; core.state.cfg = prev.cfg; core.state.cfgError = prev.err; core.state.dirty = prev.dirty;
+  }
+}
 
 const summary = (label, okFlag) => `  ${okFlag ? 'ok  ' : 'FAIL'} - ${label}`;
 if (errors.length) {

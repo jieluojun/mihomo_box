@@ -1472,7 +1472,9 @@ function renderSubsCore(el) {
           const removed = removedItems.length;
           // 预设表达式已原样在列表里、且这次只会移除/替换同一批内容（如连续点两次「写法二」）：
           // 视为无变化，不改列表，直接提示已在列表中
-          if (exprs.every(e => before.includes(e)) && removedItems.every(e => exprs.includes(e))) {
+          // 同一写法判定按「条件 + 字段路径 + 操作」（exprKey），不看值：改过值的写法一再点写法一，同样算已在列表中
+          const sameWay = (x, e) => x === e || (exprKey(x) && exprKey(x) === exprKey(e));
+          if (exprs.every(e => before.some(x => sameWay(x, e))) && removedItems.every(r => exprs.some(e => sameWay(r, e)))) {
             ntoast('这些表达式已在列表中');
             return;
           }
@@ -1688,6 +1690,18 @@ function renderSubsCore(el) {
       cleanProviderFields(candidate, 'sub');
       normalizeFilePath(candidate, defaultSubPath());
       let renamed = 0;
+      // 取消继承（字段级 merge:null）必须先单独落盘：摘掉 <<: *锚点，并把当前已继承的内容物化为本地键。
+      // 若与本次其它本地改动（如改表达式）一起整份序列化，继承键的改动会被误判到锚点定义上，
+      // 串到其它继承同一锚点的订阅。先落「取消继承」，再落其余改动，后者只落在本订阅自己身上。
+      if (av.changed && !isNew && av.op.fieldOps && av.op.fieldOps.some(f => f.merge === null)) {
+        const curOv = state.cfg && state.cfg['proxy-providers'] && state.cfg['proxy-providers'][oldName]
+          && state.cfg['proxy-providers'][oldName].override;
+        const cancelFo = av.op.fieldOps.filter(f => f.merge === null)
+          .map(f => ({ key: f.key, merge: null, expand: curOv ? deepClone(curOv) : {} }));
+        if (!commitConfigEdit(() => {}, [{ top: av.op.top, kind: av.op.kind, key: oldName, fieldOps: cancelFo }])) return;
+        av.op.fieldOps = av.op.fieldOps.filter(f => f.merge !== null);
+        if (!av.op.fieldOps.length) delete av.op.fieldOps;
+      }
       if (av.changed) av.op.expand = deepClone(candidate);
       if (!commitConfigEdit(cfg => {
         const pp2 = cfg['proxy-providers'] = (typeof cfg['proxy-providers'] === 'object' && cfg['proxy-providers'] && !Array.isArray(cfg['proxy-providers'])) ? cfg['proxy-providers'] : {};
