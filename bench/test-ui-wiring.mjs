@@ -789,8 +789,12 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     '高度过渡只在动画期间生效，平时不给 height 写过渡');
   // 6. 代理集合列表：套用「钉钉直连」写法的订阅在类型徽章左侧标注同款胶囊徽章
   ok(pf.includes("const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;")
-    && pf.includes("h('span', { class: 'ep-name', text: name }), ddBadge, badge(stype, 'b')"),
+    && pf.includes("h('span', { class: 'ep-name', text: name }), obfBadge, ddBadge, badge(stype, 'b')"),
     '订阅行须在类型徽章左侧插入「钉钉直连」徽章（与类型徽章同款胶囊）');
+  // 6a2. 继承了「混淆覆写」锚点的订阅：同款胶囊徽章，内容为生效的 .servername 值
+  ok(pf.includes("? badge(obfServername(providerExprs(cfg)) || obfAnchorSni || '混淆', 'b') : null;")
+    && pf.includes("subInheritsAnchor('proxy-providers', name, 'override', obfAnchor)"),
+    '继承混淆覆写锚点的订阅须以 .servername 值作徽章内容');
   // 6b. 判读与快捷按钮共用同一份定义：标记 → 预设表达式文本，改预设不会让徽章判定漂移
   ok(pf.includes('const DINGTALK_DIRECT_MARKS = [')
     && pf.includes('const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS')
@@ -803,6 +807,52 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes('function providerExprs(cfg) {')
     && pf.indexOf('const exprVizParse = (line) => {') < pf.indexOf('export function renderSubs(el)'),
     '订阅表达式读取/解析须为模块级共用（列表在编辑器之前即可用）');
+  // 7. 订阅编辑器的「混淆覆写」开关：走 anchorSection 字段级规则，定义块缺失才新建
+  ok(pf.includes("const OBFUSCATION_KEY = '混淆覆写';")
+    && pf.includes("const OBFUSCATION_ANCHOR = 'host';")
+    && pf.includes('function obfuscationExprs(sni) {')
+    && pf.includes("exprs: obfuscationExprs('填免流混淆')"),
+    '混淆覆写定义块内容须与「混淆覆写」快捷按钮同源');
+  ok(pf.includes("anch.setFieldRule('override', 'merge', a)")
+    && pf.includes("anch.setFieldRule('override', 'merge', '')")
+    && pf.includes('const setFieldRule = (fk, mode, value) => {')
+    && pf.includes('const getFieldRule = (fk) => {')
+    && pf.includes('return {\n    nodes,\n    setFieldRule,\n    getFieldRule,')
+    && pf.includes('onFieldRules() { if (obfHooks.sync) obfHooks.sync(); }'),
+    '混淆覆写开关须复用二级锚点的字段级规则（同一份 rules，chips 与开关联动）');
+  ok(pf.includes("{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value }")
+    && pf.includes('const anchor = freeAnchorName(OBFUSCATION_ANCHOR);')
+    && pf.includes('if (exist) return exist;'),
+    '已有带锚点定义块要直接复用，没有才新建并挂锚点（锚点名被占用时顺延）');
+  // 7b. 关闭只摘本订阅继承：删掉与定义块同值的继承键、保留本地覆写；取消且无人引用则回退新建块
+  ok(pf.includes('const obfPruneInherited = () => {')
+    && pf.includes('if (Object.keys(rest).length) target.override = rest; else delete target.override;')
+    && pf.includes("close.onClose = () => {")
+    && pf.includes('(scanYamlAnchors(state.raw).refs.get(a) || 0) > 0')
+    && pf.includes("applyConfigDraft(obfBeforeText, { quiet: true })"),
+    '关闭继承要保留本地覆写，取消后无人引用时整体回退新建的定义块');
+  // 7c. 点值改混淆：保结构改写顶层定义块（patchAnchorDefBlock + 草稿提交），不改订阅行
+  ok(pf.includes('function patchObfuscationSni(anchor, sni) {')
+    && pf.includes('patched = patchAnchorDefBlock(text, OBFUSCATION_KEY, next)')
+    && pf.includes('if (!applyConfigDraft(patched)) return false;')
+    && pf.includes("const obfEditSni = () => {")
+    && pf.includes("openChildSheet('修改混淆域名', { fit: true },")
+    && pf.includes('obfRefreshModel(before)'),
+    '混淆域名要一键改顶层定义块，且刷新表单里继承来的表达式');
+  // 7d. 字段被模型整体删除时不再发摘除操作（否则「找不到本地行」拒收整笔提交）
+  ok(pf.includes('if (fv === undefined) continue;')
+    && (pf.match(/if \(fv === undefined\) continue;/g) || []).length >= 2,
+    'merge/alias 摘除操作在字段已删时跳过，避免整笔提交被拒');
+  ok(coreSource.includes('lines.splice(fl, 1);')
+    && coreSource.includes('if (snapshot === undefined) {')
+    && coreSource.includes('} else if (!f.merge) {'),
+    '解除继承/引用后空字段连键行一起删掉，不留 override: {} 空键');
+  // 7e. chips 标签不再叠成「继承 <<: **host」
+  ok(pf.includes("const MODE_LAB = { def: '定义', merge: '继承 <<:', alias: '引用' };")
+    && pf.includes("r.mode === 'def' ? ' &' + r.value : ' *' + r.value"),
+    '二级锚点 chips 的锚点前缀只能出现一次');
+  ok(uiCss.includes('button.chip.obf-chip {'),
+    '混淆域名值徽章要有可点胶囊样式（区分于只读 chip）');
   // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
   ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
     && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),

@@ -1174,6 +1174,16 @@ button.xp:active, button.card:active { transform: scale(.985); }
   background: var(--fill-2); color: var(--text-2);
   display: grid; place-items: center; font-size: 12px; line-height: 1; flex: none;
 }
+/* 订阅编辑「混淆覆写」的混淆域名值徽章：外观沿用 chip 胶囊，但它是个可点的按钮
+   （点开子弹层快速改顶层定义块里的 .servername），所以补按钮重置 + 虚线描边与铅笔提示 */
+button.chip.obf-chip {
+  border: .5px dashed var(--fill-2); background: var(--fill);
+  color: var(--text); font: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: transform .14s ease, background-color .14s ease;
+}
+button.chip.obf-chip::after { content: '✎'; font-size: 11px; opacity: .5; margin-left: 1px; }
+button.chip.obf-chip:active { transform: scale(.96); background: var(--fill-2); }
 .addline { display: flex; gap: 8px; margin-top: 8px; }
 .addline input { flex: 1; }
 .addline select { flex: none; }

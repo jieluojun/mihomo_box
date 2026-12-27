@@ -1,7 +1,7 @@
 // ============================================================
 // 出站/集合/组/规则子页：出站代理 / 代理集合 / 代理组 / 路由规则 / 规则集合 / 子规则（入口已并入配置页）
 // ============================================================
-import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, uiToast, confirmSheet, openSheet, openChildSheet, setSheetFooter, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, segSync, shq, subsSheet, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue } from './core.js';
+import { h, state, deepClone, get, set, unset, badge, note, groupTitle, card, chev, ntoast, uiToast, confirmSheet, openSheet, openChildSheet, setSheetFooter, closeSheet, sheetGuard, markDirty, commitConfigEdit, commitNewOutboundProxies, cmdline, shell, readText, writeText, pickFileWithFeedback, writeB64, absPath, relPath, bufToB64, WORKDIR, selectCtl, segCtl, segSync, shq, subsSheet, switchCtl, enableDragSort, renderKeepScroll, entryAnchorInfo, entryFieldAnchors, entryHasLocalField, scanYamlAnchors, anchorDefValue, patchAnchorDefBlock, applyConfigDraft, focusTextInput } from './core.js';
 import { fieldRow, listEditor, boolAsPick } from './fields.js';
 import { openProxyUriImport, PROXY_INPUT_PLACEHOLDER } from './proxy-uri-sheet.js';
 import { ensureProxiesRoot } from './proxy-uri.js';
@@ -802,11 +802,133 @@ function exprMatchesMark(line, mark) {
   return raw.includes(normExpr(`${mark.path}=${JSON.stringify(mark.value)}`))
     || raw.includes(normExpr(`${mark.path}=${mark.value}`));
 }
-const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));
+// 等价手写形态：先把 .path 设成纯域名，再用 select 把 @ 拼回去
+//（`.path = "gw.alicdn.com"` + `(select(.type == "http") | .path) = ("@" + .path)`），
+// 效果同「写法一」，配置里这么写的也要认出来
+const DINGTALK_CONCAT_MARK = '("@"+.path)';
+const isDingtalkDirectExpr = (line) => {
+  if (DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark))) return true;
+  const raw = normExpr(line);
+  return raw.includes('.path') && raw.includes(DINGTALK_CONCAT_MARK);
+};
 const subUsesDingtalkDirect = cfg => providerExprs(cfg).some(isDingtalkDirectExpr);
 // 标记 → 预设按钮填入的表达式文本：徽章判定与快捷按钮共用同一份定义，不会各自漂移
 const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS
   .map(m => exprVizBuild({ kind: 'set', select: '', path: m.path, op: '=', value: JSON.stringify(m.value) }));
+
+// ============================================================
+// 混淆覆写：配置顶部的顶层锚点定义块（如 混淆覆写: &host { override-expr: […] }）
+// 订阅开启「混淆覆写」= 本订阅 override 字段继承该锚点（override: { …, <<: *host }），
+// 表达式只在定义块里维护一份；关掉继承只摘本订阅的字段级锚点，定义块与其他订阅都不动。
+// ============================================================
+const OBFUSCATION_KEY = '混淆覆写';
+const OBFUSCATION_ANCHOR = 'host';          // 首选锚点名，被占用时顺延 host2 / host3…
+const OBFUSCATION_DEFAULT_SNI = 'v.qq.com'; // 新建定义块时的默认混淆域名
+// 定义块内容 = 「混淆覆写」快捷按钮同一份表达式（首条 .servername 赋值即混淆域名）
+function obfuscationExprs(sni) {
+  return [
+    `.servername = ${JSON.stringify(sni)}`,
+    '.sni = .servername',
+    '(select(.network == "ws") | .["ws-opts"].headers.Host) = .servername',
+    '(select(.network == "http") | .["http-opts"].headers.Host) = [.servername]',
+    '(select(.network == "h2") | .["h2-opts"].headers.Host) = [.servername]',
+    '(select(.network == "xhttp") | .["xhttp-opts"].headers.Host) = .servername',
+    '(select(.type == "cns") | .headers.Host) = .servername',
+  ];
+}
+const obfuscationDef = sni => ({ 'override-expr': obfuscationExprs(sni) });
+// 顶层键自带的锚点名（`混淆覆写: &host {…}` → 'host'）；没有锚点/没有该键 → ''
+function topKeyAnchor(text, key) {
+  const esc = String(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = String(text || '').match(new RegExp('^' + esc + '\\s*:\\s*&([A-Za-z_][A-Za-z0-9_.\\-]*)', 'm'));
+  return m ? m[1] : '';
+}
+const topKeyExists = (text, key) => {
+  const esc = String(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp('^' + esc + '\\s*:(\\s|$|#)', 'm').test(String(text || ''));
+};
+// 锚点名的下一个可用名：&host 已被别的定义占用时顺延 host2/host3（定义块与引用必须同名）
+function freeAnchorName(base) {
+  const defs = scanYamlAnchors(state.raw).defs;
+  if (!defs.has(base)) return base;
+  for (let i = 2; i < 60; i++) if (!defs.has(base + i)) return base + i;
+  return base + '-' + Date.now();
+}
+// 生效的混淆域名：yq 逐条顺序执行，取最后一条「无条件 .servername = 字面量」的赋值，
+// 显示时去掉两侧引号；没有这种赋值返回 ''（值引用其它字段/高级形态都不算）
+function obfServername(exprs) {
+  let sni = '';
+  providerExprs({ override: { 'override-expr': exprs } }).forEach(line => {
+    const p = exprVizParse(line);
+    if (!p || p.kind !== 'set' || (p.op || '=') !== '=' || normExpr(p.select || '') !== '') return;
+    if (exprPathCanon(p.path) !== '.servername') return;
+    const raw = String(p.value || '').trim();
+    if (!/^["'].*["']$/.test(raw)) return;
+    sni = raw.slice(1, -1);
+  });
+  return sni;
+}
+const obfHasServername = exprs => !!obfServername(exprs);
+// 改写所有「无条件 .servername = 字面量」为同一值：新配置经判重只有一条，存量可能留了多条
+//（前几条是死代码），一并改掉避免显示值与实际生效值不一致
+function obfWithServername(exprs, sni) {
+  return providerExprs({ override: { 'override-expr': exprs } }).map(line => {
+    const p = exprVizParse(line);
+    if (!p || p.kind !== 'set' || (p.op || '=') !== '=' || normExpr(p.select || '') !== '') return line;
+    if (exprPathCanon(p.path) !== '.servername') return line;
+    const raw = String(p.value || '').trim();
+    if (!/^["'].*["']$/.test(raw)) return line;
+    return exprVizBuild({ kind: 'set', select: p.select, path: p.path, op: '=', value: JSON.stringify(sni) });
+  });
+}
+// 订阅是否继承了某锚点：字段级 `override: { …, <<: *name }` / 块式 `<<: *name` / 整体 `override: *name`
+function subInheritsAnchor(topKey, entryKey, fieldKey, name) {
+  if (!entryKey || !name) return false;
+  const f = entryFieldAnchors(state.raw, topKey, entryKey, 'map').find(x => x.key === fieldKey);
+  return !!f && (f.aliasRef === name || (f.merges || []).includes(name));
+}
+// 新建/补齐顶层定义块（幂等）：已带锚点直接复用；键已存在但没锚点 → 挂锚点并移到文件头；
+// 键不存在 → 按 obfuscationDef(sni) 新建。锚点必须先于引用出现在文本里，故统一放文件头。
+function ensureObfuscationDef(sni) {
+  const text = state.raw || '';
+  const exist = topKeyAnchor(text, OBFUSCATION_KEY);
+  if (exist) return exist;
+  const anchor = freeAnchorName(OBFUSCATION_ANCHOR);
+  const hasKey = topKeyExists(text, OBFUSCATION_KEY) || Object.prototype.hasOwnProperty.call(state.cfg || {}, OBFUSCATION_KEY);
+  let value;
+  if (hasKey) {
+    // 已有 混淆覆写 键（无锚点）：尊重用户已有内容，只在缺 .servername 赋值时补一条
+    const cur = state.cfg && state.cfg[OBFUSCATION_KEY];
+    value = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? deepClone(cur) : obfuscationDef(sni);
+    let exprs = providerExprs({ override: value });
+    if (!exprs.length) exprs = obfuscationExprs(sni);
+    else if (!obfHasServername(exprs)) exprs = [`.servername = ${JSON.stringify(sni)}`, ...exprs];
+    value['override-expr'] = exprs;
+  } else {
+    value = obfuscationDef(sni);
+  }
+  if (!commitConfigEdit(cfg => { set(cfg, OBFUSCATION_KEY, value); },
+    [{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value }])) return '';
+  return anchor;
+}
+// 快速修改混淆域名：改的是顶层定义块里的 .servername（所有继承该锚点的订阅同步生效）。
+// 用 patchAnchorDefBlock 保结构改写，不动其它键、锚点名与排版。
+function patchObfuscationSni(anchor, sni) {
+  const text = state.raw || '';
+  if (!anchor || !topKeyExists(text, OBFUSCATION_KEY)) { uiToast('配置里还没有「混淆覆写」定义块，请先开启混淆覆写'); return false; }
+  const def = anchorDefValue(text, anchor);
+  if (!def || typeof def !== 'object' || Array.isArray(def)) { uiToast('「混淆覆写」定义块形态异常，请到工具页改源码'); return false; }
+  let exprs = providerExprs({ override: def });
+  if (!exprs.length) exprs = obfuscationExprs(sni);
+  else if (!obfHasServername(exprs)) exprs = [`.servername = ${JSON.stringify(sni)}`, ...exprs];
+  else exprs = obfWithServername(exprs, sni);
+  const next = { ...deepClone(def), 'override-expr': exprs };
+  let patched;
+  try { patched = patchAnchorDefBlock(text, OBFUSCATION_KEY, next); } catch (e) { uiToast('未修改：' + ((e && e.message) || e), 4200); return false; }
+  if (patched === text) return true;   // 值没变：无需提交，按成功处理
+  if (!applyConfigDraft(patched)) return false;
+  return true;
+}
 
 export function renderSubs(el) { return renderKeepScroll(() => renderSubsCore(el)); }
 function renderSubsCore(el) {
@@ -823,6 +945,10 @@ function renderSubsCore(el) {
     subCard.append(h('div', { class: 'empty', text: '暂无订阅，可添加远程或本地订阅' }));
     el.append(subCard);
   } else {
+    // 「混淆覆写」徽章：继承了顶层锚点的订阅，标注实际生效的 .servername 值
+    const obfAnchor = topKeyAnchor(state.raw, OBFUSCATION_KEY);
+    const obfAnchorSni = obfAnchor
+      ? obfServername(providerExprs({ override: anchorDefValue(state.raw, obfAnchor) || {} })) : '';
     Object.entries(pp).forEach(([name, cfg]) => {
       const url = cfg && cfg.url ? String(cfg.url) : '';
       const stype = (cfg && cfg.type) ? String(cfg.type) : 'http';
@@ -831,10 +957,13 @@ function renderSubsCore(el) {
       const intervalText = stype === 'file' ? '不适用（本地文件）' : (cfg && cfg.interval ? cfg.interval + 's' : '默认');
       // 已套用「钉钉直连」写法的订阅在类型徽章左侧加同款胶囊徽章，列表一眼可见
       const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;
+      // 继承了「混淆覆写」锚点的订阅同款徽章，内容为实际生效的 .servername（不含引号）
+      const obfBadge = (obfAnchor && subInheritsAnchor('proxy-providers', name, 'override', obfAnchor))
+        ? badge(obfServername(providerExprs(cfg)) || obfAnchorSni || '混淆', 'b') : null;
       subCard.append(h('div', { class: 'rule-item ep-row' },
         h('div', { class: 'ep-main' },
           h('div', { class: 'ep-title' },
-            h('span', { class: 'ep-name', text: name }), ddBadge, badge(stype, 'b')),
+            h('span', { class: 'ep-name', text: name }), obfBadge, ddBadge, badge(stype, 'b')),
           h('div', { class: 'ep-url', text: subTitle }),
           h('div', { class: 'ep-url', style: 'margin-top:1px', text: `更新间隔: ${intervalText}` })),
         h('span', { class: 'ep-acts' },
@@ -1210,15 +1339,8 @@ function renderSubsCore(el) {
       { label: '开启 UDP', scope: 'normal', exprs: ['.udp = true'] },
       { label: '删除跳过证书校验', scope: 'normal', exprs: ['del(.skip-cert-verify)'] },
       { label: '仅保留 TLS', scope: 'normal', exprs: ['(select(.port == 443) | .tls) = true'] },
-      { label: '混淆覆写', scope: 'normal', exprs: [
-        '.servername = "填免流混淆"',
-        '.sni = .servername',
-        '(select(.network == "ws") | .["ws-opts"].headers.Host) = .servername',
-        '(select(.network == "http") | .["http-opts"].headers.Host) = [.servername]',
-        '(select(.network == "h2") | .["h2-opts"].headers.Host) = [.servername]',
-        '(select(.network == "xhttp") | .["xhttp-opts"].headers.Host) = .servername',
-        '(select(.type == "cns") | .headers.Host) = .servername',
-      ] },
+      // 与顶层「混淆覆写」定义块同一份表达式（obfuscationExprs），按钮填的是占位值待用户改
+      { label: '混淆覆写', scope: 'normal', exprs: obfuscationExprs('填免流混淆') },
       // 移除请求头验证：del_host 仅在 headers 无自定义 Host 时生效，所以先删掉 Host 与 X-T5-Auth
       { label: '移除请求头验证', scope: 'baidu',
         exprs: ['.del_host = true | del(.headers.Host) | del(.headers["X-T5-Auth"])'],
@@ -1276,6 +1398,8 @@ function renderSubsCore(el) {
       renderExpr();
       markDirty(target);
     };
+    // 混淆覆写开关的同步回调（开关在 anch 之后建，先挂空位；chips 变化时回填同步）
+    const obfHooks = { sync: null };
     const anch = anchorSection('proxy-providers', oldName, 'map', {
       applyValues(vals) {
         Object.keys(vals).forEach(k => { target[k] = deepClone(vals[k]); });
@@ -1288,8 +1412,116 @@ function renderSubsCore(el) {
       },
       // 锚点合并继承需要读当前字段值（本地键保留且优先，见 anchorSection.applyFieldRule）
       getFieldValue(key) { return target[key]; },
+      // chips 增删改后同步「混淆覆写」开关态（开关与 chips 是同一份字段级规则的两个入口）
+      onFieldRules() { if (obfHooks.sync) obfHooks.sync(); },
     });
     sec('YAML 锚点', ...anch.nodes);
+
+    // ---- 混淆覆写快捷开关（override-expr 分区首行）----
+    // 开启：确保配置顶部有「混淆覆写: &host { override-expr: […] }」定义块（没有就地新建，
+    //       锚点必须先于引用出现故放文件头），再把本订阅 override 绑成继承该锚点
+    //       （走 anchorSection 的字段级规则 → 与「二级锚点」chips 同源，保存时一并提交）。
+    // 关闭：只摘本订阅的字段级继承；定义块与其它订阅都不动。
+    // 值：读取定义块里生效的 .servername（去掉两侧引号）显示在开关旁，点开可快速改定义块。
+    let obfCreatedHere = '';   // 本次开关新建的锚点名（取消且无人引用时整块退回）
+    let obfBeforeText = '';
+    const obfAnchorName = () => topKeyAnchor(state.raw, OBFUSCATION_KEY);
+    const obfDefExprs = (a) => a ? providerExprs({ override: anchorDefValue(state.raw, a) || {} }) : [];
+    const obfValEl = h('button', { class: 'chip obf-chip', type: 'button', hidden: true, onclick: () => obfEditSni() });
+    const obfDesc = h('div', { class: 'f-desc' });
+    const obfSw = switchCtl(false, (on) => obfToggle(on));
+    const obfSync = () => {
+      const a = obfAnchorName();
+      const r = anch.getFieldRule('override');
+      const on = !!a && r.value === a;
+      if (obfSw.firstChild) obfSw.firstChild.checked = on;
+      obfValEl.hidden = !on;
+      if (on) obfValEl.textContent = obfServername(obfDefExprs(a)) || obfServername(providerExprs(target)) || '未设置';
+      obfDesc.textContent = on
+        ? `本订阅 override 继承顶层「${OBFUSCATION_KEY}: &${a}」；点右侧值可改混淆域名（改的是定义块，全部继承的订阅一起生效）`
+        : '开启后本订阅 override 继承顶层「混淆覆写」锚点（表达式只维护一份）；配置里没有该定义块时自动在顶部新建';
+    };
+    obfHooks.sync = obfSync;
+    const obfToggle = (on) => {
+      if (on) {
+        const had = topKeyExists(state.raw, OBFUSCATION_KEY);
+        if (!had) obfBeforeText = state.raw || '';
+        // 本订阅已有 .servername 值时延用它，否则用默认混淆域名
+        const a = ensureObfuscationDef(obfServername(providerExprs(target)) || OBFUSCATION_DEFAULT_SNI);
+        if (!a) { obfSync(); return; }        // 新建失败：commitConfigEdit 已给出原因，开关弹回
+        if (!had) obfCreatedHere = a;
+        if (!anch.setFieldRule('override', 'merge', a)) {
+          uiToast('本订阅 override 有多个继承来源，已锁定字段级编辑，请到配置文本里调整');
+          if (!had && obfCreatedHere === a) { applyConfigDraft(obfBeforeText, { quiet: true }); obfCreatedHere = ''; }
+          obfSync(); return;
+        }
+      } else {
+        anch.setFieldRule('override', 'merge', '');
+        obfPruneInherited();                  // 全靠继承的键随之删除，本地覆写保留
+      }
+      obfSync();
+      // 这里不重绘列表：绑定/摘除要等「加入待保存」落进源码才成立，
+      // 提交路径（commitSubEditor）自己会 renderSubs，提前重绘反而显示过期的继承状态。
+    };
+    // 解除继承：把「与定义块同值」的 override 键视为纯继承内容删掉（不同值的是本地覆写，保留）
+    const obfPruneInherited = () => {
+      const a = obfAnchorName();
+      const d = a ? anchorDefValue(state.raw, a) : null;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+      if (!target.override || typeof target.override !== 'object' || Array.isArray(target.override)) return;
+      const rest = {};
+      Object.keys(target.override).forEach(k => {
+        if (k in d && JSON.stringify(target.override[k]) === JSON.stringify(d[k])) return;
+        rest[k] = deepClone(target.override[k]);
+      });
+      if (Object.keys(rest).length) target.override = rest; else delete target.override;
+      refreshProviderForm({});
+    };
+    // 点值 → 子弹层快速改混淆域名（写回定义块，保结构 patch，不动其它键与锚点名）
+    const obfEditSni = () => {
+      const a = obfAnchorName();
+      if (!a) { ntoast('请先开启混淆覆写'); return; }
+      const before = anchorDefValue(state.raw, a);
+      const cur = obfServername(obfDefExprs(a)) || obfServername(providerExprs(target));
+      const inp = h('input', { type: 'text', value: cur, placeholder: '混淆域名，如 v.qq.com', style: 'width:100%' });
+      const close3 = openChildSheet('修改混淆域名', { fit: true },
+        h('div', { class: 'note', text: `值取自配置顶部的「${OBFUSCATION_KEY}: &${a}」定义块；改这里 = 改定义块，所有继承 *${a} 的订阅同步生效。` }),
+        h('div', { class: 'f-row' },
+          h('div', { class: 'f-label' }, '.servername', h('div', { class: 'f-desc', text: '免流混淆域名，不用写引号；.sni 与各类 headers.Host 都跟着它走' })),
+          h('div', { class: 'f-ctl' }, inp)),
+        h('div', { style: 'display:flex;gap:10px;margin-top:12px' },
+          h('button', { class: 'btn block', text: '取消', onclick: () => close3() }),
+          h('button', { class: 'btn block pri', text: '加入待保存', onclick: () => {
+            const v = (inp.value || '').trim().replace(/^["']+|["']+$/g, '');
+            if (!v) { ntoast('请填写混淆域名'); return; }
+            if (!patchObfuscationSni(a, v)) return;
+            close3();
+            obfRefreshModel(before);   // 继承来的表达式跟着刷新，本地覆写不动
+            renderSubs(el);
+            obfSync();
+          } })));
+      focusTextInput(inp, { reveal: true });
+    };
+    // 定义块改完后刷新表单：只替换「原本与旧定义同值」的键（这些值来自继承），
+    // 用户自己改过的本地覆写保持不动。
+    const obfRefreshModel = (before) => {
+      const a = obfAnchorName();
+      const now = a ? anchorDefValue(state.raw, a) : null;
+      if (!now || typeof now !== 'object' || Array.isArray(now)) return;
+      if (!target.override || typeof target.override !== 'object' || Array.isArray(target.override)) return;
+      let touched = false;
+      Object.keys(target.override).forEach(k => {
+        if (before && k in before && k in now
+          && JSON.stringify(target.override[k]) === JSON.stringify(before[k])) {
+          target.override[k] = deepClone(now[k]); touched = true;
+        }
+      });
+      if (touched) refreshProviderForm({});
+    };
+    exprBox.prepend(h('div', { class: 'f-row', style: 'margin-bottom:6px' },
+      h('div', { class: 'f-label' }, '混淆覆写', obfDesc),
+      h('div', { class: 'f-ctl', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end' }, obfValEl, obfSw)));
+    obfSync();
 
     function commitSubEditor(candidate = target) {
       candidate = deepClone(candidate);
@@ -1337,6 +1569,16 @@ function renderSubsCore(el) {
       } }));
     closeSheet();
     const close = openSheet(isNew ? '添加订阅（全字段）' : `编辑订阅 — ${oldName}`, ...secs, saveBtn);
+    // 关闭（含点「取消」/遮罩/抓条下滑）时：定义块若是本次开关新建、而最终没有任何订阅继承它
+    //（订阅绑定还没提交就取消了），把新建的顶层键整体退回——取消不该在源码里留孤儿「混淆覆写」。
+    // 已提交 加入待保存 时 override 里会有 *锚点 引用，refs>0 自动跳过退回。
+    close.onClose = () => {
+      if (!obfCreatedHere) return;
+      const a = obfCreatedHere; obfCreatedHere = '';
+      if ((scanYamlAnchors(state.raw).refs.get(a) || 0) > 0) { obfBeforeText = ''; return; }
+      if (obfBeforeText && state.raw !== obfBeforeText) applyConfigDraft(obfBeforeText, { quiet: true });
+      obfBeforeText = '';
+    };
   }
 }
 
@@ -1431,12 +1673,18 @@ function anchorSection(topKey, oldName, kind, formApi) {
   const fValBox = h('div', {}, fMergeSel);
   const syncValCtl = () => { fValBox.innerHTML = ''; fValBox.append(fModeSel.value === 'alias' ? fAliasSel : fMergeSel); };
   const fChips = h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px' });
-  const MODE_LAB = { def: '定义 &', merge: '继承 <<: *', alias: '引用 *' };
+  // 动作名只写动作，锚点前缀（& / *）统一由 valLab 带出：此前标签里也写了 &/*，
+  // 拼出来是「继承 <<: **host」「定义 &&host」这种双符号
+  const MODE_LAB = { def: '定义', merge: '继承 <<:', alias: '引用' };
   const renderChips = () => {
+    // 规则变化通知表单（订阅编辑器的「混淆覆写」开关据此同步开关态）：
+    // 首帧渲染时 formApi 里的回调可能还没挂上，调用方自己保证幂等/空值安全
+    if (formApi && typeof formApi.onFieldRules === 'function') { try { formApi.onFieldRules(); } catch (e) { /* 同步失败不影响锚点编辑 */ } }
     fChips.innerHTML = '';
     if (!rules.length) fChips.append(h('span', { style: 'color:var(--text-3);font-size:12px', text: '未设置字段级锚点' }));
     rules.forEach((r, ri) => {
-      const valLab = r.value ? (r.mode === 'def' ? '&' + r.value : r.mode === 'merge' ? '*' + r.value : '*' + r.value) : (r.mode === 'merge' ? '(不继承)' : '(恢复本地值)');
+      const valLab = r.value ? (r.mode === 'def' ? ' &' + r.value : ' *' + r.value)
+        : (r.mode === 'merge' ? '（已取消继承）' : '（已恢复本地值）');
       const kids = [h('span', { text: `${r.key} · ${MODE_LAB[r.mode]}${valLab}${r.locked ? '（多来源锁定）' : ''}` })];
       if (!r.locked) kids.push(h('button', { class: 'x', text: '×', onclick: () => {
         if (r.fromText) r.value = ''; else rules.splice(ri, 1);
@@ -1517,20 +1765,58 @@ function anchorSection(topKey, oldName, kind, formApi) {
     //   「继承锚点后 override 字段内已存在的参数被清除」的根因。
     //   与锚点同值的键保留同值即可，保存侧 applyAnchorOps 的收敛逻辑会把它们
     //   从本地行里删掉（值由 << 提供），不会留冗余。
-    if (val && formApi && typeof formApi.applyFieldValue === 'function') {
-      const aval = anchorDefValue(state.raw, val);
-      if (aval !== undefined && (mode === 'alias' || (aval && typeof aval === 'object' && !Array.isArray(aval)))) {
-        let applyVal = aval;
-        if (mode === 'merge' && typeof formApi.getFieldValue === 'function') {
-          const cur = formApi.getFieldValue(fk);
-          if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
-            applyVal = { ...aval };
-            for (const k of Object.keys(cur)) applyVal[k] = deepClone(cur[k]);
-          }
-        }
-        formApi.applyFieldValue(fk, applyVal);
+    if (val) applyRuleToForm(fk, mode, val);
+  };
+  // 把锚点内容落到表单字段：alias（*）整值替换（引用语义本来就没有本地内容）；
+  // merge（<<）把锚点参数作为默认值并入，本地已有键保留且优先（YAML 显式键胜过合并键）。
+  // 与快捷开关（如订阅的「混淆覆写」）共用，保证两条入口的表单结果一致。
+  function applyRuleToForm(fk, mode, val) {
+    if (!fk || !val || !formApi || typeof formApi.applyFieldValue !== 'function') return;
+    const aval = anchorDefValue(state.raw, val);
+    if (aval === undefined) return;
+    if (mode !== 'alias' && !(aval && typeof aval === 'object' && !Array.isArray(aval))) return;
+    let applyVal = aval;
+    if (mode === 'merge' && typeof formApi.getFieldValue === 'function') {
+      const cur = formApi.getFieldValue(fk);
+      if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+        applyVal = { ...aval };
+        for (const k of Object.keys(cur)) applyVal[k] = deepClone(cur[k]);
       }
     }
+    formApi.applyFieldValue(fk, applyVal);
+  }
+  // 供外部快捷开关读写某字段的字段级锚点规则：与 chips 共用同一份 rules 数据源，
+  // 保存时仍由 validate() 统一产出锚点操作（不会各写各的、互相覆盖）。
+  const setFieldRule = (fk, mode, value) => {
+    const f0 = fieldStates.find(f => f.key === fk);
+    if (!fk || (f0 && f0.multi)) return false;   // 多来源锁定的字段不覆盖
+    const i = rules.findIndex(x => x.key === fk && !x.locked);
+    const v = String(value || '').trim();
+    if (!v) {
+      if (i >= 0) { if (rules[i].fromText) rules[i].value = ''; else rules.splice(i, 1); }
+      renderChips();
+      return true;
+    }
+    if (i >= 0) { rules[i].mode = mode; rules[i].value = v; }
+    else {
+      const rule = { key: fk, mode, value: v, fromText: false };
+      if (mode === 'merge') rule.oldMerge = (f0 && f0.merges.length === 1 ? f0.merges[0] : '');
+      if (mode === 'alias') rule.oldAlias = (f0 && f0.aliasRef) || '';
+      rules.push(rule);
+    }
+    renderChips();
+    applyRuleToForm(fk, mode, v);
+    return true;
+  };
+  // 当前生效的字段级规则（含只存在于源码文本里的形态）：开关态由此还原，不靠额外状态记账
+  const getFieldRule = (fk) => {
+    const r = rules.find(x => x.key === fk);
+    if (r) return { mode: r.mode, value: r.value || '', locked: !!r.locked };
+    const f = fieldStates.find(x => x.key === fk);
+    if (f && f.aliasRef) return { mode: 'alias', value: f.aliasRef, locked: false };
+    if (f && f.merges.length === 1) return { mode: 'merge', value: f.merges[0], locked: false };
+    if (f && f.merges.length > 1) return { mode: 'merge', value: f.merges[0], locked: true };
+    return { mode: 'merge', value: '', locked: false };
   };
 
   fKeySel.addEventListener('change', syncCtlFromField);
@@ -1559,6 +1845,8 @@ function anchorSection(topKey, oldName, kind, formApi) {
 
   return {
     nodes,
+    setFieldRule,
+    getFieldRule,
     validate(newName, getFinal) {
       // 一级 &定义 动作已下线：本编辑器只产出 继承换绑(merge) 与 字段级(fieldOps) 改动
       let mergeChg = false; let mergeVal;
@@ -1582,12 +1870,26 @@ function anchorSection(topKey, oldName, kind, formApi) {
         } else if (r.mode === 'merge') {
           if (v === (r.oldMerge || '')) continue;
           const fo = { key: r.key, merge: v || null };
-          if (getFinal) { try { const fv = getFinal()[r.key]; if (fv && typeof fv === 'object') fo.expand = JSON.parse(JSON.stringify(fv)); } catch (e) { /* 快照失败不物化，核心守卫兜底 */ } }
+          if (getFinal) {
+            try {
+              const fv = getFinal()[r.key];
+              // 字段已整体从模型里删掉（如关掉「混淆覆写」后 override 只剩继承内容被一并摘除）：
+              // 保存文本按新模型写时该行已不存在，再发摘除操作只会因「找不到本地行」拒收整笔提交
+              if (fv === undefined) continue;
+              if (fv && typeof fv === 'object') fo.expand = JSON.parse(JSON.stringify(fv));
+            } catch (e) { /* 快照失败不物化，核心守卫兜底 */ }
+          }
           fieldOps.push(fo);
         } else {
           if (v === (r.oldAlias || '')) continue;
           const fo = { key: r.key, aliasRef: v || null };
-          if (getFinal) { try { const fv = getFinal()[r.key]; if (fv !== undefined) fo.expand = fv === null ? null : JSON.parse(JSON.stringify(fv)); } catch (e) { /* ignore */ } }
+          if (getFinal) {
+            try {
+              const fv = getFinal()[r.key];
+              if (fv === undefined) continue;   // 同上：字段已删，无需再摘引用
+              fo.expand = fv === null ? null : JSON.parse(JSON.stringify(fv));
+            } catch (e) { /* ignore */ }
+          }
           fieldOps.push(fo);
         }
       }

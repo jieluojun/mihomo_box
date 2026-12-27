@@ -4469,6 +4469,12 @@ export function applyAnchorOps(text, ops, Y = jsyaml) {
         } else {
           // 清除引用：按 expand 快照把字段值回填为本地行（快照缺失=字段置空值）
           const snapshot = f.expand;
+          if (snapshot === undefined) {
+            // 快照 undefined = 该字段已从模型里删除：连键行与残留子行一起移除，不留空键
+            lines.splice(fl, fEnd - fl);
+            fEnd = fl;
+            continue;
+          }
           const cm = lines[fl].match(/(\s+#.*)$/);
           const comment = cm ? ' ' + cm[1].trim() : '';
           let head = ' '.repeat(ci) + f.key + ':';
@@ -4495,6 +4501,10 @@ export function applyAnchorOps(text, ops, Y = jsyaml) {
           if (nl == null) notes.push(`字段「${f.key}」流式行重建失败，继承操作跳过`);
           else {
             lines[fl] = nl;
+            // 解除继承后该字段只剩空映射（原本全靠 << 继承、没有本地键）：连键行一起删掉，
+            // 配置里不留 `override: {}` 这种无意义空字段。
+            if (!f.merge && !(expandObj && Object.keys(expandObj).length)
+              && /^\s*(?:[^:#]+:\s*)?\{\s*\}\s*(?:#.*)?$/.test(nl)) lines.splice(fl, 1);
             // 收敛：flow 字段行里与锚点定义同名同值的段删掉（<< 段与含 &/* 的段不动）
             if (f.merge) {
               const aval = anchorMapValue(lines, f.merge, Y);
@@ -4556,6 +4566,15 @@ export function applyAnchorOps(text, ops, Y = jsyaml) {
           if (block.length) {
             const insAt = blockTailPos(lines, fl + 1, fEnd, fci2);
             lines.splice(insAt, 0, ...block);
+          } else if (!f.merge) {
+            // 解除继承后字段块已无子字段（原本只有 << 一行）：连键行一起删掉，
+            // 不留 `override:` 空键（与上面流式路径同样处理）。
+            let hasChild = false;
+            for (let i = fl + 1; i < fEnd; i++) {
+              const l = lines[i];
+              if (l && l.trim() && (l.match(/^\s*/)[0].length > ci)) { hasChild = true; break; }
+            }
+            if (!hasChild) lines.splice(fl, fEnd - fl);
           }
           // 收敛：字段级继承建立/换绑后，子字段里与锚点定义同名同值的删掉（值已由
           // 字段内 << 提供）；不同值的子字段保留为覆写；带 &定义/*别名值的子字段跳过

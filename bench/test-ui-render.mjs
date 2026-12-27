@@ -113,6 +113,16 @@ window.navigator.clipboard = { writeText: async () => {} };
 const realLog = console.log;
 const realError = console.error;
 
+// js-yaml 是 index.html 里的全局 vendor 脚本（不是 ES 模块），jsdom 不会自己去加载：
+// 手工执行同一份文件，让 core.js/pages-flow.js 里的裸 `jsyaml` 与真机一致，
+// 锚点/草稿提交一类的代码路径才测得到。
+try {
+  window.eval(fs.readFileSync(path.join(UI, 'js/vendor/js-yaml.min.js'), 'utf8'));
+} catch (e) {
+  realLog('warn: 无法加载 vendor/js-yaml.min.js — ' + (e && e.message));
+}
+if (!window.jsyaml) realLog('warn: window.jsyaml 未就绪，锚点/草稿相关断言可能失败');
+
 // 看门狗：渲染异常被下面 / error 事件吞掉后，jsdom 的定时器会让进程一直活着
 // （表现为「测试挂住」）。超时直接判失败并退出，别让 CI 干等。
 const watchdog = setTimeout(() => {
@@ -461,6 +471,253 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(false, '代理集合「钉钉直连」徽章测试执行异常：' + (e && e.message ? e.message : String(e)));
   } finally {
     core.state.cfg = prevCfg;
+    box.remove();
+  }
+}
+
+// ---------- 9. 订阅「混淆覆写」开关：新建锚点定义块 + 字段级继承 + 值徽章 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow, Y = window.jsyaml;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  const setCfg = (text) => { core.state.raw = text; core.state.cfg = Y.load(text); core.state.cfgError = null; core.state.dirty = false; };
+  const lineOf = (text, re) => (String(text).split('\n').find(l => re.test(l)) || '').trim();
+  const lineNo = (text, re) => String(text).split('\n').findIndex(l => re.test(l));
+  // 取两个同级行之间的条目块：必须按「行」切，core.state.raw 是字符串，直接 slice 会切成字符
+  const blockOf = (text, fromRe, toRe) => {
+    const ls = String(text).split('\n');
+    const a = ls.findIndex(l => fromRe.test(l));
+    const b = ls.findIndex((l, i) => i > a && toRe.test(l));
+    return a < 0 ? '' : ls.slice(a, b < 0 ? ls.length : b).join('\n');
+  };
+  const findBtn = (t) => [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
+    .find(b => (b.textContent || '').trim() === t);
+  const obfRow = () => [...document.querySelectorAll('#sheetContent .f-row')]
+    .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+  try {
+    box.id = 'p9-box';
+    document.body.append(box);
+    // 基线配置：没有「混淆覆写」顶层键，两个订阅各自只有本地 override 键
+    const RAW0 = [
+      'mixed-port: 7890',
+      'proxy-providers:',
+      '  百度直连:',
+      '    type: http',
+      '    url: "https://example.com/a"',
+      '    override: { additional-prefix: "百度直连/" }',
+      '  CNS订阅:',
+      '    type: http',
+      '    url: "https://example.com/b"',
+      '    override: { additional-prefix: "CNS/" }',
+      'rules:',
+      '  - MATCH,DIRECT',
+      '',
+    ].join('\n');
+    setCfg(RAW0);
+    flow.renderSubs(box);
+    const editBtn = () => [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === '百度直连')
+      .querySelector('.ep-acts .mini-btn');
+    editBtn().click();
+    const row = obfRow();
+    ok(!!row, '订阅编辑器里有「混淆覆写」开关行');
+    const swInput = row && row.querySelector('.switch input');
+    ok(!!swInput && swInput.checked === false, '未继承时开关默认关闭');
+    ok(row && row.querySelector('button.obf-chip').hidden === true, '关闭时不显示混淆域名值徽章');
+    // 打开开关：新建顶层定义块 + 绑定字段级继承
+    swInput.checked = true;
+    swInput.dispatchEvent(new window.Event('change'));
+
+    ok(lineNo(core.state.raw, /^混淆覆写:/) < lineNo(core.state.raw, /^proxy-providers:/),
+      '新建的定义块排在 proxy-providers 之前（锚点必须先于引用）');
+    ok(lineNo(core.state.raw, /^mixed-port:/) > lineNo(core.state.raw, /^混淆覆写:/) || lineNo(core.state.raw, /^混淆覆写:/) === 0,
+      '定义块移到文件头部区，不追加在文件尾');
+    ok(swInput.checked === true, '开启后开关保持选中');
+    const chip = row.querySelector('button.obf-chip');
+    okEq(chip.hidden, false, '开启后显示混淆域名值徽章（hidden 标记）');
+    okEq(chip.textContent, 'v.qq.com', '值徽章显示定义块里生效的 .servername，且不带引号');
+    ok([...row.querySelectorAll('.f-desc')].some(d => /&host/.test(d.textContent)),
+      '开关行说明当前继承的锚点名');
+    ok([...document.querySelectorAll('#sheetContent .chip:not(.obf-chip) span')]
+      .some(s => /override · 继承 <<: \*host/.test(s.textContent)),
+      '开关走「二级锚点」同一份规则，chips 里可见 override 继承 *host');
+    // 提交订阅：override 行写成 { 本地键, <<: *host }
+    findBtn('加入待保存').click();
+    const subBlock = blockOf(core.state.raw, /^  百度直连:/, /^  CNS订阅:/);
+    ok(/override: \{[^}]*additional-prefix: "百度直连\/"[^}]*<<: \*host/.test(subBlock),
+      `保存后 override 继承锚点且保留本地键（实际 ${lineOf(subBlock, /override:/)}）`);
+    ok(!/\.servername = "v\.qq\.com"/.test(subBlock), '继承的表达式不再重复写进订阅（收敛为锚点来源）');
+    core.state.cfg = Y.load(core.state.raw);
+    flow.renderSubs(box);
+    const tags = (name) => [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
+      .querySelectorAll('.ep-title .badge');
+    okEq([...tags('百度直连')].map(b => b.textContent).join(','), 'v.qq.com,http',
+      '继承了混淆覆写的订阅在类型徽章左侧显示 .servername 值徽章');
+    okEq([...tags('CNS订阅')].map(b => b.textContent).join(','), 'http', '未继承的订阅不加徽章');
+    // 关掉开关：只摘本订阅的字段级继承，定义块与其它订阅不动
+    editBtn().click();
+    const row2 = obfRow();
+    const sw2 = row2.querySelector('.switch input');
+    okEq(sw2.checked, true, '重新打开编辑器时开关按继承状态还原');
+    okEq(row2.querySelector('button.obf-chip').textContent, 'v.qq.com', '重新打开时值徽章仍在');
+    sw2.checked = false;
+    sw2.dispatchEvent(new window.Event('change'));
+    findBtn('加入待保存').click();
+    const subBlock2 = blockOf(core.state.raw, /^  百度直连:/, /^  CNS订阅:/);
+    ok(!/<<: \*host/.test(subBlock2), `关闭后本订阅不再继承锚点（实际 ${lineOf(subBlock2, /override:/)}）`);
+    ok(/additional-prefix: "百度直连\/"/.test(subBlock2), '关闭继承时本地 override 键保留');
+    ok(/混淆覆写: &host \{/.test(core.state.raw), '关闭单个订阅不影响顶层定义块');
+    // 取消回退：新建的定义块无人引用时整块退回，不留孤儿键
+    const beforeCancel = core.state.raw;
+    editBtn().click();
+    const row3 = obfRow();
+    row3.querySelector('.switch input').checked = true;
+    row3.querySelector('.switch input').dispatchEvent(new window.Event('change'));
+    ok(/override: \{[^}]*additional-prefix/.test(core.state.raw), '已有本地 override 行不受开关拨动影响（绑定待发保存）');
+    findBtn('取消').click();
+    ok(core.state.raw === beforeCancel, '取消关闭编辑器后配置文本回到打开前（不留下未提交的绑定）');
+    // 取消回退：本轮新建、且最终没人继承的定义块整块退回，不留孤儿顶层键
+    setCfg(RAW0);
+    flow.renderSubs(box);
+    editBtn().click();
+    const row4 = obfRow();
+    row4.querySelector('.switch input').checked = true;
+    row4.querySelector('.switch input').dispatchEvent(new window.Event('change'));
+    ok(/^混淆覆写: &host\b/m.test(core.state.raw), '开启开关即新建顶层定义块（未保存也可见，便于直接改值）');
+    findBtn('取消').click();
+    ok(!/混淆覆写:/.test(core.state.raw), '取消后无人继承的新建定义块整体退回，不留孤儿键');
+  } catch (e) {
+    ok(false, '混淆覆写开关流程执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    Object.assign(core.state, prev);
+    core.closeSheet();
+    box.remove();
+  }
+}
+
+// ---------- 10. 定义块已存在：直接继承、点值改混淆（全局生效）、纯继承订阅摘除字段 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow, Y = window.jsyaml;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  try {
+    core.state.raw = [
+      'mixed-port: 7890',
+      `混淆覆写: &host { override-expr: ['.servername = "v.qq.com"', '.sni = .servername'] }`,
+      'proxy-providers:',
+      '  CNS订阅:',
+      '    type: http',
+      '    url: "https://example.com/b"',
+      '    override: { additional-prefix: "CNS/", <<: *host }',
+      '  免流节点:',
+      '    type: file',
+      '    path: ./proxies/m.yaml',
+      '    override: { <<: *host }',
+      '',
+    ].join('\n');
+    core.state.cfg = Y.load(core.state.raw);
+    core.state.cfgError = null; core.state.dirty = false;
+    const rowTags = (name) => [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
+      .querySelectorAll('.ep-title .badge');
+    flow.renderSubs(box);
+    okEq([...rowTags('CNS订阅')].map(b => b.textContent).join(','), 'v.qq.com,http',
+      '继承已有锚点的订阅显示 .servername 值徽章（已有定义块不重复新建）');
+    okEq([...rowTags('免流节点')].map(b => b.textContent).join(','), 'v.qq.com,file',
+      '只有 <<: *host 的订阅同样识别为继承');
+    const beforeLines = core.state.raw.split('\n').length;
+    okEq(beforeLines, 12, '基线文本行数（含末尾空行）');
+    const edit = (name) => [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
+      .querySelector('.ep-acts .mini-btn').click();
+    const obfRowEl = () => [...document.querySelectorAll('#sheetContent .f-row')]
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+    const findBtn2 = (t) => [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
+      .find(b => (b.textContent || '').trim() === t);
+    edit('CNS订阅');
+    const r1 = obfRowEl();
+    okEq(r1.querySelector('.switch input').checked, true, '已有继承的订阅打开编辑器即还原为开启');
+    okEq(r1.querySelector('button.obf-chip').textContent, 'v.qq.com', '值徽章显示当前混淆域名');
+    // 点值 → 子弹层改混淆域名（改的是顶层定义块，全部继承者一起变）
+    r1.querySelector('button.obf-chip').click();
+    const sheetTitle = (document.querySelector('#sheetContent h3') || {}).textContent;
+    okEq(sheetTitle, '修改混淆域名', '点值打开「修改混淆域名」子弹层');
+    const inp = document.querySelector('#sheetContent input[type=text]');
+    okEq(inp.value, 'v.qq.com', '输入框预填当前值（不带引号）');
+    inp.value = ' mq.qq.com ';
+    findBtn2('加入待保存').click();
+    ok(/\.servername = "mq\.qq\.com"/.test(core.state.raw), '定义块里的 .servername 已改写');
+    ok(!/\.servername = "v\.qq\.com"/.test(core.state.raw), '旧值不再残留');
+    ok(/\.sni = \.servername/.test(core.state.raw), '定义块其它表达式原样保留（保结构改写）');
+    ok(/^混淆覆写: &host \{.*\}$/m.test(core.state.raw), '已有 flow 单行风格不被打散');
+    ok(/override: \{ additional-prefix: "CNS\/", <<: \*host \}/.test(core.state.raw),
+      '订阅文本未被值修改动过（仍只有本地键 + 继承）');
+    flow.renderSubs(box);
+    okEq([...rowTags('CNS订阅')].map(b => b.textContent).join(','), 'mq.qq.com,http',
+      '改定义块后继承订阅的徽章值同步更新');
+    okEq([...rowTags('免流节点')].map(b => b.textContent).join(','), 'mq.qq.com,file',
+      '另一个继承订阅同步反映新值（全局一处维护）');
+    // 取消子弹层不改文本
+    edit('CNS订阅');
+    obfRowEl().querySelector('button.obf-chip').click();
+    document.querySelector('#sheetContent input[type=text]').value = 'zzz.com';
+    findBtn2('取消').click();
+    ok(!/zzz\.com/.test(core.state.raw), '子弹层点取消不写入定义块');
+    ok(/\.servername = "mq\.qq\.com"/.test(core.state.raw), '取消后定义块保持原值');
+    // 纯继承订阅关闭继承：override 全靠锚点 → 连键行一起摘除，不留空字段
+    edit('免流节点');
+    const r2 = obfRowEl();
+    r2.querySelector('.switch input').checked = false;
+    r2.querySelector('.switch input').dispatchEvent(new window.Event('change'));
+    findBtn2('加入待保存').click();
+    const ls = core.state.raw.split('\n');
+    const from = ls.findIndex(l => /^  免流节点:/.test(l));
+    const body = ls.slice(from).join('\n');
+    ok(!/^ *override:/m.test(body), `纯继承的 override 摘除后不留空字段（实际 ${JSON.stringify((body.match(/^ *override:.*$/m) || ['无'])[0])}）`);
+    ok(/additional-prefix: "CNS\/", <<: \*host/.test(core.state.raw), '其它订阅的继承关系不受影响');
+    ok(/^混淆覆写: &host \{/m.test(core.state.raw), '定义块保留（还有人继承）');
+    flow.renderSubs(box);
+    okEq([...rowTags('免流节点')].map(b => b.textContent).join(','), 'file', '摘除继承后该订阅不再有混淆徽章');
+    // 原样保存不该重排锚点：已继承的订阅打开后直接点「加入待保存」，文本应零变化
+    const rawStable = core.state.raw;
+    edit('CNS订阅');
+    okEq(obfRowEl().querySelector('.switch input').checked, true, '仍继承的订阅开关态还原为开启');
+    findBtn2('加入待保存').click();
+    okEq(core.state.raw, rawStable, '未做改动时保存不重写锚点行（不发多余的摘除/绑定操作）');
+  } catch (e) {
+    ok(false, '混淆覆写定义块流程执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    Object.assign(core.state, prev);
+    core.closeSheet();
+    box.remove();
+  }
+}
+
+// ---------- 11. 真实示例配置：按 <<: *host 继承判定徽章（对齐仓库 data/config.yaml）----------
+{
+  const core = window.MB.core, flow = window.MB.flow, Y = window.jsyaml;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  try {
+    const real = fs.readFileSync(path.join(ROOT, 'data/config.yaml'), 'utf8');
+    core.state.raw = real; core.state.cfg = Y.load(real); core.state.cfgError = null; core.state.dirty = false;
+    flow.renderSubs(box);
+    const tags = (name) => [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
+      .querySelectorAll('.ep-title .badge');
+    const badgeOf = (name) => [...tags(name)].map(b => b.textContent).join(',');
+    okEq(badgeOf('CNS订阅'), 'v.qq.com,http', 'override 里有 <<: *host 的订阅显示定义块的 .servername');
+    okEq(badgeOf('免流订阅'), 'v.qq.com,http', '第二个继承订阅同样标注');
+    okEq(badgeOf('免流节点'), 'v.qq.com,file', 'file 类型订阅也照常标注，类型徽章保留');
+    okEq(badgeOf('百度直连'), 'http', 'override 没有 <<: *host 的订阅不加混淆徽章');
+    okEq(badgeOf('钉钉直连'), '钉钉直连,http', '本地写了钉钉直连表达式的订阅走另一枚徽章，不与混淆徽章混淆');
+    okEq(badgeOf('非免订阅'), 'http', '本地 override 有其它键（dialer-proxy）但未继承的不加徽章');
+  } catch (e) {
+    ok(false, '真实配置混淆徽章测试执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    Object.assign(core.state, prev);
+    core.closeSheet();
     box.remove();
   }
 }
