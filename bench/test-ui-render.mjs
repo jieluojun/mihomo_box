@@ -548,8 +548,9 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const chip = row.querySelector('button.obf-chip');
     okEq(chip.hidden, false, '开启后显示混淆域名值徽章（hidden 标记）');
     okEq(chip.textContent, 'v.qq.com', '值徽章显示定义块里生效的 .servername，且不带引号');
-    ok([...row.querySelectorAll('.f-desc')].some(d => /&host/.test(d.textContent)),
-      '开关行说明当前继承的锚点名');
+    ok(!row.querySelector('.f-desc'), '开关行不带说明小字（手机端别把表达式列表挤远）');
+    ok(/&host/.test(obfRow().querySelector('.switch').title || ''),
+      '继承的锚点名放在开关 title 里，不在行内占高度');
     ok([...document.querySelectorAll('#sheetContent .chip:not(.obf-chip) span')]
       .some(s => /override · 继承 <<: \*host/.test(s.textContent)),
       '开关走「二级锚点」同一份规则，chips 里可见 override 继承 *host');

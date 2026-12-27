@@ -1424,7 +1424,6 @@ function renderSubsCore(el) {
     const obfAnchorName = () => topKeyAnchor(state.raw, OBFUSCATION_KEY);
     const obfDefExprs = (a) => a ? providerExprs({ override: anchorDefValue(state.raw, a) || {} }) : [];
     const obfValEl = h('button', { class: 'chip obf-chip', type: 'button', hidden: true, onclick: () => obfEditSni() });
-    const obfDesc = h('div', { class: 'f-desc' });
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();
@@ -1433,9 +1432,11 @@ function renderSubsCore(el) {
       if (obfSw.firstChild) obfSw.firstChild.checked = on;
       obfValEl.hidden = !on;
       if (on) obfValEl.textContent = obfServername(obfDefExprs(a)) || obfServername(providerExprs(target)) || '未设置';
-      obfDesc.textContent = on
-        ? `本订阅 override 继承顶层「${OBFUSCATION_KEY}: &${a}」；点右侧值可改混淆域名（改的是定义块，全部继承的订阅一起生效）`
-        : '开启后本订阅 override 继承顶层「混淆覆写」锚点（表达式只维护一份）；配置里没有该定义块时自动在顶部新建';
+      // 开关行不放说明小字（手机端把下方表达式列表挤得太远）；语义写在代码注释里，
+      // 生效细节由值徽章 + 「二级锚点」chips 自证：开 = override 继承 <<: *&host。
+      obfSw.title = on
+        ? `已继承顶层「${OBFUSCATION_KEY}: &${a}」，点右侧值可改混淆域名（改定义块，全部继承者一起生效）`
+        : `开启后本订阅 override 继承顶层「${OBFUSCATION_KEY}」锚点，表达式只维护一份`;
     };
     obfHooks.sync = obfSync;
     const obfToggle = (on) => {
@@ -1515,7 +1516,7 @@ function renderSubsCore(el) {
       if (touched) refreshProviderForm({});
     };
     exprBox.prepend(h('div', { class: 'f-row', style: 'margin-bottom:6px' },
-      h('div', { class: 'f-label' }, '混淆覆写', obfDesc),
+      h('div', { class: 'f-label' }, '混淆覆写'),
       h('div', { class: 'f-ctl', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end' }, obfValEl, obfSw)));
     obfSync();
 
