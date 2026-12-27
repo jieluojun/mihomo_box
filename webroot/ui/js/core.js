@@ -4078,6 +4078,13 @@ export function patchAnchorDefBlock(text, key, value, Y = jsyaml, keyOrigins = n
   return next;
 }
 
+// flow 体内侧补一个空格：js-yaml 输出 {k: v}，配置里手写的是 { k: v }（代理合集/混淆覆写 同款）
+function flowBodySpaced(body) {
+  const t = String(body || '').trim();
+  if (t.length < 3 || t[0] !== '{' || t[t.length - 1] !== '}') return t;
+  const inner = t.slice(1, -1).trim();
+  return inner ? '{ ' + inner + ' }' : '{}';
+}
 // 新建锚点定义块文本生成（仅在没有原文模板时选择初始排版）：
 // 摊得开且 ≤160 字符 → flow 单行（与配置里 代理合集/混淆覆写 同款）；否则块式。
 // ind = 定义行缩进（顶层为 0；字段级定义非 0）。产物 = 行数组，首行即 `键: &名 …`。
@@ -4088,7 +4095,7 @@ export function anchorDefBlock(key, name, value, ind = 0, Y = jsyaml) {
   try { flow = Y.dump({ [key]: value }, { ...dOpts, flowLevel: 1 }).replace(/\n+$/, ''); } catch (e) { flow = null; }
   if (flow && !flow.includes('\n') && flow.length <= 160) {
     const m0 = flow.match(/^([^:]+):\s*/);
-    if (m0) return [pad + m0[1] + ': &' + name + ' ' + flow.slice(m0[0].length)];
+    if (m0) return [pad + m0[1] + ': &' + name + ' ' + flowBodySpaced(flow.slice(m0[0].length))];
   }
   const ds = Y.dump({ [key]: value }, dOpts).replace(/\n+$/, '').split('\n');
   if (ds.length === 1) {   // 长标量等单行值：&名 后必须留空格，防止与值粘连
@@ -4619,13 +4626,15 @@ export function applyAnchorOps(text, ops, Y = jsyaml) {
     }
     while (ke > ki + 1 && !lines[ke - 1].trim()) ke--;   // 块尾空行随块搬走，不占新位置
     let block = lines.slice(ki, ke);
-    // 风格统一：能摊成单行且不太长就写 flow 式（与配置里 代理合集/混淆覆写 同款）；摊不开保持块式
+    // 风格统一：能摊成单行且不太长就写 flow 式（与配置里 代理合集/混淆覆写 同款）；摊不开保持块式。
+    // op.flow = true 时跳过长度上限，按调用方要求强制单行（如「混淆覆写」定义块：
+    // 7 段赋值串成一条链式表达式后必然超过 160 字符，用户要求整个定义块占一行）。
     try {
       const flow = Y.dump({ [key]: o.value }, { lineWidth: -1, noRefs: true, sortKeys: false, flowLevel: 1 }).replace(/\n+$/, '');
-      if (!flow.includes('\n') && flow.length <= 160) {
+      if (!flow.includes('\n') && (flow.length <= 160 || o.flow === true)) {
         const m0 = flow.match(/^([^:]+):\s*/);
         // 注意 &名 与值之间必须留空格：setKeyLineAnchor 的 &[^\s]+ 会把无空格粘连当成锚点名的一部分
-        if (m0) block = [m0[1] + ': &' + anchor + ' ' + flow.slice(m0[0].length)];
+        if (m0) block = [m0[1] + ': &' + anchor + ' ' + flowBodySpaced(flow.slice(m0[0].length))];
       }
     } catch (e) { /* 序列化异常保持块式 */ }
     lines.splice(ki, ke - ki);

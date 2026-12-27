@@ -545,10 +545,14 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(lineNo(core.state.raw, /^mixed-port:/) > lineNo(core.state.raw, /^混淆覆写:/) || lineNo(core.state.raw, /^混淆覆写:/) === 0,
       '定义块移到文件头部区，不追加在文件尾');
     ok(swInput.checked === true, '开启后开关保持选中');
-    // 新建的顶部定义块：7 段赋值串成「一条链式表达式」，不再摊成 7 行
+    // 新建的顶部定义块：整个定义块占一行，7 段赋值串成 override-expr 的唯一条目
     const defNew = blockOf(core.state.raw, /^混淆覆写:/, /^mixed-port:/);
-    okEq((defNew.match(/^[ ]*- /gm) || []).length, 1,
-      `override-expr 只有一个条目（实际 ${JSON.stringify(defNew).slice(0, 160)}…）`);
+    okEq(defNew.split('\n').filter(l => l.trim()).length, 1,
+      `定义块单行输出（实际 ${JSON.stringify(defNew).slice(0, 120)}…）`);
+    ok(/^混淆覆写: &host \{ override-expr: \['.+'] \}$/.test(defNew.trim()),
+      `单行 flow 形态与手写配置同款（实际 ${defNew.trim().slice(0, 96)}…）`);
+    okEq((defNew.match(/^[ ]*- /gm) || []).length, 0, '没有摊成块式的列表行');
+    okEq((Y.load(defNew)['混淆覆写']['override-expr'] || []).length, 1, '回读后仍是一个条目');
     ok(defNew.includes('.servername = "v.qq.com" | .sni = .servername'), '条目里 7 段用管道 | 串接');
     okEq((defNew.match(/\(select\(/g) || []).length, 5, '5 个条件段一个都没丢');
     ok(defNew.includes('.["http-opts"].headers.Host) = [.servername]')

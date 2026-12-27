@@ -828,6 +828,13 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes("ch === '|' && s[i + 1] !== '|' && s[i - 1] !== '|' && s[i + 1] !== '='")
     && pf.includes("if (ch === '(' || ch === '[' || ch === '{') depth++"),
     '混淆覆写定义块须合并为单条目链式表达式，且链式不能被 exprVizParse 当成单条赋值');
+  // 7a2. 新建定义块强制单行：op.flow 跳过 160 字符上限，flow 体内侧补空格与手写配置同款
+  ok(coreSource.includes("if (!flow.includes('\\n') && (flow.length <= 160 || o.flow === true)) {")
+    && coreSource.includes('function flowBodySpaced(body) {')
+    && coreSource.includes("return inner ? '{ ' + inner + ' }' : '{}';")
+    && coreSource.includes("block = [m0[1] + ': &' + anchor + ' ' + flowBodySpaced(flow.slice(m0[0].length))];")
+    && coreSource.includes("return [pad + m0[1] + ': &' + name + ' ' + flowBodySpaced(flow.slice(m0[0].length))];"),
+    'newtop 定义块要支持 op.flow 强制单行，并把 {k: v} 补成 { k: v } 与手写风格一致');
   // 7b. 表达式列表单行截断打点（合并成一条链后表达式很长，折行会把列表撑爆）
   const exprCodeLine = (pf.match(/const code = h\('code', \{[^}]*\}\);/) || [''])[0].replace(/\s+/g, '');
   ok(/white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(exprCodeLine)
@@ -841,7 +848,7 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes('return {\n    nodes,\n    setFieldRule,\n    getFieldRule,')
     && pf.includes('onFieldRules() { if (obfHooks.sync) obfHooks.sync(); }'),
     '混淆覆写开关须复用二级锚点的字段级规则（同一份 rules，chips 与开关联动）');
-  ok(pf.includes("{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value }")
+  ok(pf.includes("{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value, flow: true }")
     && pf.includes('const anchor = freeAnchorName(OBFUSCATION_ANCHOR);')
     && pf.includes('if (exist) return exist;'),
     '已有带锚点定义块要直接复用，没有才新建并挂锚点（锚点名被占用时顺延）');

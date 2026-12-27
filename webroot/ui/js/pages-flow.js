@@ -866,7 +866,8 @@ function obfuscationExprs(sni) {
 //     断言得到 "slow" —— 前一段 select 不命中只是空操作，节点原样流向下一段，整条链恰好一个
 //     mapping。所以 select 必须待在赋值左侧的路径里（(select(…) | .x) = v，本文 7 段全是这个
 //     形态或无条件赋值）；写成 select 打头的链（select(…) | .x = v）条件不命中就没有输出。
-// 配置文件里已经存在的多条写法不做合并，只在「配置里没有该定义块」新建时用单条目形态。
+// 配置文件里已经存在的多条写法不做合并，只在「配置里没有该定义块」新建时用单条目形态；
+// 配合 ensureObfuscationDef 的 op.flow，整块占一行：混淆覆写: &host { override-expr: ['…7 段…'] }。
 const obfuscationChain = sni => obfuscationExprs(sni).join(' | ');
 const obfuscationDef = sni => ({ 'override-expr': [obfuscationChain(sni)] });
 // 顶层键自带的锚点名（`混淆覆写: &host {…}` → 'host'）；没有锚点/没有该键 → ''
@@ -951,8 +952,10 @@ function ensureObfuscationDef(sni) {
   } else {
     value = obfuscationDef(sni);
   }
+  // op 带 flow:true：新建的定义块强制写成一行（`混淆覆写: &host { override-expr: ['…'] }`），
+  // 与配置文件里已有的那份同款；不带的话默认层会因为链式表达式超过 160 字符摊成块式。
   if (!commitConfigEdit(cfg => { set(cfg, OBFUSCATION_KEY, value); },
-    [{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value }])) return '';
+    [{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value, flow: true }])) return '';
   return anchor;
 }
 // 快速修改混淆域名：改的是顶层定义块里的 .servername（所有继承该锚点的订阅同步生效）。
