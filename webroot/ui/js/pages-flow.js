@@ -1393,7 +1393,7 @@ function renderSubsCore(el) {
     // 继承来的表达式（本订阅 override 走字段级锚点 <<: *a 或整体引用 *a）只读展示。
     // 这些值根本不在本订阅源码里：给它配 ✎/× 的话，删除会被文本手术层当成
     // 「值来自锚点 → 改动写回锚点定义处」，实测把顶层定义块掏空成 `混淆覆写: &host {  }`，
-    // 连带所有继承者一起失去表达式。继承内容只能通过上方「混淆覆写」开关/值徽章维护。
+    // 连带所有继承者一起失去表达式。继承内容只能通过下方「免流混淆覆写」维护。
     // 规则来源 anchorSection 在 renderExpr 之后才建，先占位再回填（ovRuleOf）。
     let ovRuleOf = () => null;
     const inheritedExprs = () => {
@@ -1409,13 +1409,13 @@ function renderSubsCore(el) {
       const miniBtn = (t, fn, disabled = false) => { const b = h('button', { class: 'mini-btn', text: t, onclick: fn }); if (disabled) b.style.opacity = .35; return b; };
       arr.forEach((ex, i) => {
         const isInh = inh.set.has(normExpr(ex));
-        const hint = isInh ? `\n（继承 *${inh.anchor}：点上方值徽章改混淆域名，或先关闭「混淆覆写」再单独编辑本订阅）` : '';
+        const hint = isInh ? `\n（继承 *${inh.anchor}：点下方「免流混淆覆写」改混淆域名，或先关闭「免流混淆覆写」再单独编辑本订阅）` : '';
         // 过长的表达式单行显示、超出打点（顶层定义块合成一条链式表达式后特别长），
         // 不再折行把列表撑高一倍；完整内容看 title，✎ 打开的文本模式原文可见可改。
         const code = h('code', { text: ex, style: 'font-size:11.5px;line-height:1.5;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text;cursor:pointer' });
         code.title = ex + hint;
         code.onclick = () => {
-          if (isInh) { ntoast(`该表达式继承自锚点 *${inh.anchor}，请用上方「混淆覆写」值徽章修改，或关闭开关只摘本订阅继承`, 4200); return; }
+          if (isInh) { ntoast(`该表达式继承自锚点 *${inh.anchor}，请用下方「免流混淆覆写」修改，或关闭开关只摘本订阅继承`, 4200); return; }
           exprSheet(i);
         };
         const row = h('div', { class: 'rule-item' }, h('div', { style: 'flex:1;min-width:0' }, code));
@@ -1426,7 +1426,7 @@ function renderSubsCore(el) {
       });
       if (!arr.length) exprWrap.append(h('div', { class: 'empty', text: '未设置表达式（点「＋ 添加表达式」可视化新建，或点上方快捷按钮填入）' }));
       else if (inh.anchor && [...exprWrap.querySelectorAll('.rule-item')].every(r => r.querySelector('.badge'))) {
-        exprWrap.append(h('div', { class: 'f-desc', text: `以上表达式全部继承 *${inh.anchor}，由顶层「混淆覆写」定义块统一维护` }));
+        exprWrap.append(h('div', { class: 'f-desc', text: `以上表达式全部继承 *${inh.anchor}，由下方「免流混淆覆写」统一维护` }));
       }
     };
     const exprAdd = h('button', { class: 'btn sm pri', text: '＋ 添加表达式', onclick: () => exprSheet(-1) });
