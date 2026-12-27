@@ -937,7 +937,16 @@ function subInheritsAnchor(topKey, entryKey, fieldKey, name) {
 function ensureObfuscationDef(sni) {
   const text = state.raw || '';
   const exist = topKeyAnchor(text, OBFUSCATION_KEY);
-  if (exist) return exist;
+  if (exist) {
+    // 定义块存在但被掏空（旧版本 bug 会留下 `混淆覆写: &host {  }`）：重新开启时把表达式补回去，
+    // 否则开关显示开启、值徽章只能停在「未设置」，所有继承者静默失去混淆。
+    // 只在「明确是空的映射」时补齐；形态读不出来（非标量映射等）不动，交给值徽章/源码去改
+    const d = anchorDefValue(text, exist);
+    if (d && typeof d === 'object' && !Array.isArray(d) && !Object.keys(d).length) {
+      patchObfuscationSni(exist, sni || OBFUSCATION_DEFAULT_SNI);
+    }
+    return exist;
+  }
   const anchor = freeAnchorName(OBFUSCATION_ANCHOR);
   const hasKey = topKeyExists(text, OBFUSCATION_KEY) || Object.prototype.hasOwnProperty.call(state.cfg || {}, OBFUSCATION_KEY);
   let value;
@@ -1362,22 +1371,44 @@ function renderSubsCore(el) {
             if (keepTop) requestAnimationFrame(() => { if (scroller.isConnected) scroller.scrollTop = keepTop; });
           } })));
     };
+    // 继承来的表达式（本订阅 override 走字段级锚点 <<: *a 或整体引用 *a）只读展示。
+    // 这些值根本不在本订阅源码里：给它配 ✎/× 的话，删除会被文本手术层当成
+    // 「值来自锚点 → 改动写回锚点定义处」，实测把顶层定义块掏空成 `混淆覆写: &host {  }`，
+    // 连带所有继承者一起失去表达式。继承内容只能通过上方「混淆覆写」开关/值徽章维护。
+    // 规则来源 anchorSection 在 renderExpr 之后才建，先占位再回填（ovRuleOf）。
+    let ovRuleOf = () => null;
+    const inheritedExprs = () => {
+      const r = ovRuleOf();
+      const a = r && (r.mode === 'merge' || r.mode === 'alias') ? String(r.value || '').trim() : '';
+      if (!a) return { set: new Set(), anchor: '' };
+      return { set: new Set(providerExprs({ override: anchorDefValue(state.raw, a) || {} }).map(normExpr)), anchor: a };
+    };
     const renderExpr = () => {
       exprWrap.innerHTML = '';
       const arr = exprItems();
+      const inh = inheritedExprs();
       const miniBtn = (t, fn, disabled = false) => { const b = h('button', { class: 'mini-btn', text: t, onclick: fn }); if (disabled) b.style.opacity = .35; return b; };
       arr.forEach((ex, i) => {
+        const isInh = inh.set.has(normExpr(ex));
+        const hint = isInh ? `\n（继承 *${inh.anchor}：点上方值徽章改混淆域名，或先关闭「混淆覆写」再单独编辑本订阅）` : '';
         // 过长的表达式单行显示、超出打点（顶层定义块合成一条链式表达式后特别长），
         // 不再折行把列表撑高一倍；完整内容看 title，✎ 打开的文本模式原文可见可改。
         const code = h('code', { text: ex, style: 'font-size:11.5px;line-height:1.5;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:text;cursor:pointer' });
-        code.title = ex;
-        code.onclick = () => exprSheet(i);
-        exprWrap.append(h('div', { class: 'rule-item' },
-          h('div', { style: 'flex:1;min-width:0' }, code),
-          miniBtn('✎', () => exprSheet(i)),
-          miniBtn('×', () => { const a = exprItems().slice(); a.splice(i, 1); commitExpr(a); renderExpr(); })));
+        code.title = ex + hint;
+        code.onclick = () => {
+          if (isInh) { ntoast(`该表达式继承自锚点 *${inh.anchor}，请用上方「混淆覆写」值徽章修改，或关闭开关只摘本订阅继承`, 4200); return; }
+          exprSheet(i);
+        };
+        const row = h('div', { class: 'rule-item' }, h('div', { style: 'flex:1;min-width:0' }, code));
+        if (isInh) row.append(badge('继承', 'p'));     // 只读行：不给 ✎/×
+        else row.append(miniBtn('✎', () => exprSheet(i)),
+          miniBtn('×', () => { const a = exprItems().slice(); a.splice(i, 1); commitExpr(a); renderExpr(); }));
+        exprWrap.append(row);
       });
       if (!arr.length) exprWrap.append(h('div', { class: 'empty', text: '未设置表达式（点「＋ 添加表达式」可视化新建，或点上方快捷按钮填入）' }));
+      else if (inh.anchor && [...exprWrap.querySelectorAll('.rule-item')].every(r => r.querySelector('.badge'))) {
+        exprWrap.append(h('div', { class: 'f-desc', text: `以上表达式全部继承 *${inh.anchor}，由顶层「混淆覆写」定义块统一维护` }));
+      }
     };
     const exprAdd = h('button', { class: 'btn sm pri', text: '＋ 添加表达式', onclick: () => exprSheet(-1) });
     // 常用表达式快捷按钮：点击即填入（自动去重，不覆盖已有内容）
@@ -1449,7 +1480,7 @@ function renderSubsCore(el) {
       markDirty(target);
     };
     // 混淆覆写开关的同步回调（开关在 anch 之后建，先挂空位；chips 变化时回填同步）
-    const obfHooks = { sync: null };
+    const obfHooks = { sync: null, rows: null };
     const anch = anchorSection('proxy-providers', oldName, 'map', {
       applyValues(vals) {
         Object.keys(vals).forEach(k => { target[k] = deepClone(vals[k]); });
@@ -1463,9 +1494,13 @@ function renderSubsCore(el) {
       // 锚点合并继承需要读当前字段值（本地键保留且优先，见 anchorSection.applyFieldRule）
       getFieldValue(key) { return target[key]; },
       // chips 增删改后同步「混淆覆写」开关态（开关与 chips 是同一份字段级规则的两个入口）
-      onFieldRules() { if (obfHooks.sync) obfHooks.sync(); },
+      onFieldRules() { if (obfHooks.sync) obfHooks.sync(); if (obfHooks.rows) obfHooks.rows(); },
     });
     sec('YAML 锚点', ...anch.nodes);
+    // 回填字段级规则来源并再刷一次表达式列表：anch 建好后才认得出哪些行继承 *锚点（只读展示）
+    ovRuleOf = () => anch.getFieldRule('override');
+    obfHooks.rows = () => renderExpr();
+    renderExpr();
 
     // ---- 混淆覆写快捷开关（override-expr 分区首行）----
     // 开启：确保配置顶部有「混淆覆写: &host { override-expr: […] }」定义块（没有就地新建，

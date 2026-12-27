@@ -890,6 +890,56 @@ function canEditConfig() {
   uiToast('源码尚有 YAML 错误，请先修复源码或放弃更改', 3600);
   return false;
 }
+// 锚点定义保护：结构化编辑里对某个条目做的本地删除 / 解除继承，不能把「原本非空、且仍被引用」
+// 的锚点定义掏空——定义还有别的继承者，掏空等于同时改掉所有订阅（实测生成过
+// `混淆覆写: &host {  }`，所有继承该锚点的订阅一起失去 override-expr）。
+// 掏空就把原文的定义块整块贴回并提示；源码文本页走 applyConfigText，不经过这里，用户真要
+// 清空定义仍然可以。
+function preserveAnchorDefs(origText, draftText, Y = jsyaml) {
+  const restored = [];
+  const esc = n => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const blockOf = (lines, name) => {
+    const re = new RegExp('(?:^|[\\s:\\[,])&' + esc(name) + '(?![A-Za-z0-9_-])');
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\s/.test(lines[i]) || !re.test(lines[i])) continue;
+      let j = i + 1;
+      while (j < lines.length && (/^[ \t]/.test(lines[j]) || !lines[j].trim())) j++;
+      while (j > i + 1 && !lines[j - 1].trim()) j--;
+      return { i, j };
+    }
+    return null;
+  };
+  const defOf = (text, name) => {
+    const ls = String(text).split('\n');
+    const b = blockOf(ls, name);
+    if (!b) return null;
+    try {
+      const o = Y.load(ls.slice(b.i, b.j).join('\n') || '{}');
+      const k = o && typeof o === 'object' && !Array.isArray(o) ? Object.keys(o)[0] : null;
+      return { i: b.i, j: b.j, lines: ls.slice(b.i, b.j), val: k ? o[k] : undefined };
+    } catch (e) { return null; }
+  };
+  const isEmptyDef = v => v === undefined || v === null
+    || (!!v && typeof v === 'object' && Object.keys(v).length === 0);
+  try {
+    const defs = scanYamlAnchors(origText).defs;
+    if (!defs || !defs.size) return { text: draftText, restored };
+    let lines = String(draftText).split('\n');
+    for (const name of defs.keys()) {
+      const o = defOf(origText, name);
+      if (!o || isEmptyDef(o.val)) continue;               // 原本就空/定位不了：不管
+      const d = defOf(lines.join('\n'), name);
+      if (!d || !isEmptyDef(d.val)) continue;              // 草稿里定义仍有内容：没被掏空
+      let refs;
+      try { refs = scanYamlAnchors(lines.join('\n')).refs; } catch (e) { refs = null; }
+      if (!refs || !refs.has(name)) continue;              // 已无人继承，允许留空
+      lines.splice(d.i, d.j - d.i, ...o.lines);
+      restored.push(name);
+    }
+    return { text: lines.join('\n'), restored };
+  } catch (e) { return { text: draftText, restored }; }
+}
+
 function buildConfigDraft(cfg, ops) {
   normalizeHeaderSlices(cfg);
   for (const op of ops) {
@@ -908,6 +958,13 @@ function buildConfigDraft(cfg, ops) {
     const safeDropNote = n => /已保留块体、仅移除 &|有多处顶层定义，仅移除 &/.test(n);
     if (r.text == null || notes.some(n => !safeDropNote(n))) throw new Error(notes.join('；') || '锚点操作失败');
     text = r.text;
+  }
+  // 锚点定义掏空保护（见 preserveAnchorDefs）：贴回原定义，本次改动只落条目侧
+  const kept = preserveAnchorDefs(state.raw, text);
+  if (kept.restored.length) {
+    text = kept.text;
+    notes = notes.concat(kept.restored.map(n =>
+      `锚点 &${n} 的定义被这次改动掏空，已保留原定义（其它继承者不受影响）`));
   }
   const back = jsyaml.load(text);
   if (back == null) {
@@ -1176,6 +1233,24 @@ export function deepClone(v) {
   return walk(v);
 }
 
+// js-yaml 解析锚点（<<: *a 与 *a）是按引用挂进去的：锚点定义的数组/映射与每个继承者指向
+// 同一个对象。面板各处会对模型做原地增删（表达式列表删除、与锚点同值的键收敛、dump 层把
+// 改动传导给锚点宿主），顺着这份共享就会串改：实测删除订阅里「继承来的 override-expr」
+// 把顶层 `混淆覆写: &host { override-expr: […] }` 掏空成 `{  }`，所有继承者一起失去表达式。
+// 解析完立刻做一次「无共享深拷贝」：值完全不变，但每棵子树各持一份，改一处不牵动别处。
+// Date 等非标量对象原样保留，避免被拷成空对象。
+function unshareTree(v) {
+  if (Array.isArray(v)) return v.map(unshareTree);
+  if (v && typeof v === 'object') {
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== Object.prototype && proto !== null) return v;
+    const out = {};
+    for (const k of Object.keys(v)) out[k] = unshareTree(v[k]);
+    return out;
+  }
+  return v;
+}
+
 export function parseConfigText(txt) {
   let obj;
   try {
@@ -1204,7 +1279,7 @@ export function parseConfigText(txt) {
     }
     return { err: 'YAML 错误：' + msg };
   }
-  return { obj };
+  return { obj: unshareTree(obj) };   // 断开 <<: *a 的引用共享，见 unshareTree 注释
 }
 
 // 把一份配置原文落成当前草稿：解析、对齐模型、记录错误、清脏标记。
@@ -2073,8 +2148,18 @@ function patchConfigText(cfg, rawText0, orig0) {
     if (aOld === undefined || aOld === null || typeof aOld !== 'object') return undefined;
     const userHostPath = [...via.userNode.path, ...host.path.slice(ap.length)];
     const uOld = getA(orig, userHostPath), uNew = getA(cfg, userHostPath);
+    // 掏空保护：使用者侧删掉一个「继承来的键」不等于要清空锚点定义——锚点还有一堆继承者。
+    // 实测订阅编辑器里删除/关闭继承会把定义块写成 `混淆覆写: &host {  }`，所有继承者一起失去
+    // override-expr。算出的新值是空映射而原定义非空时，放弃这次锚点回写（调用方退回非 via
+    // 路径：按 cfg 里的锚点原值重建该行，条目自身的 << 增删仍照常落盘）。
+    const noEmpty = (nv) => {
+      if (!nv || typeof nv !== 'object' || Array.isArray(nv)) return nv;
+      if (Object.keys(nv).length) return nv;
+      if (!aOld || typeof aOld !== 'object' || Array.isArray(aOld) || !Object.keys(aOld).length) return nv;
+      return undefined;
+    };
     if (uNew === undefined) return cloneDeepSafe(aOld);
-    if (yamlEq(uOld, aOld)) return cloneDeepSafe(uNew);      // 宿主内容整体继承自锚点：直接用使用者的最终值
+    if (yamlEq(uOld, aOld)) return noEmpty(cloneDeepSafe(uNew));   // 宿主内容整体继承自锚点：直接用使用者的最终值
     const out = cloneDeepSafe(aOld);
     if (!Array.isArray(out) && uOld && typeof uOld === 'object' && uNew && typeof uNew === 'object' && !Array.isArray(uNew)) {
       for (const k of Object.keys(out)) {
@@ -2083,7 +2168,7 @@ function patchConfigText(cfg, rawText0, orig0) {
         if (!yamlEq(uNew[k], out[k])) out[k] = cloneDeepSafe(uNew[k]);
       }
     }
-    return out;
+    return noEmpty(out);
   };
 
   const rebuildFlowHost = (host, via) => {
@@ -2233,6 +2318,65 @@ function patchConfigText(cfg, rawText0, orig0) {
     }
     return true;
   };
+  // 【锚点掏空判定】使用者侧删掉一个「只是从 <<: *a 继承来的键/项」时，把删除折算到锚点
+  // 副本上会得到空映射/空序列。这不是「编辑共享定义」，而是「本条目不再继承这个键」——
+  // 写穿过去会把定义掏成 `混淆覆写: &host {  }`，同锚点的所有继承者一起失去内容（实测 bug）。
+  // 命中即跳过锚点侧改写：锚点文本与 cfg 都不动，条目侧的 << 解除/本地键删除由各自的 op 负责，
+  // 重解析后条目自然不含该键，与 cfg 一致，安全网不会误判降级。
+  const emptyShape = (v) => !!v && typeof v === 'object'
+    && (Array.isArray(v) ? v.length === 0 : Object.keys(v).length === 0);
+  const gutAnchorCheck = (host, newVal) => {
+    if (!host || !emptyShape(newVal)) return false;
+    const oldVal = getA(orig, host.path);
+    return !!oldVal && typeof oldVal === 'object' && !emptyShape(oldVal);
+  };
+
+  // 【取消继承 ≠ 掏空锚点】使用者侧删掉的键如果只是从 `<<: *a` 继承来的，且删完之后
+  // 该使用者只剩自己的显式键，语义是「本条目不再继承」，绝不能折算进共享定义（实测写出
+  // `混淆覆写: &host {  }`，同锚点的所有继承者一起失去 override-expr）。
+  // 正解：只把使用者这一行的 `<<: *a` 段摘掉，锚点定义块一字不动。
+  const Y_escape = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const detachedMerges = new Set();          // 同批多个继承键一起消失时只摘一次，避免同位置冲突编辑
+  const detachMergeHere = (r, op) => {
+    const un = r.via && r.via.userNode;
+    if (!un) return false;
+    const uk = un.path.join('\u0000');
+    if (detachedMerges.has(uk)) return true;                // 本行已摘过继承，后续同批删除无需再动
+    const an = anchors.get(r.via.anchorName);
+    if (!an) return false;
+    const av = getA(orig, an.path);
+    if (!av || typeof av !== 'object' || Array.isArray(av) || !Object.keys(av).length) return false;
+    const uCur = getA(cfg, un.path);
+    if (!uCur || typeof uCur !== 'object' || Array.isArray(uCur)) return false;
+    const left = {};                                        // 使用者在本次删除后仍保留的显式键
+    for (const k of (un.children || new Map()).keys()) {
+      if (k === '<<') continue;
+      const v = getA(cfg, [...un.path, k]);
+      if (v !== undefined) left[k] = v;
+    }
+    // 还剩继承值可用（如只删链式表达式里的一项）= 内容编辑，交回原写穿逻辑
+    if (!yamlEq(left, uCur)) return false;
+    // 流式行（`override: { a: 1, <<: *host }`）：tree 不一定把这种宿主标成 inFlow，
+    // 直接按行文本试重建，rewriteFlowLine 认不下来（返回 null）再走块式路径
+    if (un.inFlow || /\{.*\}/.test(String(lines[un.line] || ''))) {
+      const nl = rewriteFlowLine(lines[un.line], { dropMerge: true }, jsyaml);
+      if (nl === null || nl === lines[un.line]) return false;
+      edits.push({ from: un.line, to: un.end, lines: [nl] });
+      detachedMerges.add(uk);
+      return true;
+    }
+    let hit = false;                                        // 块式：删掉本块内的 `<<: *a` 行
+    for (let i = un.line + 1; i < un.end; i++) {
+      const l = lines[i] || '';
+      if (!new RegExp('^ {' + ((l.match(/^(\s*)/) || ['', ''])[1].length) + '}<<\\s*:').test(l)) continue;
+      if (!(l.match(new RegExp('\\*' + Y_escape(r.via.anchorName) + '(?![A-Za-z0-9_-])')))) continue;
+      edits.push({ from: i, to: i, lines: [] });
+      hit = true;
+    }
+    if (hit) { detachedMerges.add(uk); return true; }
+    return false;
+  };
+
   const applyDel = (op) => {
     const r = resolvePath(tree, op.path);
     if (!r) return false;
@@ -2261,6 +2405,8 @@ function patchConfigText(cfg, rawText0, orig0) {
       const users = mergeUsers.filter(m => m.name === r.via.anchorName);
       const inContainer = r.via.segIdx < op.path.length - 1;    // 删的是共享容器内部项（如表达式）而非继承键本身
       const writeThru = users.length <= 1 || inContainer;       // 单使用者波及面为零，键级清理同样可直删
+      // 删除语义是「本条目不再继承」时只摘使用者的 << 段，锚点定义保持原样
+      if (detachMergeHere(r, op)) return true;
       if (!writeThru) {
         props.push({ kind: 'restore', path: [...op.path], val: getA(orig, op.path) });
         return true;
@@ -2293,6 +2439,7 @@ function patchConfigText(cfg, rawText0, orig0) {
           }
         }
         if (hostVal === undefined) hostVal = getA(cfg, host.path);
+        if (gutAnchorCheck(host, hostVal)) return true;   // 掏空锚点：本次删除不落文本
       } else hostVal = getA(cfg, host.path);
       if(hostVal===undefined || hostVal===null || typeof hostVal!=='object') return false;
       const flowStr=buildFlowStringForHost(host, hostVal, orig, anchors);
@@ -2333,6 +2480,7 @@ function patchConfigText(cfg, rawText0, orig0) {
         props.push({ kind: 'del', path: [...n.path] });
         for (const t of otherMergeTargets(r.via, op.path)) props.push({ kind: 'delIfEq', path: t, guard: getA(orig, n.path) });
       }
+      if (r.via && gutAnchorCheck(hostN, hostN.kind === 'seq' ? [] : {})) return true;   // 掏空锚点：不动定义
       if (empty === ' {}') props.push({ kind: 'ensureEmpty', path: [...hostN.path] });
       return true;
     }
@@ -2857,7 +3005,7 @@ export function dumpConfigKeepLayout(cfg, rawText) {
   let orig = null;
   let rawForWork = rawText;
   if (rawText && rawText.trim()) {
-    try { const o = jsyaml.load(rawText); if (o && typeof o === 'object' && !Array.isArray(o)) orig = o; } catch (e) { orig = null; }
+    try { const o = jsyaml.load(rawText); if (o && typeof o === 'object' && !Array.isArray(o)) orig = unshareTree(o); } catch (e) { orig = null; }
     // 原文本身因历史缩进错误（如 `<<: *host` 6 空格）导致解析失败时，先尝试修复再解析
     if (!orig) {
       const tryFix = rawText.split('\n').map((l, idx, arr) => {
@@ -4011,7 +4159,11 @@ export function patchAnchorDefBlock(text, key, value, Y = jsyaml, keyOrigins = n
     const close = flow ? finish - 1 : finish;
     if (flow && text[close] !== (map ? '}' : ']')) throw new Error('流式范围无法保真，请使用文本模式');
     const first = entries.length ? entries[0].from : (flow ? s + 1 : s);
-    const emptyTrivia = !entries.length && flow ? text.slice(s + 1, close) : '';
+    // 空的流式容器（`{  }` / `[ ]`）里首次填内容：纯空白的内侧 trivia 统一成一个空格，
+    // 避免留下 `混淆覆写: &host {  override-expr: […] }` 这种双空格；有注释则原样保留。
+    const emptyTrivia = !entries.length && flow
+      ? (/^\s*$/.test(text.slice(s + 1, close)) ? ' ' : text.slice(s + 1, close))
+      : '';
     let prefix = text.slice(n.from, first) + emptyTrivia;
     const suffix = text.slice(close, n.to);
     const padOf = p => (text.slice(text.lastIndexOf('\n', p - 1) + 1, p).match(/^[ \t]*/) || [''])[0];

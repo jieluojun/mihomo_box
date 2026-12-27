@@ -839,19 +839,53 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
   const exprCodeLine = (pf.match(/const code = h\('code', \{[^}]*\}\);/) || [''])[0].replace(/\s+/g, '');
   ok(/white-space:nowrap;overflow:hidden;text-overflow:ellipsis/.test(exprCodeLine)
     && !/pre-wrap|break-all/.test(exprCodeLine)
-    && pf.includes('code.title = ex;'),
-    'override-expr 行须单行显示 + 省略号（该行折行样式已去掉），并用 title 保留完整表达式');
+    && pf.includes('code.title = ex + hint;')
+    && pf.includes('const hint = isInh ? '),
+    'override-expr 行须单行显示 + 省略号（该行折行样式已去掉），title 保留完整表达式并附继承来源提示');
   ok(pf.includes("anch.setFieldRule('override', 'merge', a)")
     && pf.includes("anch.setFieldRule('override', 'merge', '')")
     && pf.includes('const setFieldRule = (fk, mode, value) => {')
     && pf.includes('const getFieldRule = (fk) => {')
     && pf.includes('return {\n    nodes,\n    setFieldRule,\n    getFieldRule,')
-    && pf.includes('onFieldRules() { if (obfHooks.sync) obfHooks.sync(); }'),
+    && pf.includes('onFieldRules() { if (obfHooks.sync) obfHooks.sync(); if (obfHooks.rows) obfHooks.rows(); }'),
     '混淆覆写开关须复用二级锚点的字段级规则（同一份 rules，chips 与开关联动）');
+  ok(coreSource.includes('const emptyTrivia = !entries.length && flow')
+    && coreSource.includes("? ' ' : text.slice(s + 1, close)"),
+    '往被掏空的 {  } 里补内容时内侧空格归一（不留 `{  override-expr:` 双空格）');
   ok(pf.includes("{ kind: 'newtop', key: OBFUSCATION_KEY, anchor, value, flow: true }")
     && pf.includes('const anchor = freeAnchorName(OBFUSCATION_ANCHOR);')
-    && pf.includes('if (exist) return exist;'),
+    && pf.includes('if (exist) {') && pf.includes('return exist;'),
     '已有带锚点定义块要直接复用，没有才新建并挂锚点（锚点名被占用时顺延）');
+  // 定义块被历史版本掏空成 `混淆覆写: &host {  }` 时：重新开启开关即把表达式补回 {  } 里
+  ok(pf.includes("const d = anchorDefValue(text, exist);")
+    && pf.includes("!Object.keys(d).length")
+    && pf.includes("patchObfuscationSni(exist, sni || OBFUSCATION_DEFAULT_SNI);"),
+    '空定义块（{  }）在重新开启混淆覆写时补齐表达式，且只在明确是空映射时动手');
+  // 【掏空锚点回归】js-yaml 把 <<: *a 与锚点定义指向同一对象：模型原地增删会串改定义块
+  ok(coreSource.includes('function unshareTree(v) {')
+    && coreSource.includes('return { obj: unshareTree(obj) };')
+    && coreSource.includes('orig = unshareTree(o)'),
+    '解析配置文本/保留排版 dump 都要先断开别名引用共享（unshareTree）');
+  // 【掏空锚点回归】删除继承内容不得折算成「清空锚点定义」
+  ok(coreSource.includes('const noEmpty = (nv) => {') && coreSource.includes('return noEmpty(out);')
+    && coreSource.includes('return noEmpty(cloneDeepSafe(uNew));'),
+    'viaHostVal 折算锚点新值时带掏空保护（算出空映射就放弃回写）');
+  ok(coreSource.includes('const detachMergeHere = (r, op) => {')
+    && coreSource.includes('if (detachMergeHere(r, op)) return true;')
+    && coreSource.includes('rewriteFlowLine(lines[un.line], { dropMerge: true }, jsyaml)')
+    && coreSource.includes('const gutAnchorCheck = (host, newVal) => {')
+    && coreSource.includes('if (gutAnchorCheck(host, hostVal)) return true;'),
+    '删除继承来的键时只摘使用者的 << 段，锚点定义块不动（兜底：掏空则本次删除不落文本）');
+  ok(coreSource.includes('function preserveAnchorDefs(origText, draftText')
+    && coreSource.includes('const kept = preserveAnchorDefs(state.raw, text);'),
+    '草稿提交前还有一道锚点定义保护：被掏空就整块贴回并提示');
+  // 继承来的表达式行只读（不给出 ✎/×，否则一键就把共享定义掏空）
+  ok(pf.includes('const inheritedExprs = () => {')
+    && pf.includes("row.append(badge('继承', 'p'));")
+    && pf.includes('ovRuleOf = () => anch.getFieldRule(\'override\');')
+    && pf.includes('obfHooks.rows = () => renderExpr();')
+    && pf.includes('if (obfHooks.rows) obfHooks.rows();'),
+    '继承来的表达式行标「继承」并只读，规则变化时随行区一起重绘');
   // 7b. 关闭只摘本订阅继承：删掉与定义块同值的继承键、保留本地覆写；取消且无人引用则回退新建块
   ok(pf.includes('const obfPruneInherited = () => {')
     && pf.includes('if (Object.keys(rest).length) target.override = rest; else delete target.override;')
