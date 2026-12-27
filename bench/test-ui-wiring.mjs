@@ -754,6 +754,11 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes("if (a.includes(e) || (k && seen.has(k))) { skipped++; return; }")
     && pf.includes("'这些表达式已在列表中'"),
     '预设表达式须按字段路径与条件判重，重复时提示已在列表中');
+  // 2b. 新建/编辑表达式保存时同样判重（编辑排除自身），重复留在编辑器不加入
+  ok(pf.includes('const others = exprItems().filter((e, i) => i !== idx);')
+    && pf.includes('if (others.includes(v3) || (dupKey && others.map(exprKey).includes(dupKey))) {')
+    && pf.includes("ntoast('该表达式已在列表中'); return;"),
+    '新建/编辑表达式保存时须按字段路径与条件判重，重复时提示已在列表中');
   // 3. 活动连接打开即拉首屏，不等 WS 首包或 2 秒轮询 tick（dirty 时只能走执行桥，更不能等）
   const connStart = app.indexOf('async function openDashboardConnections()');
   const connEnd = app.indexOf('// 取一次网速读数', connStart);

@@ -1040,6 +1040,15 @@ function renderSubsCore(el) {
       const sel2 = (f.select || '').trim();
       return sel2 ? `(select(${sel2}) | ${p2}) ${f.op} ${v2}` : `${p2} ${f.op} ${v2}`;
     };
+    // 判重键：同一字段路径 + 同一条件（或都无条件）+ 同一操作即重复，值不同也算重复
+    //（顺序执行时前一条成死代码）。预设填入与表达式编辑器保存共用；解析不了的高级形态
+    // 返回 null，调用方退回整串比对。
+    const normExpr = s => String(s || '').replace(/\s+/g, '').replace(/'/g, '"');
+    const exprKey = (line) => {
+      const p = exprVizParse(line);
+      if (!p) return null;
+      return [normExpr(p.select), normExpr(p.path), p.kind === 'del' ? 'del' : (p.op || '=')].join('\u0000');
+    };
     const PATH_PH = '.name / .tls / .["ws-opts"].headers.Host';
     // ---- 单条表达式弹层：可视化（赋值/删除字段 + 实时预览）⇄ 文本；idx<0 = 新建 ----
     const exprSheet = (idx) => {
@@ -1121,6 +1130,13 @@ function renderSubsCore(el) {
               v3 = ta.value.trim();
               if (!v3) { ntoast('表达式不能为空（可用 × 删除该条）'); return; }
             }
+            // 新建/编辑保存前按「条件 + 字段路径 + 操作」判重（编辑时排除自身）：
+            // 已有同条件或无条件同路径的表达式时不重复加入，留在编辑器里改
+            const others = exprItems().filter((e, i) => i !== idx);
+            const dupKey = exprKey(v3);
+            if (others.includes(v3) || (dupKey && others.map(exprKey).includes(dupKey))) {
+              ntoast('该表达式已在列表中'); return;
+            }
             const a = [...exprItems()]; if (idx < 0) a.push(v3); else a[idx] = v3;
             const candidate = deepClone(target);
             set(candidate, 'override.override-expr', a);
@@ -1189,14 +1205,8 @@ function renderSubsCore(el) {
           const removed = exprItems().length - a.length;
           // 去重不只看整条字符串：同一字段路径 + 同一条件（或都无条件）下改了值再点预设，
           // 如已把 .servername 改成别的值再点「混淆覆写」，整串不同会又添一条同路径表达式
-          //（顺序执行时前一条成死代码）。按「条件 + 路径 + 操作」判重，值不同也不重复添加；
-          // 条件不同（如带 select 与不带）仍可并存。解析不了的高级形态退回整串比对。
-          const normExpr = s => String(s || '').replace(/\s+/g, '').replace(/'/g, '"');
-          const exprKey = (line) => {
-            const p = exprVizParse(line);
-            if (!p) return null;
-            return [normExpr(p.select), normExpr(p.path), p.kind === 'del' ? 'del' : (p.op || '=')].join('\u0000');
-          };
+          //（顺序执行时前一条成死代码）。按 exprKey（条件 + 路径 + 操作）判重，值不同也不
+          // 重复添加；条件不同（如带 select 与不带）仍可并存。
           const seen = new Set(a.map(exprKey).filter(Boolean));
           let added = 0, skipped = 0;
           exprs.forEach(e => {
