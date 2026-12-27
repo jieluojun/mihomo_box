@@ -787,6 +787,22 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     '新开/关闭弹层须作废在跑的高度动画，避免滞后回调写乱新层高度');
   ok(uiCss.includes('.sheet.sheet-resizing { transition: height .24s cubic-bezier(.32,.72,.35,1); }'),
     '高度过渡只在动画期间生效，平时不给 height 写过渡');
+  // 6. 代理集合列表：套用「钉钉直连」写法的订阅在类型徽章左侧标注同款胶囊徽章
+  ok(pf.includes("const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;")
+    && pf.includes("h('span', { class: 'ep-name', text: name }), ddBadge, badge(stype, 'b')"),
+    '订阅行须在类型徽章左侧插入「钉钉直连」徽章（与类型徽章同款胶囊）');
+  // 6b. 判读与快捷按钮共用同一份定义：标记 → 预设表达式文本，改预设不会让徽章判定漂移
+  ok(pf.includes('const DINGTALK_DIRECT_MARKS = [')
+    && pf.includes('const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]]')
+    && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]]')
+    && !/exprs: \['\.path = "@gw\.alicdn\.com"'\]/.test(pf),
+    '钉钉直连预设表达式须由标记定义生成，与徽章判读同源');
+  // 6c. override-expr 读取与表达式解析提到模块级，列表与编辑器共用一份宽容读取
+  ok(pf.includes('const exprItems = () => providerExprs(target);')
+    && pf.includes('function providerExprs(cfg) {')
+    && pf.indexOf('const exprVizParse = (line) => {') < pf.indexOf('export function renderSubs(el)'),
+    '订阅表达式读取/解析须为模块级共用（列表在编辑器之前即可用）');
   // 5. segCtl 首子元素是滑块 <i>：程序化切换选中态只对按钮操作并同步滑块，文本↔可视化切换不移位
   ok(pf.includes("Array.from(ctl.querySelectorAll(':scope > button')).forEach((b, i) => b.classList.toggle('on', i === index));")
     && pf.includes('segSync(ctl);') && pf.includes('segCtl, segSync, shq,'),

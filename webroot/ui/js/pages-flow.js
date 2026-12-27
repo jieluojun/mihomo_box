@@ -741,6 +741,73 @@ function normalizeFilePath(t, defaultPath) {
 // 默认文件名：订阅 / 规则集名去掉路径与空白等不安全字符
 const safeFileStem = (name, fallback) => (String(name || '').trim() || fallback).replace(/[\\/:*?"<>|\s]+/g, '_');
 
+// ---- override-expr 表达式解析/生成（订阅编辑器的可视化弹层与列表标注共用）----
+// 只认两种形态：[（select(条件) | ]路径 操作符 值 / del(路径)，其余（链式 // 等高级语法）
+// 返回 null，由调用方降级纯文本编辑或退回整串比对。
+const exprVizParse = (line) => {
+  const s2 = String(line || '').trim();
+  const dm = s2.match(/^del\(\s*(\.[\s\S]*?)\s*\)$/);
+  if (dm) return { kind: 'del', path: dm[1].trim() };
+  const am = s2.match(/^(\(select\(([\s\S]*)\) \| )?([^\s=(]+)\s*(\|=|=)\s*([\s\S]+)$/);
+  if (am && am[3]) {
+    // 路径字符集允许 ')'：select 形态下会把包裹括号的右括号吃进来，剥掉它
+    let path = am[3];
+    if (am[1] && path.endsWith(')')) path = path.slice(0, -1);
+    return { kind: 'set', select: am[2] ? am[2].trim() : '', path, op: am[4], value: am[5].trim() };
+  }
+  return null;
+};
+const exprVizBuild = (f) => {
+  const p2 = (f.path || '').trim();
+  if (f.kind === 'del') return p2 ? `del(${p2})` : null;
+  const v2 = (f.value || '').trim();
+  if (!p2 || !v2) return null;
+  const sel2 = (f.select || '').trim();
+  return sel2 ? `(select(${sel2}) | ${p2}) ${f.op} ${v2}` : `${p2} ${f.op} ${v2}`;
+};
+const normExpr = s => String(s || '').replace(/\s+/g, '').replace(/'/g, '"');
+// 判重键：同一字段路径 + 同一条件（或都无条件）+ 同一操作即重复，值不同也算重复
+//（顺序执行时前一条成死代码）。预设填入与表达式编辑器保存共用；解析不了的高级形态
+// 返回 null，调用方退回整串比对。
+const exprKey = (line) => {
+  const p = exprVizParse(line);
+  if (!p) return null;
+  return [normExpr(p.select), normExpr(p.path), p.kind === 'del' ? 'del' : (p.op || '=')].join('\u0000');
+};
+// 订阅 override-expr 的宽容读取：数组 / 单条标量 / 锚点引用的字符串（块标量 |）都规范成字符串数组
+function providerExprs(cfg) {
+  const v = cfg && cfg.override && cfg.override['override-expr'];
+  if (Array.isArray(v)) return v.map(x => typeof x === 'string' ? x : (x == null ? '' : String(x))).filter(s => s !== '');
+  if (typeof v === 'string' && v.trim()) return [v];
+  if (v != null && v !== '') return [String(v)];
+  return [];
+}
+// 「钉钉直连」写法标记：快捷按钮「钉钉直连写法一/二(百度直连专用)」填入的表达式（两种写法
+// 互斥，但都算走钉钉直连）。订阅列表据此在类型徽章左侧标注徽章，一眼看出哪个订阅已套用。
+const DINGTALK_DIRECT_MARKS = [
+  { path: '.path', value: '@gw.alicdn.com' },
+  { path: '.headers["With-At"]', value: 'gw.alicdn.com' },
+];
+// 比对前把路径与值归一化，避免写法差异漏判：单双引号等价，["k"] / .k / .["k"] 等价，空白忽略
+const exprPathCanon = p => String(p || '').replace(/["']/g, '').replace(/\]/g, '').replace(/\[/g, '.').replace(/\.{2,}/g, '.');
+const exprValueCanon = v => String(v == null ? '' : v).trim().replace(/^["']+/g, '').replace(/["']+$/g, '');
+function exprMatchesMark(line, mark) {
+  const p = exprVizParse(line);
+  if (p && p.kind === 'set'
+    && exprPathCanon(p.path) === exprPathCanon(mark.path)
+    && exprValueCanon(p.value) === exprValueCanon(mark.value)) return true;
+  // 解析不了（链式 | 等高级形态）或值里还带着后续表达式时，退回整串包含比对：
+  // 带闭引号的写法能挡住同前缀的其他域名（"gw.alicdn.com.evil" 不算命中）
+  const raw = normExpr(line);
+  return raw.includes(normExpr(`${mark.path}=${JSON.stringify(mark.value)}`))
+    || raw.includes(normExpr(`${mark.path}=${mark.value}`));
+}
+const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));
+const subUsesDingtalkDirect = cfg => providerExprs(cfg).some(isDingtalkDirectExpr);
+// 标记 → 预设按钮填入的表达式文本：徽章判定与快捷按钮共用同一份定义，不会各自漂移
+const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS
+  .map(m => exprVizBuild({ kind: 'set', select: '', path: m.path, op: '=', value: JSON.stringify(m.value) }));
+
 export function renderSubs(el) { return renderKeepScroll(() => renderSubsCore(el)); }
 function renderSubsCore(el) {
   el.innerHTML = '';
@@ -762,10 +829,12 @@ function renderSubsCore(el) {
       const filePath = String((cfg && cfg.path) || '');
       const subTitle = stype === 'file' ? (filePath || '未设置（默认 ./proxies/ 目录）') : (url || '-');
       const intervalText = stype === 'file' ? '不适用（本地文件）' : (cfg && cfg.interval ? cfg.interval + 's' : '默认');
+      // 已套用「钉钉直连」写法的订阅在类型徽章左侧加同款胶囊徽章，列表一眼可见
+      const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;
       subCard.append(h('div', { class: 'rule-item ep-row' },
         h('div', { class: 'ep-main' },
           h('div', { class: 'ep-title' },
-            h('span', { class: 'ep-name', text: name }), badge(stype, 'b')),
+            h('span', { class: 'ep-name', text: name }), ddBadge, badge(stype, 'b')),
           h('div', { class: 'ep-url', text: subTitle }),
           h('div', { class: 'ep-url', style: 'margin-top:1px', text: `更新间隔: ${intervalText}` })),
         h('span', { class: 'ep-acts' },
@@ -1003,14 +1072,7 @@ function renderSubsCore(el) {
       `yq v4 风格子集，逐条顺序执行，作用于单个节点。<br>` +
       `可视化新建/编辑：赋值（可选 select 条件 + 字段路径 + 值）/ 删除字段；超出范围的形态自动降级文本模式。<br>` +
       `支持路径赋值 = / |= / del() / select 等。详见 <a href="https://wiki.metacubex.one/config/proxy-providers/#override" target="_blank">文档</a>` });
-    const exprItems = () => {
-      // 宽容读取：数组 / 单条标量 / 锚点引用的字符串（块标量 |）都规范化成字符串数组
-      const v = target.override?.['override-expr'];
-      if (Array.isArray(v)) return v.map(x => typeof x === 'string' ? x : (x == null ? '' : String(x))).filter(s2 => s2 !== '');
-      if (typeof v === 'string' && v.trim()) return [v];
-      if (v != null && v !== '') return [String(v)];
-      return [];
-    };
+    const exprItems = () => providerExprs(target);
     const exprWrap = h('div', { style: 'width:100%' });
     const commitExpr = (arr) => {
       target.override = target.override || {};
@@ -1018,37 +1080,8 @@ function renderSubsCore(el) {
       else target.override['override-expr'] = arr;
       markDirty(target);
     };
-    // ---- 表达式可视化解析/生成（只认两种形态：[select|]路径 操作符 值 / del(路径)，其余降级文本） ----
-    const exprVizParse = (line) => {
-      const s2 = String(line || '').trim();
-      const dm = s2.match(/^del\(\s*(\.[\s\S]*?)\s*\)$/);
-      if (dm) return { kind: 'del', path: dm[1].trim() };
-      const am = s2.match(/^(\(select\(([\s\S]*)\) \| )?([^\s=(]+)\s*(\|=|=)\s*([\s\S]+)$/);
-      if (am && am[3]) {
-        // 路径字符集允许 ')'：select 形态下会把包裹括号的右括号吃进来，剥掉它
-        let path = am[3];
-        if (am[1] && path.endsWith(')')) path = path.slice(0, -1);
-        return { kind: 'set', select: am[2] ? am[2].trim() : '', path, op: am[4], value: am[5].trim() };
-      }
-      return null;
-    };
-    const exprVizBuild = (f) => {
-      const p2 = (f.path || '').trim();
-      if (f.kind === 'del') return p2 ? `del(${p2})` : null;
-      const v2 = (f.value || '').trim();
-      if (!p2 || !v2) return null;
-      const sel2 = (f.select || '').trim();
-      return sel2 ? `(select(${sel2}) | ${p2}) ${f.op} ${v2}` : `${p2} ${f.op} ${v2}`;
-    };
-    // 判重键：同一字段路径 + 同一条件（或都无条件）+ 同一操作即重复，值不同也算重复
-    //（顺序执行时前一条成死代码）。预设填入与表达式编辑器保存共用；解析不了的高级形态
-    // 返回 null，调用方退回整串比对。
-    const normExpr = s => String(s || '').replace(/\s+/g, '').replace(/'/g, '"');
-    const exprKey = (line) => {
-      const p = exprVizParse(line);
-      if (!p) return null;
-      return [normExpr(p.select), normExpr(p.path), p.kind === 'del' ? 'del' : (p.op || '=')].join('\u0000');
-    };
+    // 表达式解析/生成与判重键（exprVizParse / exprVizBuild / normExpr / exprKey）已提到模块级，
+    // 与订阅列表的「钉钉直连」标注共用同一套判读，见 providerExprs 上方。
     const PATH_PH = '.name / .tls / .["ws-opts"].headers.Host';
     // ---- 单条表达式弹层：可视化（赋值/删除字段 + 实时预览）⇄ 文本；idx<0 = 新建 ----
     const exprSheet = (idx) => {
@@ -1190,9 +1223,10 @@ function renderSubsCore(el) {
       { label: '移除请求头验证', scope: 'baidu',
         exprs: ['.del_host = true | del(.headers.Host) | del(.headers["X-T5-Auth"])'],
         drop: ['.del_host = true', 'del(.headers.Host)', 'del(.headers["X-T5-Auth"])'] },
-      // 两种写法互斥：点击其一时移除另一种的表达式（drop）
-      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: ['.path = "@gw.alicdn.com"'], drop: ['.headers["With-At"] = "gw.alicdn.com"'] },
-      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: ['.headers["With-At"] = "gw.alicdn.com"'], drop: ['.path = "@gw.alicdn.com"'] },
+      // 两种写法互斥：点击其一时移除另一种的表达式（drop）。表达式文本取自 DINGTALK_DIRECT_EXPRS，
+      // 与订阅列表「钉钉直连」徽章的判读同一份定义
+      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]] },
+      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]] },
     ];
     const presetBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0' });
     const renderPresets = () => {

@@ -51,7 +51,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mb-ui-render-'));
 const entry = path.join(tmp, 'entry.mjs');
 const outfile = path.join(tmp, 'app.bundle.js');
 fs.writeFileSync(entry, `import * as app from ${JSON.stringify(path.join(UI, 'js/app.js'))};\n`
-  + `import * as core from ${JSON.stringify(path.join(UI, 'js/core.js'))};\nexport { app, core };\n`);
+  + `import * as core from ${JSON.stringify(path.join(UI, 'js/core.js'))};\n`
+  + `import * as flow from ${JSON.stringify(path.join(UI, 'js/pages-flow.js'))};\nexport { app, core, flow };\n`);
 esbuild.buildSync({
   entryPoints: [entry], bundle: true, format: 'iife', globalName: 'MB',
   outfile, logLevel: 'silent', loader: { '.js': 'js' },
@@ -422,6 +423,45 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     sheet.classList.remove('sheet-resizing');
     sheet.hidden = true;
     document.getElementById('sheetMask').hidden = true;
+  }
+}
+
+// ---------- 8. 代理集合列表：套用「钉钉直连」写法的订阅标注徽章 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow;
+  const prevCfg = core.state.cfg;
+  const box = document.createElement('div');
+  try {
+    document.body.append(box);
+    core.state.cfg = { 'proxy-providers': {
+      // 写法一：.path = "@gw.alicdn.com"（与「移除请求头验证」的链式表达式并存）
+      '百度直连': { type: 'http', url: 'https://x/raw/BaiduDirect', interval: 3600, override: { 'override-expr': [
+        '.del_host = true | del(.headers.Host) | del(.headers["X-T5-Auth"])', '.path = "@gw.alicdn.com"'] } },
+      // 写法二：单条标量（锚点引用 / 块标量）形态也要认得出
+      '钉钉写法二': { type: 'http', url: 'https://x', override: { 'override-expr': '.headers["With-At"] = "gw.alicdn.com"' } },
+      // 写法二的变体：手写条件 select + 单引号
+      '写法变体': { type: 'http', url: 'https://x', override: { 'override-expr': ["(select(.type == 'ss') | .headers['With-At']) = 'gw.alicdn.com'"] } },
+      // 未套用：免流混淆、同前缀的其他域名、无 override
+      'CNS订阅': { type: 'http', url: 'https://x', override: { 'override-expr': [
+        '.servername = "v.qq.com"', '.headers["With-At"] = "gw.alicdn.com.evil"', '.path = "/other"'] } },
+      '免流节点': { type: 'file', path: './proxies/免流节点.yaml' },
+    } };
+    flow.renderSubs(box);
+    const rows = [...box.querySelectorAll('.rule-item.ep-row')];
+    const rowOf = (name) => rows.find(r => (r.querySelector('.ep-name') || {}).textContent === name);
+    const tagsOf = (name) => [...(rowOf(name) || document.createElement('div')).querySelectorAll('.ep-title .badge')]
+      .map(b => `${b.textContent}|${b.className.split(' ').filter(c => c !== 'badge').join('')}`);
+    okEq(rows.length, 5, '代理集合列表渲染出 5 行订阅');
+    okEq(tagsOf('百度直连').join(','), '钉钉直连|b,http|b', '写法一订阅在类型徽章左侧显示「钉钉直连」同款胶囊徽章');
+    okEq(tagsOf('钉钉写法二').join(','), '钉钉直连|b,http|b', '写法二（单条标量）订阅同样标注');
+    okEq(tagsOf('写法变体').join(','), '钉钉直连|b,http|b', '带 select 条件与单引号的手写变体也能识别');
+    okEq(tagsOf('CNS订阅').join(','), 'http|b', '未套用钉钉直连（含同前缀域名）的订阅不标注');
+    okEq(tagsOf('免流节点').join(','), 'file|b', '本地文件订阅无表达式时不标注');
+  } catch (e) {
+    ok(false, '代理集合「钉钉直连」徽章测试执行异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    core.state.cfg = prevCfg;
+    box.remove();
   }
 }
 
