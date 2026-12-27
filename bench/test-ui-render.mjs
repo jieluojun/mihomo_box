@@ -451,7 +451,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
       '钉钉写法二': { type: 'http', url: 'https://x', override: { 'override-expr': '.headers["With-At"] = "gw.alicdn.com"' } },
       // 写法二的变体：手写条件 select + 单引号
       '写法变体': { type: 'http', url: 'https://x', override: { 'override-expr': ["(select(.type == 'ss') | .headers['With-At']) = 'gw.alicdn.com'"] } },
-      // 写法一的等价手写形态：先写纯域名，再用 select 拼 "@" 前缀（无字面量 @gw）
+      // 只写「先纯域名再 select 拼 @」的等价手写形态：不认定钉钉直连（判读只认两种预设写法）
       '钉钉拼接写法': { type: 'http', url: 'https://x', override: { 'override-expr': [
         '.path = "gw.alicdn.com"', '(select(.type == "http") | .path) = ("@" + .path)'] } },
       // 未套用：免流混淆、同前缀的其他域名、无 override
@@ -468,8 +468,8 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     okEq(tagsOf('百度直连').join(','), '钉钉直连|b,http|b', '写法一订阅在类型徽章左侧显示「钉钉直连」同款胶囊徽章');
     okEq(tagsOf('钉钉写法二').join(','), '钉钉直连|b,http|b', '写法二（单条标量）订阅同样标注');
     okEq(tagsOf('写法变体').join(','), '钉钉直连|b,http|b', '带 select 条件与单引号的手写变体也能识别');
-    okEq(tagsOf('钉钉拼接写法').join(','), '钉钉直连|b,http|b',
-      '「先写纯域名再 select 拼 @」的等价手写形态同样识别（内置配置里就有这种写法）');
+    okEq(tagsOf('钉钉拼接写法').join(','), 'http|b',
+      '「先写纯域名再 select 拼 @」不算命中：判读只跟预设按钮填入的两种写法走，不做等价推断');
     okEq(tagsOf('CNS订阅').join(','), 'http|b', '未套用钉钉直连（含同前缀域名）的订阅不标注');
     okEq(tagsOf('免流节点').join(','), 'file|b', '本地文件订阅无表达式时不标注');
   } catch (e) {

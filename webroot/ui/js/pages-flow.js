@@ -784,6 +784,8 @@ function providerExprs(cfg) {
 }
 // 「钉钉直连」写法标记：快捷按钮「钉钉直连写法一/二(百度直连专用)」填入的表达式（两种写法
 // 互斥，但都算走钉钉直连）。订阅列表据此在类型徽章左侧标注徽章，一眼看出哪个订阅已套用。
+// 判读范围就锁在这两种预设写法（含引号/缩进/链式空白等归一化差异），不额外推断等价手写形态：
+// 比如「.path = "gw.alicdn.com" 再 (select(…) | .path) = ("@" + .path)」效果虽同，但不标注。
 const DINGTALK_DIRECT_MARKS = [
   { path: '.path', value: '@gw.alicdn.com' },
   { path: '.headers["With-At"]', value: 'gw.alicdn.com' },
@@ -802,15 +804,7 @@ function exprMatchesMark(line, mark) {
   return raw.includes(normExpr(`${mark.path}=${JSON.stringify(mark.value)}`))
     || raw.includes(normExpr(`${mark.path}=${mark.value}`));
 }
-// 等价手写形态：先把 .path 设成纯域名，再用 select 把 @ 拼回去
-//（`.path = "gw.alicdn.com"` + `(select(.type == "http") | .path) = ("@" + .path)`），
-// 效果同「写法一」，配置里这么写的也要认出来
-const DINGTALK_CONCAT_MARK = '("@"+.path)';
-const isDingtalkDirectExpr = (line) => {
-  if (DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark))) return true;
-  const raw = normExpr(line);
-  return raw.includes('.path') && raw.includes(DINGTALK_CONCAT_MARK);
-};
+const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));
 const subUsesDingtalkDirect = cfg => providerExprs(cfg).some(isDingtalkDirectExpr);
 // 标记 → 预设按钮填入的表达式文本：徽章判定与快捷按钮共用同一份定义，不会各自漂移
 const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS

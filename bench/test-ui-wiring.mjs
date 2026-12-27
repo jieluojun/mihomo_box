@@ -802,6 +802,10 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes('exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]]')
     && !/exprs: \['\.path = "@gw\.alicdn\.com"'\]/.test(pf),
     '钉钉直连预设表达式须由标记定义生成，与徽章判读同源');
+  // 6b2. 判读范围收在两种预设写法：不做「先纯域名再 select 拼 @」这类等价推断（用户明确要求）
+  ok(!/DINGTALK_CONCAT_MARK/.test(pf)
+    && pf.includes('const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));'),
+    '钉钉直连判读只能命中 DINGTALK_DIRECT_MARKS，不得再加等价推断分支');
   // 6c. override-expr 读取与表达式解析提到模块级，列表与编辑器共用一份宽容读取
   ok(pf.includes('const exprItems = () => providerExprs(target);')
     && pf.includes('function providerExprs(cfg) {')
