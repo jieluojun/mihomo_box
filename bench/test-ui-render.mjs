@@ -1149,6 +1149,48 @@ fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
 
+// ---------- 12. 重新开启免流混淆覆写：删掉本订阅残留的表达式副本，只继承锚点 ----------
+{
+  const core = window.MB.core, flow = window.MB.flow;
+  const box = document.createElement('div');
+  const prev = { raw: core.state.raw, cfg: core.state.cfg, err: core.state.cfgError, dirty: core.state.dirty };
+  try {
+    box.id = 'p12-box';
+    document.body.append(box);
+    seedCfg(core, [
+      '混淆覆写: &host', '  override-expr:', '    - \'.servername = "vip.iqiyi.com"\'', '    - \'.sni = .servername\'',
+      'proxy-providers:', '  CNS订阅:', '    type: http', '    url: "https://example.com/c"',
+      '    override: { additional-prefix: "CNS订阅/", override-expr: [\'.servername = "测试"\'] }',
+      'rules:', '  - MATCH,DIRECT', '',
+    ].join('\n'));
+    flow.renderSubs(box);
+    [...box.querySelectorAll('.rule-item.ep-row')]
+      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === 'CNS订阅')
+      .querySelector('.ep-acts .mini-btn').click();
+    await tick(350);
+    const sw = document.querySelector('#sheetContent .obf-ctl input[type="checkbox"]');
+    ok(!!sw && !sw.checked, '前提：CNS订阅未继承免流混淆覆写');
+    if (sw) { sw.click(); await tick(150); }
+    const bt = [...document.querySelectorAll('button')].filter(x => (x.textContent || '').trim() === '加入待保存');
+    bt[bt.length - 1].click();
+    await tick(400);
+    const L = core.state.raw.split('\n');
+    const i = L.findIndex(l => l === '  CNS订阅:');
+    const j = L.findIndex((l, k) => k > i && /^\S|^  \S/.test(l));
+    const blk = L.slice(i, j < 0 ? L.length : j).join('\n');
+    ok(/<<: \*host/.test(blk) || /<<:\s*\*host/.test(blk), `开启后继承锚点（实际 ${blk}）`);
+    ok(!/override-expr/.test(blk), `开启后本地表达式副本已删除（实际 ${blk}）`);
+    ok(/additional-prefix/.test(blk), `其它本地键保留（实际 ${blk}）`);
+    ok(core.anchorDefValue(core.state.raw, 'host')['override-expr'][0] === '.servername = "vip.iqiyi.com"', '锚点定义不变');
+  } catch (e) {
+    fails.push('第 12 节异常：' + (e && e.message ? e.message : String(e)));
+  } finally {
+    try { core.closeSheet(); } catch (e) { /* ignore */ }
+    box.remove();
+    core.state.raw = prev.raw; core.state.cfg = prev.cfg; core.state.cfgError = prev.err; core.state.dirty = prev.dirty;
+  }
+}
+
 const summary = (label, okFlag) => `  ${okFlag ? 'ok  ' : 'FAIL'} - ${label}`;
 if (errors.length) {
   fails.unshift(`运行时报错：${errors.slice(0, 6).join(' | ')}`);
