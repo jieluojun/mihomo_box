@@ -1141,13 +1141,14 @@ function renderSubsCore(el) {
     };
     const exprAdd = h('button', { class: 'btn sm pri', text: '＋ 添加表达式', onclick: () => exprSheet(-1) });
     // 常用表达式快捷按钮：点击即填入（自动去重，不覆盖已有内容）
+    // scope：common 始终显示；normal 仅非「百度直连」订阅；baidu 仅「百度直连」订阅
     const EXPR_PRESETS = [
-      ['前缀改名', ['.name = "[机场] " + .name']],
-      ['后缀改名', ['.name = .name + " | 专线"']],
-      ['开启 UDP', ['.udp = true']],
-      ['删除跳过证书校验', ['del(.skip-cert-verify)']],
-      ['仅保留 TLS', ['(select(.port == 443) | .tls) = true']],
-      ['混淆覆写', [
+      { label: '前缀改名', scope: 'common', exprs: ['.name = "[机场] " + .name'] },
+      { label: '后缀改名', scope: 'common', exprs: ['.name = .name + " | 专线"'] },
+      { label: '开启 UDP', scope: 'normal', exprs: ['.udp = true'] },
+      { label: '删除跳过证书校验', scope: 'normal', exprs: ['del(.skip-cert-verify)'] },
+      { label: '仅保留 TLS', scope: 'normal', exprs: ['(select(.port == 443) | .tls) = true'] },
+      { label: '混淆覆写', scope: 'normal', exprs: [
         '.servername = "填免流混淆"',
         '.sni = .servername',
         '(select(.network == "ws") | .["ws-opts"].headers.Host) = .servername',
@@ -1155,19 +1156,27 @@ function renderSubsCore(el) {
         '(select(.network == "h2") | .["h2-opts"].headers.Host) = [.servername]',
         '(select(.network == "xhttp") | .["xhttp-opts"].headers.Host) = .servername',
         '(select(.type == "cns") | .headers.Host) = .servername',
-      ]],
+      ] },
+      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: ['.path = "@gw.alicdn.com"'] },
+      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: ['.headers["With-At"] = "gw.alicdn.com"'] },
     ];
     const presetBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0' });
-    presetBox.append(h('div', { class: 'f-desc', style: 'width:100%', text: '常用表达式（点击填入，可继续编辑/删除）：' }));
-    EXPR_PRESETS.forEach(([label, exprs]) => {
-      presetBox.append(h('button', { class: 'btn sm', text: label, onclick: () => {
-        const a = exprItems().slice();
-        let added = 0;
-        exprs.forEach(e => { if (!a.includes(e)) { a.push(e); added++; } });
-        commitExpr(a); renderExpr();
-        ntoast(added ? `已填入 ${added} 条表达式` : '这些表达式已在列表中');
-      } }));
-    });
+    const renderPresets = () => {
+      const isBaidu = (nameInput.value || '').trim() === '百度直连';
+      presetBox.innerHTML = '';
+      presetBox.append(h('div', { class: 'f-desc', style: 'width:100%', text: '常用表达式（点击填入，可继续编辑/删除）：' }));
+      EXPR_PRESETS.filter(p => p.scope === 'common' || (p.scope === 'baidu') === isBaidu).forEach(({ label, exprs }) => {
+        presetBox.append(h('button', { class: 'btn sm', text: label, onclick: () => {
+          const a = exprItems().slice();
+          let added = 0;
+          exprs.forEach(e => { if (!a.includes(e)) { a.push(e); added++; } });
+          commitExpr(a); renderExpr();
+          ntoast(added ? `已填入 ${added} 条表达式` : '这些表达式已在列表中');
+        } }));
+      });
+    };
+    renderPresets();
+    nameInput.addEventListener('input', renderPresets);
     renderExpr(); // 初始渲染已有表达式（此前漏调用，导致配置里的 override-expr 显示不出来）
     exprBox.append(exprHint, presetBox, exprWrap, h('div', { style: 'margin-top:8px' }, exprAdd));
     sec('override-expr（按表达式批量修改节点 · 新版）', exprBox);
