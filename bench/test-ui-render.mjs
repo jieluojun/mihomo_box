@@ -474,9 +474,9 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const tagsOf = (name) => [...(rowOf(name) || document.createElement('div')).querySelectorAll('.ep-title .badge')]
       .map(b => `${b.textContent}|${b.className.split(' ').filter(c => c !== 'badge').join('')}`);
     okEq(rows.length, 6, '代理集合列表渲染出 6 行订阅');
-    okEq(tagsOf('百度直连').join(','), '写法一|b,http|b', '写法一订阅在类型徽章左侧显示「写法一」胶囊徽章（徽章内容 = 当前写法）');
-    okEq(tagsOf('钉钉写法二').join(','), '写法二|b,http|b', '写法二（单条标量）订阅显示「写法二」');
-    okEq(tagsOf('写法变体').join(','), '写法二|b,http|b', '带 select 条件与单引号的手写变体也能识别');
+    okEq(tagsOf('百度直连').join(','), '@gw.alicdn.com|b,http|b', '写法一订阅在类型徽章左侧显示当前写法的值（无引号）');
+    okEq(tagsOf('钉钉写法二').join(','), 'gw.alicdn.com|b,http|b', '写法二（单条标量）订阅显示写法值（无引号）');
+    okEq(tagsOf('写法变体').join(','), 'gw.alicdn.com|b,http|b', '带 select 条件与单引号的手写变体也能识别（值去引号）');
     okEq(tagsOf('钉钉拼接写法').join(','), 'http|b',
       '「先写纯域名再 select 拼 @」不算命中：判读只跟预设按钮填入的两种写法走，不做等价推断');
     okEq(tagsOf('CNS订阅').join(','), 'v.qq.com|bobf-badge,http|b', '非继承的混淆订阅在类型徽章左侧显示本地 .servername 值；同前缀域名不算钉钉直连');

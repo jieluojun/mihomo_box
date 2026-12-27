@@ -830,12 +830,14 @@ function exprMatchesMark(line, mark) {
 }
 const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));
 const subUsesDingtalkDirect = cfg => providerExprs(cfg).some(isDingtalkDirectExpr);
-// 当前钉钉直连写法的名字（写法一 / 写法二）：按表达式顺序取第一条命中的标记；没有返回 ''
-const DINGTALK_DIRECT_WRITE_NAMES = ['写法一', '写法二'];
-const dingtalkDirectWriteName = cfg => {
+// 当前钉钉直连写法的值（写法里赋的那个值，去掉两侧引号，如 @gw.alicdn.com）：按表达式顺序取第一条命中的写法；没有返回 ''
+const dingtalkDirectWriteValue = cfg => {
   for (const line of providerExprs(cfg)) {
     const i = DINGTALK_DIRECT_MARKS.findIndex(mark => exprMatchesMark(line, mark));
-    if (i >= 0) return DINGTALK_DIRECT_WRITE_NAMES[i];
+    if (i < 0) continue;
+    const p = exprVizParse(line);
+    const v = (p && p.kind === 'set') ? exprValueCanon(p.value) : DINGTALK_DIRECT_MARKS[i].value;
+    return v || DINGTALK_DIRECT_MARKS[i].value;
   }
   return '';
 };
@@ -1021,8 +1023,8 @@ function renderSubsCore(el) {
       const subTitle = stype === 'file' ? (filePath || '未设置（默认 ./proxies/ 目录）') : (url || '-');
       const intervalText = stype === 'file' ? '不适用（本地文件）' : (cfg && cfg.interval ? cfg.interval + 's' : '默认');
       // 已套用「钉钉直连」写法的订阅在类型徽章左侧加同款胶囊徽章，列表一眼可见
-      const ddName = dingtalkDirectWriteName(cfg);
-      const ddBadge = ddName ? badge(ddName, 'b') : null;
+      const ddValue = dingtalkDirectWriteValue(cfg);
+      const ddBadge = ddValue ? badge(ddValue, 'b') : null;
       // 混淆覆写徽章（内容为实际生效的 .servername，不含引号）：
       // 继承了「混淆覆写」锚点的订阅 → 生效值（本地覆写优先，回落定义块）；
       // 非继承、本订阅自己写了 .servername 的 → 本地值
