@@ -507,7 +507,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
   const findBtn = (t) => [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
     .find(b => (b.textContent || '').trim() === t);
   const obfRow = () => [...document.querySelectorAll('#sheetContent .f-row')]
-    .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+    .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
   try {
     box.id = 'p9-box';
     document.body.append(box);
@@ -704,7 +704,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
       .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
       .querySelector('.ep-acts .mini-btn').click();
     const obfRowEl = () => [...document.querySelectorAll('#sheetContent .f-row')]
-      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
     const findBtn2 = (t) => [...document.querySelectorAll('#sheetFooter button, #sheetContent button')]
       .find(b => (b.textContent || '').trim() === t);
     edit('CNS订阅');
@@ -842,7 +842,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
 
     row.querySelector('.ep-acts .mini-btn').click();   // ✎ 打开编辑
     const obfRow = [...document.querySelectorAll('#sheetContent .f-row')]
-      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
     okEq(obfRow.querySelector('input.obf-chip').value, 'x.com', '开关旁的输入框读链式定义块');
     const code = [...document.querySelectorAll('#sheetContent .rule-item code')]
       .find(c => /\.servername/.test(c.textContent || ''));
@@ -948,7 +948,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     ok(subRows.length >= 2, `列表里列出了两个继承订阅（实际 ${subRows.length} 行）`);
     subRows[1].querySelector('.ep-acts .mini-btn').click();   // 第二个订阅的「编辑」
     const r2 = [...document.querySelectorAll('#sheetContent .f-row')]
-      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
     ok(!!r2, '第二个订阅的编辑器里有混淆覆写开关行');
     if (!r2) throw new Error('编辑器里找不到开关行');
     const sw = r2.querySelector('.switch input');
@@ -973,7 +973,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     flow.renderSubs(box);
     [...box.querySelectorAll('.rule-item.ep-row .ep-acts .mini-btn')][0].click();
     const obfRow = [...document.querySelectorAll('#sheetContent .f-row')]
-      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
     okEq(obfRow.querySelector('.switch input').checked, true, '定义块空了但 <<: *host 还在 → 开关仍为开启');
     okEq(obfRow.querySelector('input.obf-chip').value, '', '空定义块输入框为空（占位显示「未设置」）');
     const chipE = obfRow.querySelector('input.obf-chip');
@@ -990,7 +990,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     flow.renderSubs(box);
     [...box.querySelectorAll('.rule-item.ep-row .ep-acts .mini-btn')][0].click();
     const r3 = [...document.querySelectorAll('#sheetContent .f-row')]
-      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('混淆覆写'));
+      .find(r => ((r.querySelector('.f-label') || {}).textContent || '').trim().startsWith('免流混淆覆写'));
     const sw3 = r3.querySelector('.switch input');
     sw3.checked = false; sw3.dispatchEvent(new window.Event('change'));
     sw3.checked = true; sw3.dispatchEvent(new window.Event('change'));
