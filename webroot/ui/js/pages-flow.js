@@ -1559,6 +1559,20 @@ function renderSubsCore(el) {
       obfValEl.size = Math.max(6, Math.min(n + 2, 40));
     };
     obfValEl.addEventListener('input', sizeObfInput);
+    // 输入法遮挡：聚焦时定位一次，之后由键盘变化事件驱动重新定位（不用猜延时）。
+    // kb:h 是 core.js 根据 visualViewport 算出的键盘高度变化（Chromium 系浏览器）；
+    // window resize 覆盖布局视口被键盘压矮的情况（管理器 WebView）。失焦即摘掉监听。
+    const revealObfInput = () => { if (document.activeElement === obfValEl) obfValEl.scrollIntoView({ block: 'center' }); };
+    const onObfKeyboardChange = () => revealObfInput();
+    obfValEl.addEventListener('focus', () => {
+      requestAnimationFrame(revealObfInput);
+      document.addEventListener('kb:h', onObfKeyboardChange);
+      window.addEventListener('resize', onObfKeyboardChange);
+    });
+    obfValEl.addEventListener('blur', () => {
+      document.removeEventListener('kb:h', onObfKeyboardChange);
+      window.removeEventListener('resize', onObfKeyboardChange);
+    });
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();

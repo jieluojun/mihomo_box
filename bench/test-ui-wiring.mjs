@@ -902,6 +902,8 @@ ok(css.includes('flex-direction: column; justify-content: flex-start; align-item
     && pf.includes("function obfCommitSni() {")
     && uiCss.includes('.f-row:has(+ .obf-host[hidden]) { border-bottom: none; }')
     && pf.includes("obfValEl.addEventListener('change', () => obfCommitSni());")
+    && pf.includes("document.addEventListener('kb:h', onObfKeyboardChange);")
+    && pf.includes("window.addEventListener('resize', onObfKeyboardChange);")
     && pf.includes('obfRefreshModel(before)'),
     '混淆域名在右侧输入框内直接改顶层定义块（失焦/回车提交），且刷新表单里继承来的表达式');
   // 7d. 字段被模型整体删除时不再发摘除操作（否则「找不到本地行」拒收整笔提交）
