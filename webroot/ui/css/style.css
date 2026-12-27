@@ -1183,6 +1183,9 @@ button.chip.obf-chip {
   transition: transform .14s ease, background-color .14s ease;
 }
 button.chip.obf-chip::after { content: '✎'; font-size: 11px; opacity: .5; margin-left: 1px; }
+/* 订阅列表「混淆覆写」徽章：域名很长时在标题行内截断（省略号），不撑破行宽；完整值见 title */
+.ep-title .badge.obf-badge { min-width: 0; max-width: 55%; flex: 0 1 auto; }
+.ep-title .obf-badge-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.chip.obf-chip:active { transform: scale(.96); background: var(--fill-2); }
 .addline { display: flex; gap: 8px; margin-top: 8px; }
 .addline input { flex: 1; }

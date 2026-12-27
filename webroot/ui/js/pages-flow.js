@@ -830,6 +830,15 @@ function exprMatchesMark(line, mark) {
 }
 const isDingtalkDirectExpr = line => DINGTALK_DIRECT_MARKS.some(mark => exprMatchesMark(line, mark));
 const subUsesDingtalkDirect = cfg => providerExprs(cfg).some(isDingtalkDirectExpr);
+// 当前钉钉直连写法的名字（写法一 / 写法二）：按表达式顺序取第一条命中的标记；没有返回 ''
+const DINGTALK_DIRECT_WRITE_NAMES = ['写法一', '写法二'];
+const dingtalkDirectWriteName = cfg => {
+  for (const line of providerExprs(cfg)) {
+    const i = DINGTALK_DIRECT_MARKS.findIndex(mark => exprMatchesMark(line, mark));
+    if (i >= 0) return DINGTALK_DIRECT_WRITE_NAMES[i];
+  }
+  return '';
+};
 // 标记 → 预设按钮填入的表达式文本：徽章判定与快捷按钮共用同一份定义，不会各自漂移
 const DINGTALK_DIRECT_EXPRS = DINGTALK_DIRECT_MARKS
   .map(m => exprVizBuild({ kind: 'set', select: '', path: m.path, op: '=', value: JSON.stringify(m.value) }));
@@ -1012,10 +1021,18 @@ function renderSubsCore(el) {
       const subTitle = stype === 'file' ? (filePath || '未设置（默认 ./proxies/ 目录）') : (url || '-');
       const intervalText = stype === 'file' ? '不适用（本地文件）' : (cfg && cfg.interval ? cfg.interval + 's' : '默认');
       // 已套用「钉钉直连」写法的订阅在类型徽章左侧加同款胶囊徽章，列表一眼可见
-      const ddBadge = subUsesDingtalkDirect(cfg) ? badge('钉钉直连', 'b') : null;
-      // 继承了「混淆覆写」锚点的订阅同款徽章，内容为实际生效的 .servername（不含引号）
-      const obfBadge = (obfAnchor && subInheritsAnchor('proxy-providers', name, 'override', obfAnchor))
-        ? badge(obfServername(providerExprs(cfg)) || obfAnchorSni || '混淆', 'b') : null;
+      const ddName = dingtalkDirectWriteName(cfg);
+      const ddBadge = ddName ? badge(ddName, 'b') : null;
+      // 混淆覆写徽章（内容为实际生效的 .servername，不含引号）：
+      // 继承了「混淆覆写」锚点的订阅 → 生效值（本地覆写优先，回落定义块）；
+      // 非继承、本订阅自己写了 .servername 的 → 本地值
+      const localSni = obfServername(providerExprs(cfg));
+      const inheritsObf = !!obfAnchor && subInheritsAnchor('proxy-providers', name, 'override', obfAnchor);
+      const obfSni = inheritsObf ? (localSni || obfAnchorSni || '混淆') : localSni;
+      // 长域名不撑破行：徽章内文字省略截断，完整值放 title
+      const obfBadge = obfSni
+        ? h('span', { class: 'badge b obf-badge', title: obfSni }, h('span', { class: 'obf-badge-txt', text: obfSni }))
+        : null;
       subCard.append(h('div', { class: 'rule-item ep-row' },
         h('div', { class: 'ep-main' },
           h('div', { class: 'ep-title' },
@@ -1428,8 +1445,8 @@ function renderSubsCore(el) {
         drop: ['.del_host = true', 'del(.headers.Host)', 'del(.headers["X-T5-Auth"])'] },
       // 两种写法互斥：点击其一时移除另一种的表达式（drop）。表达式文本取自 DINGTALK_DIRECT_EXPRS，
       // 与订阅列表「钉钉直连」徽章的判读同一份定义
-      { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]] },
-      { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]] },
+      { label: '钉钉直连写法一', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[0]], drop: [DINGTALK_DIRECT_EXPRS[1]] },
+      { label: '钉钉直连写法二', scope: 'baidu', exprs: [DINGTALK_DIRECT_EXPRS[1]], drop: [DINGTALK_DIRECT_EXPRS[0]] },
     ];
     const presetBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0' });
     const renderPresets = () => {
@@ -1522,7 +1539,11 @@ function renderSubsCore(el) {
       obfValEl.hidden = !on;
       // 显示生效值优先看本订阅自己的 override：YAML 合并时显式键覆盖锚点同名键，
       // 本地也写了 .servername 的话生效的是本地值；没有本地覆写才回落到定义块。
-      if (on) obfValEl.textContent = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '未设置';
+      if (on) {
+        const sniTxt = obfServername(providerExprs(target)) || obfServername(obfDefExprs(a)) || '未设置';
+        obfValEl.replaceChildren(h('span', { text: sniTxt }));
+        obfValEl.title = sniTxt;
+      }
       // 开关行不放说明小字（手机端把下方表达式列表挤得太远）；语义写在代码注释里，
       // 生效细节由值徽章 + 「二级锚点」chips 自证：开 = override 继承 <<: *&host。
       obfSw.title = on
