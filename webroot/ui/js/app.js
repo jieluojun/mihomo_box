@@ -2694,6 +2694,7 @@ function startStatusLoop() {
 // 回到前台时刷新一次状态（无守护进程，不做自动拉起）
 // 面板在前台时跳过：从后台切回来不该顺手在面板背后跑一次桥 + 整页重绘
 document.addEventListener('visibilitychange', () => {
+  uiLog('info', '前后台切换', JSON.stringify(uiStateSnap({ to: document.visibilityState })));
   if (document.hidden) return;
   if (!panelForeground) { refreshStatus(false, true); refreshDashboardConnectionMode(); }
 });
@@ -3000,6 +3001,7 @@ function externalPanelUrl(st) {
 function teardownExternalPanel() {
   if (!pembedState) return null;
   const s = pembedState; pembedState = null;
+  uiLog('info', '外部面板收起', JSON.stringify({ pushedHist: s.pushedHist, refreshing: s.refreshing, panelSeen: s.panelSeen }));
   clearTimeout(s.timer);
   clearTimeout(s.refreshTimer);
   clearTimeout(s.hideT);   // 进场动画后「背景页停绘制」的补挂：层都拆了就别再挂
@@ -3206,6 +3208,7 @@ function openEmbeddedExternalUrl(url, title = '外部面板') {
   if (prev && prev.pushedHist) self.pushedHist = true;
   else if (HIST_OK) { try { history.pushState({ mb: current, mbPanel: 1 }, ''); self.pushedHist = true; } catch (e) { } }
   pembedState = self;
+  uiLog('info', '外部面板打开', JSON.stringify(uiStateSnap({ reopenOver: !!prev, layerMode: prev ? 'replace' : 'new' })));
   // 面板进前台：WebUI 侧全部让路（周期工作当场停、背景页绘制等进场动画结束再停）
   suspendPanelWork();
   markPanelOpenClass(self);
