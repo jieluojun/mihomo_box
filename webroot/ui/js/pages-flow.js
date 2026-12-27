@@ -1157,6 +1157,8 @@ function renderSubsCore(el) {
         '(select(.network == "xhttp") | .["xhttp-opts"].headers.Host) = .servername',
         '(select(.type == "cns") | .headers.Host) = .servername',
       ] },
+      // 移除请求头验证：del_host 仅在 headers 无自定义 Host 时生效，所以先删掉 Host 与 X-T5-Auth
+      { label: '移除请求头验证', scope: 'baidu', exprs: ['.del_host = true', 'del(.headers.Host)', 'del(.headers["X-T5-Auth"])'] },
       // 两种写法互斥：点击其一时移除另一种的表达式（drop）
       { label: '钉钉直连写法一(百度直连专用)', scope: 'baidu', exprs: ['.path = "@gw.alicdn.com"'], drop: ['.headers["With-At"] = "gw.alicdn.com"'] },
       { label: '钉钉直连写法二(百度直连专用)', scope: 'baidu', exprs: ['.headers["With-At"] = "gw.alicdn.com"'], drop: ['.path = "@gw.alicdn.com"'] },
