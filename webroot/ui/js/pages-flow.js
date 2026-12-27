@@ -1561,7 +1561,15 @@ function renderSubsCore(el) {
     obfValEl.addEventListener('input', sizeObfInput);
     // 聚焦后输入法会顶起/遮住底部区域：键盘弹出动画前后各把输入框滚到可视区中央（全局点按聚焦不滚动）
     const revealObfInput = () => { if (document.activeElement === obfValEl) obfValEl.scrollIntoView({ block: 'center' }); };
-    obfValEl.addEventListener('focus', () => { setTimeout(revealObfInput, 120); setTimeout(revealObfInput, 360); });
+    // 键盘弹出的时机不固定：聚焦后分几次定位，并监听可视视口变化（键盘展开/收起）随时再定位，失焦即停
+    obfValEl.addEventListener('focus', () => {
+      [80, 200, 350, 550, 800, 1100].forEach(t => setTimeout(revealObfInput, t));
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const onVV = () => revealObfInput();
+      vv.addEventListener('resize', onVV);
+      obfValEl.addEventListener('blur', () => vv.removeEventListener('resize', onVV), { once: true });
+    });
     const obfSw = switchCtl(false, (on) => obfToggle(on));
     const obfSync = () => {
       const a = obfAnchorName();
