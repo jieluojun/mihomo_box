@@ -3252,6 +3252,14 @@ async function runProxyConnectivityTest() {
 // 按出口 IP 逐个查询，结果与发起请求的一方无关。该站没有为第三方网页开放 CORS，
 // 统一经本机 CGI fetch-url 发起固定只读请求（与其他查询走同一条通道）。
 const PURITY_SITE = 'https://ip.net.coffee';
+// 把 HTML 转成纯文字：丢弃脚本/样式/图片等非可见内容，块级元素换行，逐行去空白。
+function htmlToReadableText(html) {
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  doc.querySelectorAll('script, style, noscript, template, svg, iframe, link, meta, img, picture, video, canvas').forEach((el) => el.remove());
+  doc.querySelectorAll('br, p, div, li, tr, h1, h2, h3, h4, h5, h6, section, article, header, footer, dt, dd, pre, table').forEach((el) => el.after('\n'));
+  const root = doc.body || doc.documentElement;
+  return (root?.textContent || '').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+}
 async function runProxyPurityCheck() {
   const body = h('div', { class: 'note', text: '正在查询出口 IP 与纯净度…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
@@ -3300,20 +3308,29 @@ async function runProxyPurityCheck() {
       ['代理/VPN/Tor', riskText],
       ['滥用记录', abuseText],
     ];
-    // ip.net.coffee 禁止被 iframe 嵌入（WebView 报 ERR_BLOCKED_BY_RESPONSE），
-    // 因此报告不走应用内面板，改为新窗口打开，与面板里的「新窗口打开」按钮一致。
-    const openExternal = (url) => {
-      close();
-      window.open(url, '_blank');
-    };
-    body.replaceChildren(
+    // 报告页在应用内以纯文字显示：ip.net.coffee 禁止被 iframe 嵌入，所以不用内嵌面板；
+    // 经 fetch-url 取回 HTML，去掉脚本/样式后只保留可见文字，在本弹窗内展示，可返回摘要。
+    const summaryNodes = [
       h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
         h('div', { class: 'proxy-purity-row' },
           h('span', { class: 'proxy-purity-label', text: label }),
           h('span', { class: 'proxy-purity-value', text: value })))),
-      h('button', { class: 'btn sm', text: '打开 IP 详细报告', style: 'margin-top:10px', onclick: () =>
-        openExternal(`${PURITY_SITE}/ip/${encodeURIComponent(ip)}`) }),
-    );
+      h('button', { class: 'btn sm', text: '打开 IP 详细报告', style: 'margin-top:10px', onclick: () => openReportText(ip) }),
+    ];
+    const showSummary = () => body.replaceChildren(...summaryNodes);
+    const backBtn = () => h('button', { class: 'btn sm', text: '返回纯净度摘要', style: 'margin-bottom:10px', onclick: showSummary });
+    async function openReportText(targetIp) {
+      body.replaceChildren(backBtn(), h('div', { class: 'note', text: '正在加载报告…' }));
+      try {
+        const result = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/ip/${encodeURIComponent(targetIp)}`)}`, { timeout: 30000 });
+        const text = htmlToReadableText(result?.stdout || '');
+        if (!text) throw new Error('报告页没有可读内容');
+        body.replaceChildren(backBtn(), h('div', { class: 'note proxy-purity-text', text }));
+      } catch (error) {
+        body.replaceChildren(backBtn(), h('div', { class: 'note', text: `报告加载失败：${error?.message || error}` }));
+      }
+    }
+    showSummary();
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }
 function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {
