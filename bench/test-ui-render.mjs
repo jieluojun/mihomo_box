@@ -451,6 +451,9 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
       '钉钉写法二': { type: 'http', url: 'https://x', override: { 'override-expr': '.headers["With-At"] = "gw.alicdn.com"' } },
       // 写法二的变体：手写条件 select + 单引号
       '写法变体': { type: 'http', url: 'https://x', override: { 'override-expr': ["(select(.type == 'ss') | .headers['With-At']) = 'gw.alicdn.com'"] } },
+      // 写法一的等价手写形态：先写纯域名，再用 select 拼 "@" 前缀（无字面量 @gw）
+      '钉钉拼接写法': { type: 'http', url: 'https://x', override: { 'override-expr': [
+        '.path = "gw.alicdn.com"', '(select(.type == "http") | .path) = ("@" + .path)'] } },
       // 未套用：免流混淆、同前缀的其他域名、无 override
       'CNS订阅': { type: 'http', url: 'https://x', override: { 'override-expr': [
         '.servername = "v.qq.com"', '.headers["With-At"] = "gw.alicdn.com.evil"', '.path = "/other"'] } },
@@ -461,10 +464,12 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const rowOf = (name) => rows.find(r => (r.querySelector('.ep-name') || {}).textContent === name);
     const tagsOf = (name) => [...(rowOf(name) || document.createElement('div')).querySelectorAll('.ep-title .badge')]
       .map(b => `${b.textContent}|${b.className.split(' ').filter(c => c !== 'badge').join('')}`);
-    okEq(rows.length, 5, '代理集合列表渲染出 5 行订阅');
+    okEq(rows.length, 6, '代理集合列表渲染出 6 行订阅');
     okEq(tagsOf('百度直连').join(','), '钉钉直连|b,http|b', '写法一订阅在类型徽章左侧显示「钉钉直连」同款胶囊徽章');
     okEq(tagsOf('钉钉写法二').join(','), '钉钉直连|b,http|b', '写法二（单条标量）订阅同样标注');
     okEq(tagsOf('写法变体').join(','), '钉钉直连|b,http|b', '带 select 条件与单引号的手写变体也能识别');
+    okEq(tagsOf('钉钉拼接写法').join(','), '钉钉直连|b,http|b',
+      '「先写纯域名再 select 拼 @」的等价手写形态同样识别（内置配置里就有这种写法）');
     okEq(tagsOf('CNS订阅').join(','), 'http|b', '未套用钉钉直连（含同前缀域名）的订阅不标注');
     okEq(tagsOf('免流节点').join(','), 'file|b', '本地文件订阅无表达式时不标注');
   } catch (e) {
@@ -724,7 +729,7 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
   }
 }
 
-// ---------- 11. 真实示例配置：按 <<: *host 继承判定徽章（对齐仓库 data/config.yaml）----------
+// ---------- 11. 真实示例配置：徽章判定与文件内容同源（订阅增删改名都不用改这条测试）----------
 {
   const core = window.MB.core, flow = window.MB.flow, Y = window.jsyaml;
   const box = document.createElement('div');
@@ -733,16 +738,40 @@ q('#page-proxies .proxy-view-tabs button:first-child')?.click();
     const real = fs.readFileSync(path.join(ROOT, 'data/config.yaml'), 'utf8');
     core.state.raw = real; core.state.cfg = Y.load(real); core.state.cfgError = null; core.state.dirty = false;
     flow.renderSubs(box);
-    const tags = (name) => [...box.querySelectorAll('.rule-item.ep-row')]
-      .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name)
-      .querySelectorAll('.ep-title .badge');
-    const badgeOf = (name) => [...tags(name)].map(b => b.textContent).join(',');
-    okEq(badgeOf('CNS订阅'), 'v.qq.com,http', 'override 里有 <<: *host 的订阅显示定义块的 .servername');
-    okEq(badgeOf('免流订阅'), 'v.qq.com,http', '第二个继承订阅同样标注');
-    okEq(badgeOf('免流节点'), 'v.qq.com,file', 'file 类型订阅也照常标注，类型徽章保留');
-    okEq(badgeOf('百度直连'), 'http', 'override 没有 <<: *host 的订阅不加混淆徽章');
-    okEq(badgeOf('钉钉直连'), '钉钉直连,http', '本地写了钉钉直连表达式的订阅走另一枚徽章，不与混淆徽章混淆');
-    okEq(badgeOf('非免订阅'), 'http', '本地 override 有其它键（dialer-proxy）但未继承的不加徽章');
+
+    // 期望值从文本自身推出：顶层锚点名 + 定义块里的 .servername，以及每个订阅块是否继承该锚点。
+    const anchor = (real.match(/^混淆覆写: *(&[A-Za-z0-9_-]+)?/m) || [])[1] || '';
+    // 只在「混淆覆写」定义块内找 .servername，避免读到别处的同名赋值
+    const defBlock = (real.match(/^混淆覆写:.*(?:\n[ \t]+.*)*/m) || [''])[0];
+    const sni = (defBlock.match(/\.servername *= *["']([^"']+)["']/) || [])[1] || '';
+    ok(!!anchor, `内置配置的「混淆覆写」键自带锚点定义（实际 ${anchor || '无'}）`);
+    ok(!!sni, `定义块里有 .servername 值（实际 ${sni || '无'}）`);
+    const entryBlock = (name) => {
+      const ls = real.split('\n');
+      const from = ls.findIndex(l => l === `  ${name}:` || l.startsWith(`  ${name}: `));
+      if (from < 0) return '';
+      let to = ls.length;
+      for (let i = from + 1; i < ls.length; i++) if (/^\S/.test(ls[i]) || /^  [^ \n][^:]*:\s*$/.test(ls[i])) { to = i; break; }
+      return ls.slice(from, to).join('\n');
+    };
+    const inherits = (name) => new RegExp('override:[^\\n]*<<: *\\*' + anchor.replace('&', '') + '\\b').test(entryBlock(name))
+      || new RegExp('override:\\s*\\n(?:[ ]+[^\\n]*\\n)*?[ ]+<<: *\\*' + anchor.replace('&', '') + '\\b').test(entryBlock(name));
+    const names = Object.keys((core.state.cfg && core.state.cfg['proxy-providers']) || {});
+    ok(names.length >= 2, `内置配置至少有 2 个订阅可判定（实际 ${names.length}）`);
+    const badgeOf = (name) => {
+      const row = [...box.querySelectorAll('.rule-item.ep-row')]
+        .find(r => ((r.querySelector('.ep-name') || {}).textContent || '') === name);
+      return [...(row || document.createElement('div')).querySelectorAll('.ep-title .badge')].map(b => b.textContent);
+    };
+    const inh = names.filter(inherits);
+    ok(inh.length >= 1, `内置配置里至少有一个订阅继承 *${anchor.replace('&', '')}（实际 ${inh.join('/') || '无'}）`);
+    names.forEach(n => {
+      const tags = badgeOf(n);
+      ok(tags.length >= 1, `${n}：渲染出行内徽章（实际 ${JSON.stringify(tags)}）`);
+      ok(/^(http|file|inline)$/.test(tags[tags.length - 1]), `${n}：末位仍是类型徽章（实际 ${JSON.stringify(tags)}）`);
+      if (inherits(n)) okEq(tags[0], sni, `${n}：继承定义块 → 首位徽章就是生效的 .servername`);
+      else ok(!tags.includes(sni), `${n}：未继承定义块 → 不显示混淆域名徽章（实际 ${JSON.stringify(tags)}）`);
+    });
   } catch (e) {
     ok(false, '真实配置混淆徽章测试执行异常：' + (e && e.message ? e.message : String(e)));
   } finally {
