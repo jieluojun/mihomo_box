@@ -3248,8 +3248,124 @@ async function runProxyConnectivityTest() {
   void checkAll();
 }
 
+// 节点纯净度：出口 IP 仍由 api.ip.sb 取得；纯净度数据与报告都来自 ip.net.coffee 的同源 JSON 接口
+// （与评分页同一份实时数据）。接口经本机 CGI fetch-url 请求，因为 WebView 直连会被站点拦截。
+// 报告按评分页的分组逐项排列；ip.net.coffee 禁止 iframe 嵌入，所以不做内嵌页面。
+const PURITY_SITE = 'https://ip.net.coffee';
+const PURITY_RPKI_LABEL = { valid: 'Valid（合法）', invalid: 'Invalid（疑似劫持）', notfound: 'NotFound（无 ROA 覆盖）' };
+const purityText = (v) => (v === null || v === undefined || v === '' ? '—' : String(v));
+const purityYesNo = (v) => (v === true ? '是' : v === false ? '否' : '—');
+const purityDate = (ts) => (ts ? new Date(Number(ts) * 1000).toLocaleDateString('zh-CN') : '—');
+const purityPlace = (...parts) => parts.filter(Boolean).join(' ') || '—';
+
+// DNSBL 黑名单（/api/ip/dnsbl/<ip>）：status=nxdomain 为未列入，rcode2 等为该检测源未能应答
+function buildDnsblSection(dn) {
+  if (!dn || !Array.isArray(dn.results)) return { title: 'DNSBL 黑名单', rows: [['—', '暂无数据']] };
+  const listed = Number(dn.listed || 0);
+  const checked = Number(dn.checked || dn.results.length);
+  const rows = [['检测结果', `${checked} 家检测源，${listed} 家列入黑名单`]];
+  for (const r of dn.results) {
+    const value = r.listed
+      ? `已列入（${purityText(r.category)}${r.codes?.length ? ` · ${r.codes.join(',')}` : ''}）`
+      : r.status === 'nxdomain' ? '纯净' : `未能查询（${purityText(r.status)}）`;
+    rows.push([`${purityText(r.engine)} · ${purityText(r.category)}`, `${value}${r.ms != null ? ` · ${r.ms} ms` : ''}`]);
+  }
+  return { title: 'DNSBL 黑名单', rows };
+}
+// BGP 路由拓扑（/api/ip/bgp/<ip>）：直接上游 + 二级上游（按占比取前 6）
+function buildBgpSection(bg) {
+  if (!bg || !bg.prefix) return { title: 'BGP 路由拓扑', rows: [['—', '暂无数据']] };
+  const pct = (v) => (v != null ? `${v}%` : '—');
+  const rows = [
+    ['所属前缀', purityText(bg.prefix)],
+    ['观测路径', purityText(bg.paths)],
+    ...(Array.isArray(bg.origins) ? bg.origins : []).map((o) => ['源 AS', `AS${purityText(o.asn)} ${purityText(o.name)}`]),
+    ...(Array.isArray(bg.upstreams) ? bg.upstreams : []).map((u) =>
+      [`直接上游 AS${purityText(u.asn)}`, `${purityText(u.name)} · ${pct(u.share)}${u.tier1 ? ' · Tier 1' : ''}`]),
+    ...(Array.isArray(bg.second) ? bg.second : []).slice(0, 6).map((u) =>
+      [`二级上游 AS${purityText(u.asn)}`, `${purityText(u.name)} · 经 AS${purityText(u.via)} · ${pct(u.share)}`]),
+  ];
+  return { title: 'BGP 路由拓扑', rows };
+}
+// 把接口 JSON 按评分页的分组整理成 [{ title, rows: [[标签, 值]] }]
+function buildPurityReportSections(d, extra = {}) {
+  const regCode = String(d.registered_country_code || '').toLowerCase();
+  const geoCode = String(d.countryCode || '').toLowerCase();
+  const origin = regCode && geoCode && regCode !== geoCode
+    ? `广播 IP（注册于 ${d.registered_country || regCode.toUpperCase()}）` : '原生 IP';
+  const ipType = d.isResidential === true ? '住宅 IP' : d.is_datacenter === true ? '机房 IP' : '非住宅 IP';
+  const threats = Array.isArray(d.intelligence?.threats) ? d.intelligence.threats : [];
+  const ai = d.ai_verdict;
+  const geo = Array.isArray(d.geo_sources) ? d.geo_sources : [];
+  const related = Array.isArray(d.related_domains) ? d.related_domains : [];
+  const neighbors = Array.isArray(d.dc_neighbors) ? d.dc_neighbors : [];
+  const asnHist = Array.isArray(d.asn_history) ? d.asn_history : [];
+  const companyHist = Array.isArray(d.company_history) ? d.company_history : [];
+  const locHist = Array.isArray(d.location_history) ? d.location_history : [];
+  const sections = [
+    { title: 'IP 概览', rows: [
+      ['IP', purityText(d.ip)],
+      ['网段', purityText(d.cidr)],
+      ['归属', purityPlace(d.country, d.region, d.city)],
+      ['IP 来源', origin],
+      ['IP 属性', ipType],
+      ['运营商类型', purityText(d.company_type)],
+      ['服务商', purityText(d.isp || d.company_name)],
+      ['机房名称', purityText(d.datacenter_name)],
+      ['AI 判定', ai ? `${purityText(ai.label)}（置信度 ${purityText(ai.confidence)}%）` : '—'],
+    ] },
+    { title: 'ASN / 运营商', rows: [
+      ['ASN', d.asn ? `AS${d.asn}` : '—'],
+      ['ASN 归属', purityText(d.asOrganization)],
+      ['ASN 名称', purityText(d.asname)],
+      ['ASN 类型', purityText(d.asn_kind)],
+      ['预估带宽', purityText(d.asn_tbps)],
+      ['ASN IPv4 总量', d.asn_ipv4_count ? Number(d.asn_ipv4_count).toLocaleString('zh-CN') : '—'],
+      ['ASN 注册日期', purityText(d.asn_allocated)],
+      ['企业信息', purityText(d.company_name)],
+    ] },
+    { title: '技术指标', rows: [
+      ['Bogon（非公网段）', purityYesNo(d.is_bogon)],
+      ['反向 DNS', purityText(d.rdns)],
+      ['RPKI 状态', PURITY_RPKI_LABEL[String(d.rpki_status || '').toLowerCase()] || purityText(d.rpki_status)],
+      ['Reddit 屏蔽', purityYesNo(d.reddit_blocked)],
+    ] },
+    { title: '纯净度与风险', rows: [
+      ['纯净度', d.trust_score != null ? `${d.trust_score} / 100` : '—'],
+      ['滥用等级', purityText(d.intelligence?.abuser_level)],
+      ['滥用分数', purityText(d.abuser_score)],
+      ['威胁情报', threats.length ? threats.join('、') : '未发现'],
+      ['VPN', purityYesNo(d.is_vpn)],
+      ['代理', purityYesNo(d.is_proxy)],
+      ['Tor', purityYesNo(d.is_tor)],
+      ['爬虫 / 机器人', purityYesNo(d.is_crawler)],
+      ['滥用记录', purityYesNo(d.is_abuser)],
+      ['移动网络', purityYesNo(d.is_mobile)],
+    ] },
+    { title: '地理位置（多源）', rows: geo.length
+      ? geo.map((g) => [`来源 ${purityText(g.src)}`, purityPlace(g.country, g.region, g.city)
+        + (g.lat != null && g.lon != null ? `（${g.lat}, ${g.lon}）` : '')])
+      : [['—', '暂无']] },
+    { title: '关联信息', rows: [
+      ['关联域名', related.length ? related.join('、') : '暂未发现'],
+      ...asnHist.map((x) => [`ASN 历史 ${purityDate(x.seen_at)}`, `AS${purityText(x.asn)} ${purityText(x.asn_org)}`]),
+      ...companyHist.map((x) => [`企业历史 ${purityDate(x.seen_at)}`, `${purityText(x.company_name)}（${purityText(x.company_type)}）`]),
+      ...locHist.map((x) => [`位置历史 ${purityDate(x.seen_at)}`, purityPlace(x.country, x.region, x.city)]),
+    ] },
+  ];
+  const geoAt = sections.findIndex((x) => x.title === '地理位置（多源）');
+  sections.splice(geoAt, 0, buildDnsblSection(extra.dnsbl), buildBgpSection(extra.bgp));
+  if (neighbors.length) {
+    sections.push({ title: '同机房邻居', rows: neighbors.map((x) => [
+      purityText(x.ip),
+      `${purityText(x.company)}${x.city ? ` · ${x.city}` : ''}`,
+    ]) });
+  }
+  return sections;
+}
+
 async function runProxyPurityCheck() {
-  const body = h('div', { class: 'note', text: '正在查询出口 IP 与 IPPure 风险信息…' });
+  const body = h('div', { class: 'note', text: '正在查询出口 IP 与纯净度…' });
   const close = openProxyActionSheet('纯净度检测', body, h('div', { class: 'proxy-action-menu-actions' },
     h('button', { class: 'btn block', text: '关闭', onclick: () => close() })));
   try {
@@ -3257,48 +3373,77 @@ async function runProxyPurityCheck() {
     if (!response.ok) throw new Error(`出口 IP 查询 HTTP ${response.status}`);
     const info = await response.json();
     if (!info?.ip) throw new Error('未取得出口 IP');
+    const ip = String(info.ip);
 
-    // IPPure 没有为第三方网页开放浏览器 CORS；通过本机 CGI 执行固定只读请求，
-    // 避免把查询交给公共 CORS 代理。接口只返回发起请求的出口 IP，必须比对后再合并。
-    let pure = null;
+    // 纯净度数据：查询的就是出口 IP 本身，返回里的 ip 必须与之一致才采用。失败时仍展示基础出口信息。
+    let data = null;
     try {
-      const result = await cmdline(`fetch-url ${shq('https://my.ippure.com/v1/info')}`, { timeout: 20000 });
-      pure = parseJsonLoose(result?.stdout || '');
-      if (!pure?.ip) pure = null;
-    } catch (_) { /* IPPure 数据不可用时仍展示基础出口信息 */ }
-    const pureMatches = !!pure?.ip && String(pure.ip) === String(info.ip);
-    const fields = pureMatches ? pure : null;
-    const asn = fields?.asn ? `AS${fields.asn}${fields.asOrganization ? ` · ${fields.asOrganization}` : ''}`
+      const result = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/api/ip/lookup/${encodeURIComponent(ip)}`)}`, { timeout: 20000 });
+      const parsed = parseJsonLoose(result?.stdout || '');
+      if (parsed && String(parsed.ip) === ip) data = parsed;
+    } catch (_) { /* 纯净度不可用时仍展示基础出口信息 */ }
+
+    const asn = data?.asn ? `AS${data.asn}${data.asOrganization ? ` · ${data.asOrganization}` : ''}`
       : (info.asn ? (/^AS/i.test(String(info.asn)) ? info.asn : `AS${info.asn}`) : '暂无数据');
-    const location = [fields?.country || info.country, fields?.region || info.region, fields?.city || info.city].filter(Boolean).join(' ') || '未知';
-    const source = fields?.isBroadcast === true ? '广播 IP' : fields?.isBroadcast === false ? '原生 IP' : '暂无数据';
-    const ipType = fields?.isResidential === true ? '住宅 IP'
-      : fields?.isDataCenter === true ? '机房 IP'
-        : fields?.isResidential === false ? '非住宅 IP' : '暂无数据';
-    const riskScore = fields?.fraudScore;
-    const riskScoreText = riskScore !== null && riskScore !== undefined && Number.isFinite(Number(riskScore))
-      ? `${Number(riskScore)}%（${Number(riskScore) <= 25 ? '纯净' : '有风险'}）` : '暂无数据';
-    // 与 IPPure 首页信息顺序一致；缺失字段保留“暂无数据”，不根据 ASN/IP 类型推测分数。
-    const reportRows = [
-      ['IP', info.ip],
+    const location = [data?.country || info.country, data?.region || info.region, data?.city || info.city]
+      .filter(Boolean).join(' ') || '未知';
+    const regCode = String(data?.registered_country_code || '').toLowerCase();
+    const geoCode = String(data?.countryCode || '').toLowerCase();
+    const origin = !data ? '暂无数据'
+      : (regCode && geoCode && regCode !== geoCode)
+        ? `广播 IP（注册于 ${data.registered_country || regCode.toUpperCase()}）` : '原生 IP';
+    const ipType = !data ? '暂无数据'
+      : data.isResidential === true ? '住宅 IP'
+        : data.is_datacenter === true ? '机房 IP' : '非住宅 IP';
+    const score = data ? Number(data.trust_score) : NaN;
+    const purity = Number.isFinite(score) ? `${score} / 100` : '暂无数据';
+    const risks = data ? [data.is_vpn && 'VPN', data.is_proxy && '代理', data.is_tor && 'Tor'].filter(Boolean) : [];
+    const riskText = !data ? '暂无数据' : risks.length ? risks.join(' · ') : '未检测到';
+    const abuseText = !data ? '暂无数据' : data.is_abuser ? '有滥用记录' : '未发现';
+    const summaryRows = [
+      ['IP', ip],
       ['ASN', asn],
       ['位置', location],
-      ['IP来源', source],
+      ['IP来源', origin],
       ['IP属性', ipType],
-      ['IPPure系数', riskScoreText],
+      ['纯净度', purity],
+      ['代理/VPN/Tor', riskText],
+      ['滥用记录', abuseText],
     ];
-    const openExternal = (url, title) => {
-      close();
-      window.dispatchEvent(new CustomEvent('mihomo-open-external-url', { detail: { url, title } }));
-    };
-    body.replaceChildren(
-      h('div', { class: 'note proxy-purity-report' }, ...reportRows.map(([label, value]) =>
-        h('div', { class: 'proxy-purity-row' },
-          h('span', { class: 'proxy-purity-label', text: label }),
-          h('span', { class: 'proxy-purity-value', text: value })))),
-      h('button', { class: 'btn sm', text: '打开 IPPure 详细报告', style: 'margin-top:10px', onclick: () =>
-        openExternal(`https://ippure.com/?ip=${encodeURIComponent(info.ip)}`, 'IPPure 详细报告') }),
-    );
+    const rowsEl = (rows) => rows.map(([label, value]) =>
+      h('div', { class: 'proxy-purity-row' },
+        h('span', { class: 'proxy-purity-label', text: label }),
+        h('span', { class: 'proxy-purity-value', text: String(value) })));
+    const summaryNodes = [
+      h('div', { class: 'note proxy-purity-report' }, ...rowsEl(summaryRows)),
+      h('button', { class: 'btn sm', text: '打开 IP 详细报告', style: 'margin-top:10px', onclick: () => openReport(ip, data) }),
+    ];
+    const showSummary = () => body.replaceChildren(...summaryNodes);
+    const backBtn = () => h('button', { class: 'btn sm', text: '返回纯净度摘要', style: 'margin-bottom:10px', onclick: showSummary });
+    async function openReport(targetIp, known) {
+      body.replaceChildren(backBtn(), h('div', { class: 'note', text: '正在加载报告…' }));
+      try {
+        const fetchApi = async (kind) => {
+          try {
+            const r = await cmdline(`fetch-url ${shq(`${PURITY_SITE}/api/ip/${kind}/${encodeURIComponent(targetIp)}`)}`, { timeout: 30000 });
+            return parseJsonLoose(r?.stdout || '') || null;
+          } catch (_) { return null; }
+        };
+        const [d, dnsbl, bgp] = await Promise.all([
+          known ? Promise.resolve(known) : fetchApi('lookup'),
+          fetchApi('dnsbl'),
+          fetchApi('bgp'),
+        ]);
+        if (!d || String(d.ip) !== String(targetIp)) throw new Error('未取得报告数据');
+        body.replaceChildren(backBtn(), ...buildPurityReportSections(d, { dnsbl, bgp }).map((sec) =>
+          h('div', { class: 'note proxy-purity-report' },
+            h('div', { class: 'proxy-purity-section', text: sec.title }),
+            ...rowsEl(sec.rows))));
+      } catch (error) {
+        body.replaceChildren(backBtn(), h('div', { class: 'note', text: `报告加载失败：${error?.message || error}` }));
+      }
+    }
+    showSummary();
   } catch (error) { body.textContent = `检测失败：${error?.message || error}`; }
 }
 function openProxyActionMenu({ name, config, resolveConfig, canTest, onSpeedTest, onConnectivityTest, onPurityCheck }) {

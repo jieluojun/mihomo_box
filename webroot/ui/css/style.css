@@ -2912,6 +2912,7 @@ html:not([data-theme="dark"]) .proxy-group-delaytag { background: var(--node-bg)
 .proxy-purity-report { display:grid; gap:0; padding:10px 14px; border-radius:14px; background:var(--fill); }
 .proxy-purity-row { display:grid; grid-template-columns:minmax(88px, 30%) minmax(0, 1fr); align-items:start; gap:10px; padding:9px 0; border-bottom:1px solid var(--sep); font-size:13px; line-height:1.5; }
 .proxy-purity-row:last-child { border-bottom:0; }
+.proxy-purity-section { font-weight:700; font-size:13px; margin:4px 0 2px; color:var(--text-1); }
 .proxy-purity-label { color:var(--text-2); font-weight:600; }
 .proxy-purity-value { min-width:0; color:var(--text); overflow-wrap:anywhere; word-break:break-word; }
 .proxy-action-qr { box-sizing:border-box; width:min(64vw, 260px); aspect-ratio:1 / 1; margin:0 auto; padding:12px; display:grid; place-items:center; background:#fff; border-radius:16px; }
